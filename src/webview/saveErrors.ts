@@ -17,6 +17,18 @@ const AGAIN = '開き直して、入力し直してください。';
  */
 export const SAVE_OUTCOME_UNKNOWN = '\u0000outcome-unknown';
 
+/**
+ * 見えている画面で、保存の返事が止まって見張りをやめたときに、画面に出す知らせ（Alert）。
+ * 何も出さないと、「保存しています」の覆いが黙って消えて、できたのか失敗したのか分からず、押し直して二重になる。
+ * 上の SAVE_OUTCOME_UNKNOWN の文は「開き直して」と書いてあり、この画面はまだ開いたままなので、言い方を変える
+ */
+export const SAVE_OUTCOME_UNKNOWN_HERE = {
+  title: '保存できたかどうか、分かりませんでした',
+  message:
+    'サーバーの返事が途中で止まりました。勤務表などで登録されているかを確かめてから、必要なら入力し直してください。' +
+    '確かめずに入れ直すと、二重になることがあります。',
+} as const;
+
 /** エラーの文の、知らせに出さない部分を落とす（EZCraft のメッセージの「×」（閉じるボタン）や、余分な空白） */
 function clean(raw: string): string {
   return raw

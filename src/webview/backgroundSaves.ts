@@ -52,11 +52,20 @@ export type SaveStatus = {
 type Snapshot = {
   /** いま保存している画面（なければ null）。ほかの画面の保存は、これが終わるまで待たせる */
   current: SaveStatus | null;
-  /** 上に出す知らせ（裏で続けている保存と、その結果。結果は少しのあいだだけ出す） */
+  /**
+   * 上に出す知らせ（裏で続けている保存と、その結果）。
+   * 結果のうち、失敗と「申請を開く」ボタン付きの成功は、使う人が閉じるか押すまで消さない（気づかないうちに消えると、
+   * 退勤が未登録のままなのに気づけない）。ボタンのない成功だけは、少しのあいだ出して消す
+   */
   banner: SaveStatus | null;
+  /**
+   * 見てもらう前に、別の保存の知らせに場所を譲った結果（失敗・申請ボタン付きの成功）。古いものから順に、
+   * 上の知らせが閉じられるたびに出し直す。上書きして失わないための順番待ち
+   */
+  pending: SaveStatus[];
 };
 
-let snapshot: Snapshot = { current: null, banner: null };
+let snapshot: Snapshot = { current: null, banner: null, pending: [] };
 /** 開いている画面（ルートの key）が、どのページか（noteScreenPage） */
 const screenPages = new Map<string, string>();
 /** 見えている画面の保存が終わるのを待って開く画面（afterForegroundSave） */
@@ -71,14 +80,34 @@ const listeners = new Set<() => void>();
 const doneListeners = new Set<(save: SaveStatus, ok: boolean) => void>();
 let bannerTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** 結果の知らせを出しておく長さ（失敗は、開き直すボタンを押せるように長めに） */
+/** ボタンのない成功の知らせを出しておく長さ（失敗と、申請ボタン付きの成功は、使う人が閉じるまで出す） */
 const DONE_MS = 4000;
-const FAILED_MS = 20000;
 
 function set(next: Partial<Snapshot>) {
   snapshot = { ...snapshot, ...next };
   listeners.forEach((listener) => listener());
   flushWaiting();
+}
+
+/** 使う人が見て閉じるまで消さない結果か（失敗・申請ボタン付きの成功） */
+function needsAck(save: SaveStatus | null): save is SaveStatus {
+  return save !== null && (save.state === 'failed' || (save.state === 'done' && save.apply !== null));
+}
+
+/**
+ * 知らせの場所に next を出す。いま出ている結果が、まだ見てもらっていないもの（needsAck）なら、順番待ちに回す
+ * （別の保存が裏に回ったり終わったりしても、前の失敗の知らせを上書きして失わない）
+ */
+function showBanner(next: SaveStatus): Partial<Snapshot> {
+  const old = snapshot.banner;
+  if (!needsAck(old) || old.id === next.id) return { banner: next };
+  return { banner: next, pending: [...snapshot.pending.filter((p) => p.id !== old.id), old] };
+}
+
+/** いまの知らせを外して、順番待ちの先頭を出す（なければ空に） */
+function nextBanner(): Partial<Snapshot> {
+  const [next, ...rest] = snapshot.pending;
+  return { banner: next ?? null, pending: rest };
 }
 
 /** 見えている画面の保存が終わっていれば、少し待ってから、待たせていた画面を順に開く */
@@ -202,7 +231,9 @@ export function moveSaveToBackground(id: string, parentKey: string): void {
   if (!current || current.id !== id) return;
   const next = { ...current, background: true, parentKey, parentPage: screenPages.get(parentKey) ?? null };
   if (bannerTimer) clearTimeout(bannerTimer);
-  set({ current: next, banner: next });
+  bannerTimer = null;
+  // 前の保存の失敗の知らせが残っていたら、順番待ちに回す（上書きして失わない）
+  set({ current: next, ...showBanner(next) });
 }
 
 /** 裏の保存のあとに、ページが開こうとした申請を預かる（知らせのボタンで開く） */
@@ -222,19 +253,26 @@ export function endSave(id: string, ok: boolean, failure: { error: string | null
     return;
   }
   if (bannerTimer) clearTimeout(bannerTimer);
-  set({ current: null, banner: ended });
-  bannerTimer = setTimeout(() => {
-    bannerTimer = null;
-    if (snapshot.banner?.id === id && snapshot.banner.state !== 'saving') set({ banner: null });
-  }, ok ? DONE_MS : FAILED_MS);
+  bannerTimer = null;
+  set({ current: null, ...showBanner(ended) });
+  // 消えるのは、ボタンのない成功だけ。失敗と、申請ボタン付きの成功は、閉じるか押すまで出しておく
+  // （ロックを解いたときには消えていて、退勤が未登録のままなのに気づけない、をなくす）。
+  // 申請は、あとから知らせに預かることがある（attachApply）ので、消すときにもう一度確かめる
+  if (ok && !ended.apply) {
+    bannerTimer = setTimeout(() => {
+      bannerTimer = null;
+      const shown = snapshot.banner;
+      if (shown?.id === id && shown.state === 'done' && !shown.apply) set(nextBanner());
+    }, DONE_MS);
+  }
   doneListeners.forEach((listener) => listener(ended, ok));
 }
 
-/** 知らせを閉じる（ボタンを押したとき） */
+/** 知らせを閉じる（ボタンを押したとき）。見てもらう前の結果が順番待ちにあれば、次にそれを出す */
 export function dismissBanner(): void {
   if (bannerTimer) clearTimeout(bannerTimer);
   bannerTimer = null;
-  if (snapshot.banner && snapshot.banner.state !== 'saving') set({ banner: null });
+  if (snapshot.banner && snapshot.banner.state !== 'saving') set(nextBanner());
 }
 
 /** ログアウトしたときなど、すべて忘れる */
@@ -245,5 +283,5 @@ export function resetSaves(): void {
   waiting = [];
   if (waitingTimer) clearTimeout(waitingTimer);
   waitingTimer = null;
-  set({ current: null, banner: null });
+  set({ current: null, banner: null, pending: [] });
 }

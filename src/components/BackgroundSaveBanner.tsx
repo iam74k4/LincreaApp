@@ -1,8 +1,10 @@
 // 裏で続けている保存の知らせ。画面の上（ヘッダーのすぐ下）に、小さく出す（src/webview/backgroundSaves.ts）。
 //   保存中:  くるくる ＋「勤怠実績登録を保存しています（3/9）」（小さなカプセル）
 //   終わり:  ✓ ＋「勤怠実績登録を保存しました」（同じカプセル。少しして消える）。ページが申請を開こうとしていたら「残業申請を開く」
+//            （この場合は消えない。ロックを解いたときに消えていると、申請し忘れる。右の × で閉じる）
 //   失敗:    同じ見た目のカード。！＋「保存できませんでした」と、何が起きて、どうすればよいか（src/webview/saveErrors.ts）。
-//            右上の × で閉じる。「開き直す」で同じ画面をもう一度開く（保存は取り消されているので、入力し直してもらう）
+//            右上の × で閉じる（閉じるまで消えない）。「開き直す」で同じ画面をもう一度開く（保存は取り消されているので、入力し直してもらう）
+//   ほかの保存の知らせが重なったときは、先の失敗を失わずに順番待ちにし、閉じると次を出す（「ほかに N 件」を添える）
 // どの画面の上にも出るので、押せるのはボタンだけにする（ほかの所は、下の画面を押せるようにしておく）。
 // ボタンで画面を開くのは、見えている画面の保存が終わってから（保存している画面の上に重ねると、iOS がそのページを止め、
 // 保存が途中で切れる。src/webview/backgroundSaves.ts の afterForegroundSave）。
@@ -23,8 +25,9 @@ const HEADER_HEIGHT = 54;
 
 export function BackgroundSaveBanner() {
   const c = useColors();
-  const { banner } = useSaves();
+  const { banner, pending } = useSaves();
   if (!banner) return null;
+  const more = pending.length;
 
   // 失敗: 理由とボタンが入るので、カプセルを横いっぱいのカードに広げる（形・色・影は同じ）
   if (banner.state === 'failed') {
@@ -45,6 +48,7 @@ export function BackgroundSaveBanner() {
         <View style={styles.body}>
           <Text style={[styles.detail, { color: c.text }]}>{failure.reason}</Text>
           <Text style={[styles.detail, { color: c.textSecondary }]}>{failure.next}</Text>
+          {more > 0 && <Text style={[styles.detail, { color: c.textSecondary }]}>{`ほかに ${more} 件の知らせがあります。閉じると、次が出ます。`}</Text>}
         </View>
         {reopen && (
           <BannerButton
@@ -62,7 +66,10 @@ export function BackgroundSaveBanner() {
 
   const apply = banner.state === 'done' ? banner.apply : null;
   const applyTitle = apply ? (SHORTCUTS.find((s) => s.direct.form === apply.form)?.title ?? '申請') : null;
-  const text = banner.state === 'saving' ? `${banner.title}を${banner.text}` : `${banner.title}を保存しました`;
+  const text =
+    banner.state === 'saving'
+      ? `${banner.title}を${banner.text}`
+      : `${banner.title}を保存しました${apply && more > 0 ? `（ほかに ${more} 件）` : ''}`;
 
   return (
     <Shell label={text}>
@@ -82,6 +89,12 @@ export function BackgroundSaveBanner() {
             afterForegroundSave(() => openApplication(apply.form, apply.prefill));
           }}
         />
+      )}
+      {/* 申請ボタン付きの知らせは、時間では消えない。使う人が閉じる（申請しないとき） */}
+      {apply && (
+        <Pressable onPress={dismissBanner} accessibilityRole="button" accessibilityLabel="閉じる" hitSlop={12} style={styles.close}>
+          <Icon name="close" size={13} weight="semibold" tintColor={c.textSecondary} />
+        </Pressable>
       )}
     </Shell>
   );
