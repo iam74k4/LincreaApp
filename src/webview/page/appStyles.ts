@@ -888,6 +888,15 @@ export const APP_SKINS: Record<string, AppSkin> = {
             if (v !== t.nodeValue) t.nodeValue = v;
           }
         });
+        // 種別（給与・賞与）が、明細の名前（2026年11月 給与）にもう書いてある行では、下の段でくり返さない（CSS が data-myapp-dup を隠す）
+        document.querySelectorAll('#LP_main_grd_details .TccGridBodyScroll tr').forEach(function (tr) {
+          var kind = tr.querySelector('td.LP_main_grd_details_tdCol1');
+          var name = tr.querySelector('td.LP_main_grd_details_tdCol2');
+          if (!kind || !name) return;
+          var k = (kind.textContent || '').trim();
+          var dup = !!k && (name.textContent || '').indexOf(k) >= 0;
+          if (kind.hasAttribute('data-myapp-dup') !== dup) kind.toggleAttribute('data-myapp-dup', dup);
+        });
         var body = document.getElementById('LP_password_blank1_body');
         var input = document.querySelector('#LP_password_txt_password input');
         // ダイアログを閉じたら、押した明細の行の色を戻す（選んだままに見えないように）
@@ -983,6 +992,8 @@ ${place('LP_main_grd_details', '16px', 124, 'calc(100% - 32px)', 0)}
 #LP_main_grd_details { border: none !important; border-radius: 0 !important; background: transparent !important; overflow: hidden; }
 #LP_main_grd_details div, #LP_main_grd_details table { border: none !important; box-shadow: none !important; background: transparent !important; }
 ${cardGrid('LP_main_grd_details', [[2], [3, 1]], { 3: '支給日' })}
+/* 名前と同じ種別は出さない（JS が data-myapp-dup を付ける。「2026年11月 給与」の下に、もう一度「給与」と出さない） */
+#LP_main_grd_details .TccGridBodyScroll tr td[data-myapp-dup] { display: none !important; }
 #LP_main_grd_details .TccGridBodyScroll tr {
   position: relative;
   margin: 0 0 8px !important;

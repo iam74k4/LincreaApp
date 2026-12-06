@@ -126,6 +126,88 @@ test('マイアプリ・近道から、リンクをたどって開けるペー�
   expect(seen.size).toBeGreaterThan(20);
 });
 
+test('勤務表の先の平日から、その日の有給休暇を申請できる（日付が入った申請の画面がシートで開く）', () => {
+  let state = initialState(NOW);
+  const friday = '2026-11-27';
+  // 勤務表: 先の平日は開ける。先の週末は開けない
+  const list = new JSDOM(demoPage(state, 'L_Tims', 'frmAttendance', '', ENV).html).window.document;
+  const opens = Array.from(list.querySelectorAll('[data-open=frmAttendanceDtl]')).map((el) => el.getAttribute('data-q'));
+  expect(opens).toContain(`day=${friday}`);
+  expect(opens).not.toContain('day=2026-11-28'); // 土曜
+  // 日の画面: 登録はできないが、「この日の有給休暇を申請する」がある
+  const day = new JSDOM(demoPage(state, 'L_Tims', 'frmAttendanceDtl', `day=${friday}`, ENV).html).window.document;
+  expect(day.body.textContent).toContain('先の日は、まだ登録できません');
+  const link = day.querySelector('[data-open=frmApply_yukyu]')!;
+  expect([link.getAttribute('data-q'), link.getAttribute('data-sheet')]).toEqual([`day=${friday}`, '1']);
+  // 申請の画面: その日付が入っている
+  const dateOf = (q: string) =>
+    (new JSDOM(demoPage(state, 'L_Tims', 'frmApply_yukyu', q, ENV).html).window.document.querySelector('[name=day]') as HTMLInputElement).value;
+  expect(dateOf(`day=${friday}`)).toBe(friday);
+  // 近道から（日付なし）・今日や過ぎた日・形のおかしい日付は、これまでどおり 1 週間後
+  expect(dateOf('')).toBe('2026-12-01');
+  expect(dateOf('day=2026-11-24')).toBe('2026-12-01');
+  expect(dateOf('day=%3Cb%3E')).toBe('2026-12-01');
+  // 申請したあと: 勤務表に「申請中」と出て、日の画面のボタンは出ない（二重に申請しない）
+  state = must(applyAction(state, 'apply.create', { kind: 'yukyu', day: friday, detail: '全日', reason: '私用のため' }));
+  expect(demoPage(state, 'L_Tims', 'frmAttendance', '', ENV).html).toContain('有給休暇（全日）を申請中');
+  const after = new JSDOM(demoPage(state, 'L_Tims', 'frmAttendanceDtl', `day=${friday}`, ENV).html).window.document;
+  expect(after.querySelector('[data-open=frmApply_yukyu]')).toBeNull();
+  expect(after.body.textContent).toContain('申請中です');
+  // 週末と、形のおかしい日付の日の画面には、ボタンを出さない
+  expect(demoPage(state, 'L_Tims', 'frmAttendanceDtl', 'day=2026-11-28', ENV).html).not.toContain('frmApply_yukyu');
+  expect(demoPage(state, 'L_Tims', 'frmAttendanceDtl', 'day=zzz', ENV).html).not.toContain('frmApply_yukyu');
+});
+
+test('勤務表は、上に出した日を下でくり返さない。今日が休みの日なら、大きなボタンで登録をすすめない', () => {
+  // 平日: 上に今日と未登録の日、下は「ほかの日」（同じ日を 2 回出さない）
+  const weekday = new JSDOM(demoPage(initialState(NOW), 'L_Tims', 'frmAttendance', '', ENV).html).window.document;
+  const days = Array.from(weekday.querySelectorAll('[data-open=frmAttendanceDtl]')).map((el) => el.getAttribute('data-q'));
+  expect(days.filter((q) => q === 'day=2026-11-24')).toHaveLength(2); // 今日の行と「今日の勤怠を登録する」
+  expect(days.filter((q) => q === 'day=2026-11-23')).toHaveLength(1);
+  const heads = Array.from(weekday.querySelectorAll('h2')).map((h) => h.textContent);
+  expect(heads).toEqual(['今日', '過ぎたのに未登録の日（2日）', 'ほかの日']);
+  expect(weekday.body.textContent).toContain('今日の勤怠を登録する');
+  // 日曜: 今日は「所定休日」。大きなボタンは出さない（行からは開ける）
+  const sunday = initialState(new Date(2026, 11, 6, 10, 0));
+  const holiday = new JSDOM(demoPage(sunday, 'L_Tims', 'frmAttendance', '', ENV).html).window.document;
+  expect(holiday.body.textContent).not.toContain('今日の勤怠を登録する');
+  const todayRow = holiday.querySelector('[data-q="day=2026-12-06"]')!;
+  expect(todayRow.textContent).toContain('所定休日');
+  expect(todayRow.textContent).toContain('今日');
+});
+
+test('申請の状況は、日付の新しい順に並ぶ', () => {
+  let state = initialState(NOW);
+  state = must(applyAction(state, 'apply.create', { kind: 'yukyu', day: '2026-11-26', detail: '全日', reason: '私用のため' }));
+  const doc = new JSDOM(demoPage(state, 'L_Tims', 'frmApply', '', ENV).html).window.document;
+  // 行の 1 つめの説明（「11月26日（木）・全日」）から、月と日を読む（見本の申請は、どれも同じ年）
+  const order = Array.from(doc.querySelectorAll('h2 + .card .row'))
+    .map((row) => /(\d+)月(\d+)日/.exec(row.querySelector('.sub')?.textContent ?? ''))
+    .map((m) => (m ? Number(m[1]) * 100 + Number(m[2]) : 0));
+  expect(order).toHaveLength(state.applications.length);
+  expect(order).toContain(1126);
+  expect(order).toEqual([...order].sort((a, b) => b - a));
+});
+
+test('メニューの札は、自分が出して返事を待っている申請を「申請中」と書く（本物の「承認待ち」は、自分が承認する申請のこと）', () => {
+  const html = demoPage(initialState(NOW), 'L_Tims', 'frmLTiMSTop', '', ENV).html;
+  expect(html).toMatch(/申請中 \d+/);
+  expect(html).not.toContain('承認待ち');
+});
+
+test('Walk the Talk の今月のポイントは、日ごとのポイント（1日 1,000 歩ごとに 1）の合計', () => {
+  // 1,900 歩の日が 2 日: 日ごとに数えると 1 + 1 = 2（月の歩数 3,800 から数えた 3 ではない）
+  const state: DemoState = { ...initialState(NOW), steps: { '2026-11-23': 1900, '2026-11-24': 1900, '2026-10-31': 9999 } };
+  const doc = new JSDOM(demoPage(state, 'YIF_walk_the_talk', 'frmWalkTop', '', ENV).html).window.document;
+  const card = doc.querySelector('.card.center')?.textContent ?? '';
+  expect(card).toContain('3,800');
+  expect(card).toContain('2 ポイント');
+  const daily = Array.from(doc.querySelectorAll('.row .sub'))
+    .map((el) => /^(\d+) ポイント$/.exec(el.textContent ?? ''))
+    .reduce((sum, m) => sum + (m ? Number(m[1]) : 0), 0);
+  expect(daily).toBe(2);
+});
+
 test('知らない画面は「デモでは開けません」。入れた文字は HTML として読まれない', () => {
   const state = initialState(NOW);
   expect(demoPage(state, 'L_Tims', 'frmUnknown', '', ENV).html).toContain('デモでは開けません');

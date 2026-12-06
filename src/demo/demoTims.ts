@@ -1,12 +1,12 @@
 // デモの勤怠 TiMS（L_Tims）。本物と同じ画面の ID で作る（近道 src/shortcuts/shortcuts.ts と同じ行き先になるように）:
 //   frmLTiMSTop      … お知らせとメニュー
-//   frmAttendance    … 勤務表（今日・未登録の日・月の日の一覧）
-//   frmAttendanceDtl … 1日の勤怠実績の登録
+//   frmAttendance    … 勤務表（上に今日と未登録の日、その下にほかの日）
+//   frmAttendanceDtl … 1日の勤怠実績の登録（先の平日は登録できないが、その日の有給休暇を申請できる）
 //   frmApply         … 申請のメニューと、申請の状況
 //   frmApply_zangyo  … 残業申請
-//   frmApply_yukyu   … 有給休暇申請
+//   frmApply_yukyu   … 有給休暇申請（勤怠実績登録から開いたときは、その日付が入っている）
 import { DEMO_PERSON } from './demoAccount';
-import { addDays, dayLabel, daysOfMonth, monthLabel, monthOf } from './demoDates';
+import { addDays, dayLabel, daysOfMonth, isWeekend, monthLabel, monthOf, parseDay } from './demoDates';
 import { esc, openAttrs } from './demoHtml';
 import {
   ATTENDANCE_KINDS,
@@ -38,9 +38,15 @@ function applicationTag(a: Application): string {
   return '<span class="tag wait">承認待ち</span>';
 }
 
+/** その日の有給休暇の申請（取り下げたものは数えない）。なければ undefined */
+function leaveOn(state: DemoState, day: string): Application | undefined {
+  return state.applications.find((a) => a.kind === 'yukyu' && a.day === day && a.status !== '取り下げ');
+}
+
 function dayRow(state: DemoState, day: string): string {
   const status = statusOf(state, day);
   const record = recordOf(state, day);
+  const leave = leaveOn(state, day);
   const sub = record
     ? record.start
       ? `${record.kind}　${record.start}〜${record.end}（休憩 ${record.rest}）`
@@ -48,9 +54,16 @@ function dayRow(state: DemoState, day: string): string {
     : status === 'holiday'
       ? '所定休日'
       : status === 'future'
-        ? '予定なし'
-        : 'まだ登録していません';
-  const tappable = status !== 'future';
+        ? leave
+          ? `有給休暇（${leave.detail}）を${leave.status === '承認済み' ? '取得予定' : '申請中'}`
+          : isWeekend(day)
+            ? '所定休日'
+            : '予定なし'
+        : status === 'today' && isWeekend(day)
+          ? '所定休日'
+          : 'まだ登録していません';
+  // 先の日は登録できないが、平日なら開ける（その日の有給休暇を申請するため）
+  const tappable = status !== 'future' || !isWeekend(day);
   return `<div class="row${tappable ? ' chev' : ''}" ${tappable ? openAttrs('frmAttendanceDtl', { day }) : ''}>
   <div class="main"><div class="title">${esc(dayLabel(day))}</div><div class="sub">${esc(sub)}</div></div>
   ${STATUS_TAG[status]}
@@ -71,7 +84,7 @@ function top(state: DemoState): DemoPage {
 </div>
 <div class="card">
   <div class="row chev" ${openAttrs('frmAttendance')}><div class="tile">🗓</div><div class="main"><div class="title">勤務表</div><div class="sub">毎日の登録</div></div></div>
-  <div class="row chev" ${openAttrs('frmApply')}><div class="tile">📝</div><div class="main"><div class="title">申請（残業・休暇など）</div><div class="sub">申請と、その状況</div></div>${pending ? `<span class="tag wait">承認待ち ${pending}</span>` : ''}</div>
+  <div class="row chev" ${openAttrs('frmApply')}><div class="tile">📝</div><div class="main"><div class="title">申請（残業・休暇など）</div><div class="sub">申請と、その状況</div></div>${pending ? `<span class="tag wait">申請中 ${pending}</span>` : ''}</div>
 </div>`,
   };
 }
@@ -86,6 +99,9 @@ function attendance(state: DemoState, q: URLSearchParams): DemoPage {
   const missing = unregisteredDays(state).filter((d) => monthOf(d) === month || month === monthOf(state.today));
   const isCurrent = month === monthOf(state.today);
   const todayRecord = recordOf(state, state.today);
+  // 上に出した日（今日・過ぎたのに未登録の日）は、下の一覧でくり返さない（本物の勤務表と同じ分け方）
+  const onTop = new Set([...(isCurrent ? [state.today] : []), ...missing]);
+  const rest = days.filter((d) => !onTop.has(d));
   return {
     title: '勤務表',
     body: `
@@ -98,7 +114,10 @@ ${
   isCurrent
     ? `<h2>今日</h2>
 <div class="card">${dayRow(state, state.today)}</div>
-${todayRecord ? '' : `<a class="btn" ${openAttrs('frmAttendanceDtl', { day: state.today })}>今日の勤怠を登録する</a>`}`
+${
+  // 休みの日（土日）には、大きなボタンで登録をすすめない（休日に出勤した日は、上の行から登録できる）
+  todayRecord || isWeekend(state.today) ? '' : `<a class="btn" ${openAttrs('frmAttendanceDtl', { day: state.today })}>今日の勤怠を登録する</a>`
+}`
     : ''
 }
 ${
@@ -107,15 +126,28 @@ ${
 <div class="card">${missing.map((d) => dayRow(state, d)).join('')}</div>`
     : ''
 }
-<h2>${esc(monthLabel(month))}の日</h2>
-<div class="card">${days.map((d) => dayRow(state, d)).join('')}</div>`,
+${onTop.size ? '<h2>ほかの日</h2>' : ''}
+<div class="card">${rest.map((d) => dayRow(state, d)).join('')}</div>`,
   };
 }
 
 function attendanceDetail(state: DemoState, q: URLSearchParams): DemoPage {
   const day = q.get('day') ?? state.today;
   if (day > state.today) {
-    return { title: '勤怠実績登録', body: '<div class="card pad">先の日は、まだ登録できません。</div>' };
+    const leave = leaveOn(state, day);
+    return {
+      title: '勤怠実績登録',
+      body: `
+<h2>${esc(dayLabel(day))}</h2>
+<div class="card pad">先の日は、まだ登録できません。</div>
+${
+  !parseDay(day) || isWeekend(day)
+    ? ''
+    : leave
+      ? `<div class="card pad muted">この日の有給休暇（${esc(leave.detail)}）は、${leave.status === '承認済み' ? '承認済みです' : '申請中です'}。</div>`
+      : `<a class="btn sub" ${openAttrs('frmApply_yukyu', { day }, { sheet: true })}>この日の有給休暇を申請する</a>`
+}`,
+    };
   }
   const record = recordOf(state, day) ?? { kind: '出勤', start: '09:00', end: '18:00', rest: '01:00', note: '' };
   const options = ATTENDANCE_KINDS.map((k) => `<option${k === record.kind ? ' selected' : ''}>${esc(k)}</option>`).join('');
@@ -154,7 +186,9 @@ function attendanceDetail(state: DemoState, q: URLSearchParams): DemoPage {
 }
 
 function apply(state: DemoState): DemoPage {
-  const rows = state.applications
+  // 日付の新しい順（申請した順のままだと、日付がばらばらに並ぶ）
+  const rows = [...state.applications]
+    .sort((a, b) => b.day.localeCompare(a.day))
     .map(
       (a) => `<div class="row">
   <div class="main"><div class="title">${esc(KIND_NAME[a.kind])}</div>
@@ -196,7 +230,10 @@ function zangyo(state: DemoState, q: URLSearchParams): DemoPage {
   };
 }
 
-function yukyu(state: DemoState): DemoPage {
+function yukyu(state: DemoState, q: URLSearchParams): DemoPage {
+  // 勤怠実績登録から開いたときは、その日（明日より後の日だけ。有給休暇は、先の日のもの）。ほかは 1 週間後
+  const asked = q.get('day') ?? '';
+  const day = parseDay(asked) && asked > state.today ? asked : addDays(state.today, 7);
   const pending = state.applications.filter((a) => a.kind === 'yukyu' && a.status === '承認待ち').length;
   return {
     title: '有給休暇申請',
@@ -209,7 +246,7 @@ function yukyu(state: DemoState): DemoPage {
 <form data-action="apply.create" data-back="1">
   <input type="hidden" name="kind" value="yukyu">
   <div class="card">
-    <label class="field"><span>日付</span><input type="date" name="day" value="${esc(addDays(state.today, 7))}" min="${esc(addDays(state.today, 1))}"></label>
+    <label class="field"><span>日付</span><input type="date" name="day" value="${esc(day)}" min="${esc(addDays(state.today, 1))}"></label>
     <div class="field" style="padding:10px 16px"><div class="muted" style="margin-bottom:6px">取る時間</div>
       <div class="seg">
         <label><input type="radio" name="detail" value="全日" checked><span>全日</span></label>
@@ -239,7 +276,7 @@ export function timsPage(state: DemoState, form: string, q: URLSearchParams): De
     case 'frmApply_zangyo':
       return zangyo(state, q);
     case 'frmApply_yukyu':
-      return yukyu(state);
+      return yukyu(state, q);
     default:
       return null;
   }

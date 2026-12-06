@@ -52,7 +52,8 @@ export const SHORTCUTS: Shortcut[] = [
   {
     key: 'tims-paid-leave',
     title: '有給休暇申請',
-    short: '有給休暇',
+    // 隣の「残業申請」と同じ形の名前（「有給休暇」だけだと、申請なのか残りを見るのかが分からない）
+    short: '有給申請',
     subtitle: '申請と残り日数',
     icon: 'sun-beach',
     ...TIMS,
