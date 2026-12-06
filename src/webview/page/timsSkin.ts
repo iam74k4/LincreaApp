@@ -1,7 +1,8 @@
 // £-TiMS 勤怠管理（アプリケーション ID: L_Tims）の見た目と動き。
 //
 // 画面は3つ:
-//   frmLTiMSTop      … お知らせとメニュー（勤怠管理・勤怠申請・システム設定）
+//   frmLTiMSTop      … お知らせとメニュー（勤怠管理・勤怠申請・システム設定）。メニューの名前は、やることの言葉にする:
+//                      「勤怠管理」→「勤務表」、「勤怠申請」→「申請（残業・休暇など）」（relabel。開いた画面の題名は「勤務表」「申請」）
 //   frmAttendance    … 勤務表。パソコン向けの月のカレンダーを、スマホでは縦の一覧にする
 //                      （上に「今日」と「過ぎたのに未登録の日」を集め、その下にほかの日を日付の順に）
 //   frmAttendanceDtl … 勤怠実績登録（1日分の入力）。入力欄をスマホの幅に並べ直す
@@ -29,6 +30,8 @@ ${fullWidth('frmLTiMSTop')}
 #frmLTiMSTop_R1_C2, #frmLTiMSTop_blank3 { height: ${TOP_R1(252)} !important; }
 ${place('frmLTiMSTop_lblUser', '16px', 12, 'calc(100% - 32px)', 24)}
 #frmLTiMSTop_lblUser .tcc-label-text { text-align: left !important; }
+/* 名前が届く前の仮の「User」は出さない（JS の topUser） */
+#frmLTiMSTop_lblUser[data-myapp-wait] { visibility: hidden !important; }
 #frmLTiMSTop_lblUser * { font-size: 15px !important; font-weight: 400 !important; color: var(--myapp-text2) !important; }
 /* 人の印と名前のあいだを少し空ける（くっついて見えないように） */
 #frmLTiMSTop_lblUser i { margin-right: 6px !important; }
@@ -568,7 +571,7 @@ const SEARCH_CSS = `
   transition: transform 0.2s;
 }
 .myapp-search.myapp-open .myapp-search-toggle::after { transform: rotate(-90deg); }
-.myapp-search.myapp-collapsible:not(.myapp-open) > .myapp-row,
+.myapp-search.myapp-collapsible:not(.myapp-open) > .myapp-row:not(.myapp-keep),
 .myapp-search.myapp-collapsible:not(.myapp-open) > .myapp-search-actions { display: none !important; }
 /* CSV出力など（JS が .myapp-export に移す）: 条件を閉じていても見える、幅いっぱいのボタン。左に「書き出す」の印 */
 .myapp-search > .myapp-export { display: flex; gap: 10px; }
@@ -778,6 +781,9 @@ ${ATT_TAB_BUTTONS.map((id) => fillButton(A(id))).join('')}
 /* 勤務表出力: 日付を「11/01(日)」で（JS の outputDates が data-myapp-date に入れる。元の 2026/11/01 は隠す） */
 #${A('grdAttd')} .TccGridBodyScroll td.${A('grdAttd')}_tdCol1[data-myapp-date] > * { font-size: 0 !important; }
 #${A('grdAttd')} .TccGridBodyScroll td.${A('grdAttd')}_tdCol1[data-myapp-date]::before { content: attr(data-myapp-date); font-size: 16px; }
+/* 工数（日ごと）の日付も、日別の記録と同じ「12/01(火)」で（となりのタブと書き方が違わないように。元の 2026/12/01 は隠す） */
+#${A('grdPrj')} .TccGridBodyScroll td.${A('grdPrj')}_tdCol3[data-myapp-date] > * { font-size: 0 !important; }
+#${A('grdPrj')} .TccGridBodyScroll td.${A('grdPrj')}_tdCol3[data-myapp-date]::before { content: attr(data-myapp-date); font-size: 16px; }
 /* 勤務表出力: 出勤の記録がない日（休日など）は、日付だけの空のカードにならないよう、そう書く */
 #${A('grdAttd')} .TccGridBodyScroll tr:has(> td.${A('grdAttd')}_tdCol10[data-myapp-blank]):has(> td.${A('grdAttd')}_tdCol21[data-myapp-blank]) > td.${A('grdAttd')}_tdCol1::after {
   content: '勤務の記録なし';
@@ -1159,6 +1165,22 @@ ${place(D('remarks'), '16px', 36, 'calc(100% - 32px)', 88)}
 }
 .myapp-ot-btn:active { transform: scale(0.97); }
 .myapp-ot[data-done] .myapp-ot-title b { color: var(--myapp-text); }
+
+/* この日の有給休暇（JS が .myapp-leave を作る）: この日付を入れた有給休暇申請を、その場で開くボタン（残業のカードと同じ形） */
+.myapp-leave {
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  margin: 0 16px 12px;
+  padding: 12px 16px 14px;
+  border-radius: 22px;
+  background-color: var(--myapp-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.myapp-leave[hidden] { display: none; }
+#frmAttendanceDtl > .myapp-leave { width: calc(100% - 32px) !important; }
+.myapp-leave-title { font-size: 13px; color: var(--myapp-text2); }
 `;
 
 // ---------------------------------------------------------------------------
@@ -1323,6 +1345,8 @@ ${['grdApprove', 'grdSearch', 'grdLeave'].map((id) => flowGrid(AP(id))).join('\n
 #${AP('grdLeave')} .TccGridBodyScroll tr td.${AP('grdLeave')}_tdCol1[data-myapp-head] { display: block !important; }
 #${AP('grdLeave')} .TccGridBodyScroll td[data-myapp-head] > * { font-size: 0 !important; }
 #${AP('grdLeave')} .TccGridBodyScroll td[data-myapp-head]::before { content: attr(data-myapp-head); font-size: 16px; }
+/* 残数のカード: いちばん新しい月の残りを、見出しのすぐ下に（JS の leaveCards が data-myapp-now に入れる） */
+#${AP('grdLeave')} .TccGridBodyScroll td[data-myapp-now]::after { content: '最新 ' attr(data-myapp-now); display: block; margin-top: 2px; font-size: 15px; font-weight: 600; color: var(--myapp-text); }
 :is(#${AP('grdSearch')}, #${AP('grdApprove')}) .TccGridBodyScroll td[data-myapp-state] {
   margin-left: auto;
   padding: 1px 9px !important;
@@ -1976,6 +2000,135 @@ export const OVERTIME_MATH_JS = `
   }
 `;
 
+/**
+ * 休暇照会のカード（ページの中の SCRIPT に入れる）。ページのほかの部分を使わないので、ここだけ分けてテストする
+ * （src/__tests__/leaveCards-test.ts）
+ */
+export const LEAVE_CARDS_JS = `
+  // 休暇照会: 1つの休暇（有休など）が「付与数・使用数・残数」の3行に分かれ、休暇の名前は真ん中の行にしかない。
+  // どのカードにも「有休・付与数」のような見出しを付ける（CSS が data-myapp-head を出す。見出しに入れた「付与数」の列は隠す）。
+  // 残数のカードは、月ごとの残り（4月分・8月分…）が並ぶだけで、いまの残りがどれか分かりにくい。
+  // いちばん新しい月の残りを、見出しのすぐ下に「最新 19日 5時間（11月分）」と出す（data-myapp-now。CSS）
+  var LEAVE_MONTHS = ['4月分', '5月分', '6月分', '7月分', '8月分', '9月分', '10月分', '11月分', '12月分', '1月分', '2月分', '3月分'];
+  function leaveCards() {
+    var rows = document.querySelectorAll('#frmApply_grdLeave .TccGridBodyScroll tbody tr');
+    var groups = [];
+    Array.prototype.forEach.call(rows, function (tr) {
+      var kind = tr.querySelector('td.frmApply_grdLeave_tdCol2');
+      var k = kind ? (kind.textContent || '').trim() : '';
+      if (!k) return;
+      if (!groups.length || k === '付与数') groups.push([]);
+      groups[groups.length - 1].push(tr);
+    });
+    groups.forEach(function (g) {
+      var name = '';
+      g.forEach(function (tr) {
+        var c1 = tr.querySelector('td.frmApply_grdLeave_tdCol1');
+        var t = c1 ? (c1.textContent || '').trim() : '';
+        if (t && !name) name = t;
+      });
+      g.forEach(function (tr) {
+        var c1 = tr.querySelector('td.frmApply_grdLeave_tdCol1');
+        var c2 = tr.querySelector('td.frmApply_grdLeave_tdCol2');
+        if (!c1 || !c2) return;
+        var kind = (c2.textContent || '').trim();
+        var head = name ? name + '・' + kind : '';
+        if ((c1.getAttribute('data-myapp-head') || '') !== head) {
+          if (head) c1.setAttribute('data-myapp-head', head);
+          else c1.removeAttribute('data-myapp-head');
+        }
+        if (c2.hasAttribute('data-myapp-dup') !== !!head) c2.toggleAttribute('data-myapp-dup', !!head);
+        // 残数: 3月分から前へ見て、最初に値のある月（「----」と空は値なし）
+        var now = '';
+        if (head && kind === '残数') {
+          for (var col = 14; col >= 3 && !now; col--) {
+            var cell = tr.querySelector('td.frmApply_grdLeave_tdCol' + col);
+            var v = cell ? (cell.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+            if (/[^\\s\\-－―ー]/.test(v)) now = v + '（' + LEAVE_MONTHS[col - 3] + '）';
+          }
+        }
+        if ((c1.getAttribute('data-myapp-now') || '') !== now) {
+          if (now) c1.setAttribute('data-myapp-now', now);
+          else c1.removeAttribute('data-myapp-now');
+        }
+      });
+    });
+  }
+`;
+
+/**
+ * 勤務表の日（勤怠実績登録）から、その日の有給休暇を申請する（ページの中の SCRIPT に入れる）。
+ * 日の画面のカード（dayLeaveCard）と、開いた有給休暇申請に日付を入れておくところ（prefillLeave）。
+ * ページのほかの部分からは textOf・typeInto だけを使うので、ここだけ分けてテストする（src/__tests__/dayLeave-test.ts）
+ */
+export const DAY_LEAVE_JS = `
+  // 勤怠実績登録の日付（2026/12/08 の形。申請の日付の欄に入れる形）。読めなければ ''
+  function dtlDate() {
+    var dm = /(\\d{4})\\D(\\d{1,2})\\D(\\d{1,2})/.exec(textOf('frmAttendanceDtl_lblDt'));
+    if (!dm) return '';
+    var p = function (n) { return ('0' + n).slice(-2); };
+    return dm[1] + '/' + p(+dm[2]) + '/' + p(+dm[3]);
+  }
+  // 勤怠実績登録: この日の有給休暇を、その場で申請する。「有給休暇を申請」を押すと、この日付を入れた有給休暇申請の画面が
+  // 上に開く（残業と同じ道。申請そのものは、開いた画面で使う人が押す）。休みの日（勤務区分に「休日」とある日）には出さない。
+  // 置き場所は「ほかの日の入力をこの日にコピー」のカードの下（dtlLayout のあとに呼ぶ）
+  function dayLeaveCard(form) {
+    var r2 = document.getElementById('frmAttendanceDtl_R2');
+    if (!r2 || !r2.parentElement) return;
+    var host = r2.parentElement;
+    var card = host.querySelector(':scope > .myapp-leave');
+    if (!card) {
+      card = document.createElement('div');
+      card.className = 'myapp-leave';
+      card.setAttribute('data-myapp-nodark', '');
+      card.hidden = true;
+      card.innerHTML = '<div class="myapp-leave-title">この日に休むとき</div><button type="button" class="myapp-ot-btn">有給休暇を申請</button>';
+      card.querySelector('button').addEventListener('click', function (e) {
+        e.preventDefault();
+        if (!card.__date) return;
+        try {
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: 'apply', form: 'frmApply_yukyu', auto: false, prefill: { date: card.__date },
+          }));
+        } catch (err) {}
+      });
+    }
+    var after = host.querySelector(':scope > .myapp-copy') || host.querySelector(':scope > .myapp-ot') || r2;
+    if (card.previousElementSibling !== after) host.insertBefore(card, after.nextSibling);
+    var date = dtlDate();
+    // 過ぎた日で、出勤と退勤の時刻が入っている日（もう働いた日）には出さない。
+    // 今日と先の日・時刻が空の過ぎた日（休んだのに申請していない日）には出す
+    var now = new Date();
+    var two = function (n) { return ('0' + n).slice(-2); };
+    var today = now.getFullYear() + '/' + two(now.getMonth() + 1) + '/' + two(now.getDate());
+    var stt = document.querySelector('#frmAttendanceDtl_work_stt_tm input');
+    var end = document.querySelector('#frmAttendanceDtl_work_end_tm input');
+    var worked = !!(stt && stt.value && end && end.value);
+    var hide = !date || textOf('frmAttendanceDtl_work_tp').indexOf('休日') >= 0 || (date < today && worked);
+    card.__date = date;
+    if (card.hidden !== hide) card.hidden = hide;
+  }
+  // 有給休暇申請: 勤怠実績登録の「有給休暇を申請」から開いたとき（アプリが window.__myappPrefill に日付を入れてくる）は、
+  // 開始と終了にその日付を入れておく（1日の休み。何日か続けて休むときは、終了を直す）
+  function prefillLeave(form) {
+    var pf = window.__myappPrefill;
+    if (!pf || !pf.date || form.__myappPrefilled) return;
+    var from = document.querySelector('#frmApply_yukyu_dt_from input');
+    var to = document.querySelector('#frmApply_yukyu_dt_to input');
+    if (!from || !to) return;
+    form.__myappPrefilled = true;
+    typeInto(from, pf.date);
+    // 開始を入れると、EZCraft が終了を入れ直すことがある。少し待ってから終了を入れ、もう一度確かめる（残業申請の時刻と同じ）。
+    // 確かめるのは開いてすぐの 1.5 秒まで。そのあとに使う人が終了を直したら、そのまま
+    var end = function () {
+      if (to.value !== pf.date && document.activeElement !== to) typeInto(to, pf.date);
+    };
+    end();
+    setTimeout(end, 400);
+    setTimeout(end, 1500);
+  }
+`;
+
 // ---------------------------------------------------------------------------
 // ページの中で動かすもの（画面が変わるたびに呼ばれる。同じ結果なら何も書き換えない）
 // ---------------------------------------------------------------------------
@@ -2103,38 +2256,7 @@ const SCRIPT = `
       });
     });
   }
-  // 休暇照会: 1つの休暇（有休など）が「付与数・使用数・残数」の3行に分かれ、休暇の名前は真ん中の行にしかない。
-  // どのカードにも「有休・付与数」のような見出しを付ける（CSS が data-myapp-head を出す。見出しに入れた「付与数」の列は隠す）
-  function leaveCards() {
-    var rows = document.querySelectorAll('#frmApply_grdLeave .TccGridBodyScroll tbody tr');
-    var groups = [];
-    Array.prototype.forEach.call(rows, function (tr) {
-      var kind = tr.querySelector('td.frmApply_grdLeave_tdCol2');
-      var k = kind ? (kind.textContent || '').trim() : '';
-      if (!k) return;
-      if (!groups.length || k === '付与数') groups.push([]);
-      groups[groups.length - 1].push(tr);
-    });
-    groups.forEach(function (g) {
-      var name = '';
-      g.forEach(function (tr) {
-        var c1 = tr.querySelector('td.frmApply_grdLeave_tdCol1');
-        var t = c1 ? (c1.textContent || '').trim() : '';
-        if (t && !name) name = t;
-      });
-      g.forEach(function (tr) {
-        var c1 = tr.querySelector('td.frmApply_grdLeave_tdCol1');
-        var c2 = tr.querySelector('td.frmApply_grdLeave_tdCol2');
-        if (!c1 || !c2) return;
-        var head = name ? name + '・' + (c2.textContent || '').trim() : '';
-        if ((c1.getAttribute('data-myapp-head') || '') !== head) {
-          if (head) c1.setAttribute('data-myapp-head', head);
-          else c1.removeAttribute('data-myapp-head');
-        }
-        if (c2.hasAttribute('data-myapp-dup') !== !!head) c2.toggleAttribute('data-myapp-dup', !!head);
-      });
-    });
-  }
+${LEAVE_CARDS_JS}
   // 勤務表の日の行の札:
   //   - 左肩の申請の札（残業・有休など）に、申請中か承認済かを言葉で添える（data-myapp-apply。CSS）。
   //     EZCraft は札の地の色だけで分けていて（申請中は薄い色）、アプリは札の色をそろえていたので、どちらか分からなかった
@@ -2186,7 +2308,9 @@ ${APPLY_STATE_JS}
   // 勤務表出力の日付（2026/11/01）を、勤務表のタブと同じ「11/01(日)」で見せる。文字は書き換えず（まとめて申請が日付を読む）、
   // 印（data-myapp-date）を付けて CSS で出す
   function outputDates() {
-    document.querySelectorAll('#frmAttendance_grdAttd .TccGridBodyScroll td.frmAttendance_grdAttd_tdCol1').forEach(function (td) {
+    // 日別の記録（勤務表出力）の日付の列と、工数（日ごと）の日付の列。どちらも同じ書き方に
+    var cells = '#frmAttendance_grdAttd .TccGridBodyScroll td.frmAttendance_grdAttd_tdCol1, #frmAttendance_grdPrj .TccGridBodyScroll td.frmAttendance_grdPrj_tdCol3';
+    document.querySelectorAll(cells).forEach(function (td) {
       var m = /(\\d{4})\\/(\\d{2})\\/(\\d{2})/.exec(td.textContent || '');
       var label = m ? m[2] + '/' + m[3] + '(' + '日月火水木金土'.charAt(new Date(+m[1], +m[2] - 1, +m[3]).getDay()) + ')' : '';
       if ((td.getAttribute('data-myapp-date') || '') !== label) {
@@ -2526,7 +2650,9 @@ ${APPLY_STATE_JS}
     }
     // 条件の行が多いときは、ふだんは閉じておく（自分の分は開いたときに検索するので、まず結果を見せる）
     var condRows = box.querySelectorAll(':scope > .myapp-row:not(.myapp-note-row)').length;
-    if (condRows >= 4) {
+    // 行は少なくても、チェックボックスがたくさん並ぶ条件（休暇照会の「表示対象」は 10 個で 5 行ぶん）は、同じく閉じておく
+    var manyChoices = box.querySelectorAll('.myapp-choice-wrap > .myapp-choice').length >= 6;
+    if (condRows >= 4 || manyChoices) {
       box.classList.add('myapp-collapsible');
       var toggle = document.createElement('button');
       toggle.type = 'button';
@@ -2541,6 +2667,10 @@ ${APPLY_STATE_JS}
         toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       });
       box.insertBefore(toggle, box.firstChild);
+      // 結果の読み方の注意書き（休暇照会の「赤字は申請ベースの取得予定数です」）は、条件を閉じていても見せる
+      if (pane.querySelector('#frmApply_grdLeave')) {
+        box.querySelectorAll(':scope > .myapp-note-row').forEach(function (row) { row.classList.add('myapp-keep'); });
+      }
       // CSV出力などの「検索」以外のボタンは、閉じた条件の中に隠さず、条件の下にいつも出す（今の条件のまま出力する）
       var outs = actions ? Array.prototype.filter.call(actions.children, function (el) {
         return !el.classList.contains('myapp-search-go') && /出力|ダウンロード|CSV|Excel/i.test(el.textContent || '');
@@ -2576,6 +2706,16 @@ ${APPLY_STATE_JS}
     if (!value) return;
     var ym = pane.querySelector('.myapp-search [id*="_yrm"] input');
     var text = ym && /^\\d{4}\\/\\d{1,2}$/.test((ym.value || '').trim()) ? ym.value.trim() : '';
+    // 年月のない画面（休暇照会）は、選んである年度（2026年度）を出す
+    if (!text) {
+      var fields = pane.querySelectorAll('.myapp-search select, .myapp-search input');
+      for (var i = 0; i < fields.length && !text; i++) {
+        var f = fields[i];
+        var opt = f.tagName === 'SELECT' ? f.options[f.selectedIndex] : null;
+        var v = ((opt ? opt.text : f.value) || '').trim();
+        if (/^\\d{4}年度$/.test(v)) text = v;
+      }
+    }
     if (value.textContent !== text) value.textContent = text;
   }
   function showTab(pane) {
@@ -2632,6 +2772,7 @@ ${APPLY_STATE_JS}
     var no = document.getElementById('frmApply_yukyu_apply_no');
     var isNew = !no || !(no.textContent || '').trim();
     if (form.hasAttribute('data-myapp-new') !== isNew) form.toggleAttribute('data-myapp-new', isNew);
+    if (isNew) prefillLeave(form);
     var title = document.getElementById('frmApply_yukyu_apply_title');
     var noTitle = !title || !(title.textContent || '').trim();
     if (form.hasAttribute('data-myapp-notitle') !== noTitle) form.toggleAttribute('data-myapp-notitle', noTitle);
@@ -3076,6 +3217,8 @@ ${REASONS_JS}
   var STANDARD = [{ match: '平日', minutes: 450 }];
   // 時刻の読み書き・残業の時間帯（minutesOf・hhmm・overtimeStart）
 ${OVERTIME_MATH_JS}
+  // この日の有給休暇の申請（dtlDate・dayLeaveCard・prefillLeave）
+${DAY_LEAVE_JS}
   // 勤怠実績登録の休憩の時刻（分）。出勤より前の時刻は、日をまたいだものとして 24 時間を足す
   function dtlBreaks(start) {
     var out = [];
@@ -3112,10 +3255,8 @@ ${OVERTIME_MATH_JS}
     // 申請の開始は出勤の時刻（分からなければ、退勤から残業のぶんさかのぼった時刻）
     var from = start !== null ? start : overtimeStart(end, ot, dtlBreaks(start));
     if (from < 0) return null;
-    var dm = /(\\d{4})\\D(\\d{1,2})\\D(\\d{1,2})/.exec(textOf('frmAttendanceDtl_lblDt'));
-    if (!dm) return null;
-    var p = function (n) { return ('0' + n).slice(-2); };
-    var date = dm[1] + '/' + p(+dm[2]) + '/' + p(+dm[3]);
+    var date = dtlDate();
+    if (!date) return null;
     return { date: date, from: clock(from), to: clock(end), minutes: ot, standard: rule.minutes };
   }
   function postApply(ot, auto) {
@@ -4448,7 +4589,7 @@ ${OVERTIME_MATH_JS}
   // 勤務表: 上のヘッダーの名前を、開いているタブの名前にする（アプリに知らせる。EzcraftWebView の title）
   var lastHeading = null;
   function tabHeading(list, pane) {
-    // 勤怠申請: 新規申請のタブはアプリの名前（勤怠申請）のまま。ほかのタブは、そのタブの名前（承認待ちなど）
+    // 申請（frmApply）: 新規申請のタブは画面の名前（申請）のまま。ほかのタブは、そのタブの名前（承認待ちなど）
     if (document.getElementById('frmApply')) {
       var applyPane = document.querySelector('#frmApply_tabApply > .tcc-tab-content > .tcc-tab-pane.active');
       var applyIdx = applyPane ? Array.prototype.indexOf.call(applyPane.parentElement.children, applyPane) : 0;
@@ -4472,7 +4613,16 @@ ${OVERTIME_MATH_JS}
     try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'title', text: name === '勤務表' ? '' : name })); } catch (e) {}
   }
 
+  // メニュー: 名前が届くまで、EZCraft は仮の「User」を出している。数秒のあいだ自分の名前でないものが見えるので、届くまで隠す（CSS）
+  function topUser() {
+    var el = document.getElementById('frmLTiMSTop_lblUser');
+    if (!el) return;
+    var wait = /^\\s*User\\s*$/.test(el.textContent || '');
+    if (el.hasAttribute('data-myapp-wait') !== wait) el.toggleAttribute('data-myapp-wait', wait);
+  }
+
   window.__myappAppUpdate = function () {
+    topUser();
     topAnnouncement();
     dayTimes();
     // 勤務表: 「勤務表」のタブを開いているときだけ、スマホ向けの一覧にする
@@ -4498,7 +4648,7 @@ ${OVERTIME_MATH_JS}
     document.documentElement.classList.toggle('myapp-apply-tab', !!applyTab);
     if (applyTab) { reflowSearch(applyTab); showTab(applyTab); autoSearch(applyTab, false); applyTitles(); leaveCards(); }
     var dtl = document.getElementById('frmAttendanceDtl');
-    if (dtl) { markProjects(dtl); markBreaks(dtl); dtlCards(); overtimeCard(dtl); dtlLayout(dtl); harvestDtl(); showTimes(['frmAttendanceDtl_lblTotal', 'frmAttendanceDtl_work_tm']); }
+    if (dtl) { markProjects(dtl); markBreaks(dtl); dtlCards(); overtimeCard(dtl); dtlLayout(dtl); dayLeaveCard(dtl); harvestDtl(); showTimes(['frmAttendanceDtl_lblTotal', 'frmAttendanceDtl_work_tm']); }
     recentChips();
     harvestCatalog();
     var yk = document.getElementById('frmApply_yukyu');
@@ -4685,7 +4835,8 @@ export const TIMS_SKIN: AppSkin = {
   titles: {
     frmAttendance: '勤務表',
     frmAttendanceDtl: '勤怠実績登録',
-    frmApply: '勤怠申請',
+    // メニューの「申請（残業・休暇など）」を開いた画面。「勤怠管理」と1語違いの「勤怠申請」は使わない
+    frmApply: '申請',
     frmApply_yukyu: '有給休暇申請',
     frmApply_tokkyu: '特別休暇申請',
     frmApply_hurikyu: '振休申請',
@@ -4730,6 +4881,12 @@ export const TIMS_SKIN: AppSkin = {
     { input: 'frmSelEmp_txtEmp', button: 'frmSelEmp_btnQry' },
   ],
   relabel: {
+    // メニューのカード: Web 版の「勤怠管理」「勤怠申請」は1語違いで、どちらに何があるか分かりにくい。
+    // 開く画面の名前（勤務表）と、できること（残業・休暇などの申請）で呼ぶ。近道（src/shortcuts/shortcuts.ts）と同じ言葉
+    frmLTiMSTop_btnAttendance: '勤務表',
+    frmLTiMSTop_btnApply: '申請（残業・休暇など）',
+    // メニューの下の一覧の見出し: Web 版の「各種申請」では、何が並ぶのか分からない。並ぶのは申請中のもの（空のときの文と同じ言葉）
+    frmLTiMSTop_lbl12: '申請中',
     ...Object.fromEntries(APPLY_KINDS.map(({ note, text: label }) => [AP(note), label])),
     // 代休の注意書き: 全角のかっこで囲んだ文を、ふつうの1文に
     frmApply_daikyu_lbl30: '代休を取ると、給与から控除されます。',
@@ -4740,7 +4897,8 @@ export const TIMS_SKIN: AppSkin = {
     frmSelProj_txtQuery: '番号・名前・顧客・チームで探す',
   },
   emptyGrids: {
-    frmApply_grdApprove: '承認を待っている申請はありません',
+    // 「承認待ち」は、自分が出した申請ではなく、自分が承認する申請の一覧。だれの承認を待っているのかを書く
+    frmApply_grdApprove: 'あなたの承認を待っている申請はありません',
     frmApply_grdSearch: '申請は見つかりませんでした',
     frmApply_grdLeave: 'データはありません',
     frmLTiMSTop_grdApply: '申請中のものはありません',

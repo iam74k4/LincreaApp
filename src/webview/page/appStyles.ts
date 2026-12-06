@@ -888,6 +888,15 @@ export const APP_SKINS: Record<string, AppSkin> = {
             if (v !== t.nodeValue) t.nodeValue = v;
           }
         });
+        // 種別（給与・賞与）が、明細の名前（2026年11月 給与）にもう書いてある行では、下の段でくり返さない（CSS が data-myapp-dup を隠す）
+        document.querySelectorAll('#LP_main_grd_details .TccGridBodyScroll tr').forEach(function (tr) {
+          var kind = tr.querySelector('td.LP_main_grd_details_tdCol1');
+          var name = tr.querySelector('td.LP_main_grd_details_tdCol2');
+          if (!kind || !name) return;
+          var k = (kind.textContent || '').trim();
+          var dup = !!k && (name.textContent || '').indexOf(k) >= 0;
+          if (kind.hasAttribute('data-myapp-dup') !== dup) kind.toggleAttribute('data-myapp-dup', dup);
+        });
         var body = document.getElementById('LP_password_blank1_body');
         var input = document.querySelector('#LP_password_txt_password input');
         // ダイアログを閉じたら、押した明細の行の色を戻す（選んだままに見えないように）
@@ -983,6 +992,8 @@ ${place('LP_main_grd_details', '16px', 124, 'calc(100% - 32px)', 0)}
 #LP_main_grd_details { border: none !important; border-radius: 0 !important; background: transparent !important; overflow: hidden; }
 #LP_main_grd_details div, #LP_main_grd_details table { border: none !important; box-shadow: none !important; background: transparent !important; }
 ${cardGrid('LP_main_grd_details', [[2], [3, 1]], { 3: '支給日' })}
+/* 名前と同じ種別は出さない（JS が data-myapp-dup を付ける。「2026年11月 給与」の下に、もう一度「給与」と出さない） */
+#LP_main_grd_details .TccGridBodyScroll tr td[data-myapp-dup] { display: none !important; }
 #LP_main_grd_details .TccGridBodyScroll tr {
   position: relative;
   margin: 0 0 8px !important;
@@ -1078,7 +1089,10 @@ html.myapp-pw-hasbio :is(#LP_password_body, #LP_password_R1, #LP_password_R1 > *
       LIT_main_lbl_first_name: '名',
       LIT_main_btn_search: '検索',
     },
-    placeholders: { LIT_main_cmb_year: 'すべて', LIT_main_cmb_season: 'すべて', LIT_main_cmb_exa_name: 'すべて' },
+    // 何も選んでいないときの言葉。取得年度の2つの欄は、左が年度（2026 など）、右が試験の時期（春・秋）。
+    // どちらも「すべて」だと見分けがつかないので、何を選ぶ欄かを書く（選ぶ一覧のいちばん上の行にも、同じ言葉が出る）。
+    // 短い言葉にする（幅の狭い画面でも欄に収まるように。欄の字が入る幅は 80px ほど）
+    placeholders: { LIT_main_cmb_year: 'すべての年', LIT_main_cmb_season: '春と秋', LIT_main_cmb_exa_name: 'すべて' },
     script: `
       // 「検索」を押したか（0 件のとき、EZCraft は件数を空にするので、検索の前と見分けがつかない）。「クリア」で戻す
       var searched = false;

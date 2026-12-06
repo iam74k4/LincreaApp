@@ -1,4 +1,4 @@
-import { describeSaveFailure, SAVE_OUTCOME_UNKNOWN } from '../webview/saveErrors';
+import { describeSaveFailure, SAVE_OUTCOME_UNKNOWN, SAVE_OUTCOME_UNKNOWN_HERE } from '../webview/saveErrors';
 
 describe('describeSaveFailure', () => {
   it('turns a lock wait timeout into words people can act on', () => {
@@ -35,5 +35,15 @@ describe('結果が分からないまま終わった保存（返事が止まっ�
     expect(failure.reason).toMatch(/分かりませんでした/);
     expect(failure.reason).not.toMatch(/取り消され/);
     expect(failure.next).toMatch(/確かめ/);
+  });
+});
+
+describe('見えている画面で、保存の返事が止まったとき（その画面はまだ開いたまま）', () => {
+  it('「開き直して」とは言わず、登録されているかを確かめてもらう。確かめずに入れ直すと二重になると伝える', () => {
+    expect(SAVE_OUTCOME_UNKNOWN_HERE.title).toMatch(/分かりませんでした/);
+    expect(SAVE_OUTCOME_UNKNOWN_HERE.message).toMatch(/確かめ/);
+    expect(SAVE_OUTCOME_UNKNOWN_HERE.message).toMatch(/二重/);
+    expect(SAVE_OUTCOME_UNKNOWN_HERE.message).not.toMatch(/開き直/);
+    expect(SAVE_OUTCOME_UNKNOWN_HERE.message).not.toMatch(/取り消され/);
   });
 });
