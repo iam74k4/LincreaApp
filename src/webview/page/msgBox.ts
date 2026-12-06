@@ -70,6 +70,52 @@ export const MSG_BOX_JS = `
     if (window.Tcc && window.Tcc.TccToolTip && window.Tcc.TccToolTip.hide) window.Tcc.TccToolTip.hide();
     else { tip.style.opacity = '0'; tip.style.zIndex = '-100'; }
   }
+  // 吹き出しを画面の中に収める。EZCraft は、欄の左右（to-right は欄の左・to-left は欄の右）や上下に、決まった幅で置く。
+  // 画面の端に近い欄では、はみ出して字が切れた（Walk the Talk の目標歩数の「変更期限を過ぎているため編集できません」が、左に切れた。2026-12-06）。
+  // 欄の横に出るものは、欄の側の端を動かさずに幅を詰める（字は折り返す。欄に重ねない）。ほかは、はみ出したぶんだけ寄せる
+  var TIP_MARGIN = 8;
+  /** いまの左右の端（left・right）と画面の幅（vw）から、寄せる量（shift）と幅（width）を返す。keep は動かさない端（'left'・'right'・''）。収まっていれば null */
+  function tipFit(left, right, vw, keep) {
+    var min = TIP_MARGIN;
+    var max = vw - TIP_MARGIN;
+    if (left >= min && right <= max) return null;
+    if (keep === 'right' && right <= max && right > min) return { shift: min - left, width: right - min };
+    if (keep === 'left' && left >= min && left < max) return { shift: 0, width: max - left };
+    var width = Math.min(right - left, max - min);
+    return { shift: Math.max(min, Math.min(left, max - width)) - left, width: width };
+  }
+  function unfitTooltip(tip) {
+    if (!tip.__myappFit) return;
+    tip.style.removeProperty('max-width');
+    tip.__myappFit = null;
+  }
+  function fitTooltip() {
+    var tip = document.getElementById('tccToolTip');
+    if (!tip) return;
+    if (!tooltipShown(tip)) { unfitTooltip(tip); return; }
+    // EZCraft が置き直した（left が、ここで書いたものと違う）ら、前に詰めた幅を外してから測り直す
+    if (tip.__myappFit && tip.style.left !== tip.__myappFit) unfitTooltip(tip);
+    if (tip.__myappFit) return;
+    var r = tip.getBoundingClientRect();
+    if (!r.width) return;
+    var keep = tip.classList.contains('to-right') ? 'right' : tip.classList.contains('to-left') ? 'left' : '';
+    var fit = tipFit(r.left, r.right, document.documentElement.clientWidth, keep);
+    if (!fit) return;
+    // max-width は、箱の決め方（box-sizing）に合わせる（中身の幅で数える箱では、左右の余白とふちを引く）
+    var cs = getComputedStyle(tip);
+    var extra = cs.boxSizing === 'border-box' ? 0 : ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce(function (sum, k) { return sum + (parseFloat(cs[k]) || 0); }, 0);
+    tip.style.setProperty('max-width', Math.max(0, fit.width - extra) + 'px', 'important');
+    tip.style.left = ((parseFloat(tip.style.left) || 0) + fit.shift) + 'px';
+    tip.__myappFit = tip.style.left;
+  }
+  // 吹き出しは EZCraft が1つを使い回し、出すたびに位置（style）と向き（class）を書く。それを見て収める
+  function watchTooltip() {
+    var tip = document.getElementById('tccToolTip');
+    if (!tip || tip.__myappWatch || !window.MutationObserver) return;
+    tip.__myappWatch = new window.MutationObserver(fitTooltip);
+    tip.__myappWatch.observe(tip, { attributes: true, attributeFilter: ['style', 'class'] });
+    fitTooltip();
+  }
   // ほかを触ったとき。scroll では消さない（欄を押したときに iOS がその欄まで動かすスクロールで、いま押した欄の吹き出しまで消してしまう）
   // （吹き出しは指を離したあとのマウスの出来事で出るので、指を動かしているあいだに出ることはない。touchstart だけでよい）
   document.addEventListener('touchstart', hideTooltip, { capture: true, passive: true });
@@ -79,6 +125,7 @@ export const MSG_BOX_JS = `
   }, true);
 
   function msgBoxes() {
+    watchTooltip();
     var errors = errorFields();
     document.querySelectorAll('.tcc-msg-box-back').forEach(function (back) {
       var box = back.querySelector('.tcc-msg-box');
@@ -108,6 +155,8 @@ export const MSG_BOX_JS = `
         var buttons = Array.prototype.slice.call(box.querySelectorAll('.tcc-msg-box-btn'));
         var primary = buttons.filter(function (b) { return !BOX_CANCEL.test((b.textContent || '').trim()); }).pop();
         buttons.forEach(function (b) { b.toggleAttribute('data-myapp-primary', b === primary); });
+        // 「Ok」と出るボタンは「OK」に見せる（CSS の大文字。EZCraft は押されたボタンを文字で見分けるので、文字そのものは変えない）
+        buttons.forEach(function (b) { b.toggleAttribute('data-myapp-upper', /^ok$/i.test((b.textContent || '').trim())); });
         st = box.__myappMsgBox = { lines: lines, hover: hover, at: Date.now(), shown: -1 };
       }
       var txt = box.querySelector('.tcc-msg-box-txt');
@@ -212,6 +261,11 @@ export const MSG_BOX_CSS = `
 }
 .tcc-msg-box[data-myapp-notext] .tcc-msg-box-body { display: none !important; }
 .tcc-msg-box .tcc-msg-box-txt {
+  /* 文は、題と同じく真ん中に寄せる（EZCraft は文を左に寄せるので、真ん中の題の下で文だけ左に寄って見えた。2026-12-07）。
+     直す欄の一覧（.myapp-msg-errors）は、下で左に寄せる */
+  display: block !important;
+  float: none !important;
+  text-align: center !important;
   width: auto !important;
   max-width: 100% !important;
   margin: 6px 0 0 !important;
@@ -271,6 +325,7 @@ export const MSG_BOX_CSS = `
   color: var(--myapp-text) !important;
 }
 .tcc-msg-box .tcc-msg-box-btn[data-myapp-primary] { background: var(--myapp-accent) !important; color: #FFFFFF !important; }
+.tcc-msg-box .tcc-msg-box-btn[data-myapp-upper] { text-transform: uppercase !important; }
 
 /* EZCraft の説明の吹き出し（#tccToolTip）: 明るい灰色のふちと、斜めの細い線の矢印をやめ、アプリの暗い吹き出しに。
    字は単語の途中で切らない（EZCraft は break-all で「LINGAGE」を「LI / NGAGE」と折っていた。2026-11-22）。

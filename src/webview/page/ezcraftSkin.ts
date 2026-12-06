@@ -301,6 +301,13 @@ const GENERIC_JS = `
           Array.prototype.slice.call(bar.children).forEach(function (child) { if (child.id === id) child.remove(); });
           bar.appendChild(el);
         }
+        // EZCraft は、ボタンを出す・隠すのを style（visibility）だけで切り替える。整え直しは部品の出入りでしか走らないので、
+        // ボタンの style を見張って、帯を出すか・どれが主なボタンかを決め直す（読み込みのあとで出たボタンが、隠れた帯の中に残らないように。
+        // 健診の予約登録で、下のボタンが出ていないことがあった。2026-12-06）
+        if (!el.__myappBarWatch && window.MutationObserver) {
+          el.__myappBarWatch = new MutationObserver(bottomBars);
+          el.__myappBarWatch.observe(el, { attributes: true, attributeFilter: ['style'] });
+        }
         if (!hidden(el)) visible.push(el);
       });
       CONFIG.bottomBars[formId].forEach(function (id) {
@@ -1174,6 +1181,18 @@ export const DARK_JS = `
     return Array.prototype.filter.call(root.classList, function (c) { return SCOPE_CLASS.test(c); }).sort().join(' ');
   }
 
+  // 明るい地を塗り直す色。ふつうは地の色（DARK.surface）。
+  // 選択肢の組（.tcc-component.radio）は別: 使えない組には、EZCraft が組と中のラベルに明るい灰色を直に書く。それを地の色で塗ると、
+  // シートの地と同じ色になって、組の面が消えた（健診の受診登録。予約登録の同じ組には面がある。2026-12-07）。
+  // シート・カードの中の組は、CSS の組の面（--myapp-inset のダークの色）と同じ色に、中のラベルは透明にする
+  var RADIO_FACE = 'rgb(44, 44, 46)';
+  function darkFace(el) {
+    var radio = el.closest('div.tcc-component.radio');
+    if (!radio) return rgb(DARK.surface);
+    if (el !== radio) return 'transparent';
+    return radio.closest('.tcc-modal, .myapp-card') ? RADIO_FACE : rgb(DARK.surface);
+  }
+
   function darken() {
     if (!document.body) return;
     var scope = scopeOf();
@@ -1188,7 +1207,7 @@ export const DARK_JS = `
       if (el.__myappBgSig === sigOf(el) || el.closest('[data-myapp-nodark], .tcc-msg-bar-back')) continue;
       var s = getComputedStyle(el);
       var bg = parse(s.backgroundColor);
-      if (bg && bg.a > 0.5 && isNeutral(bg) && lum(bg) > 0.75) set(el, 'background-color', rgb(DARK.surface));
+      if (bg && bg.a > 0.5 && isNeutral(bg) && lum(bg) > 0.75) set(el, 'background-color', darkFace(el));
       // 明るい無彩色のグラデーション（表の見出しなど）も、暗い単色にする
       if (s.backgroundImage.indexOf('gradient') >= 0) {
         var g = parse(s.backgroundImage);
@@ -1625,6 +1644,8 @@ div.tcc-component.radio {
 /* 画面の地（灰色）にじかに置いた組は、ほかの入力欄と同じ白い面に（灰色の inset だと、地と同じ色で面が見えない）。
    ダイアログ・シートの中と、白いカードの中は、上の inset のまま */
 div.tcc-component.radio:not(.tcc-modal *):not(.myapp-card *) { background-color: var(--myapp-field) !important; }
+/* 使えない組では、EZCraft が中のラベルにも明るい灰色を直に書く。組の面の上に、色の違う帯が出ないように（ダークは DARK_JS の darkFace） */
+div.tcc-component.radio label { background-color: transparent !important; }
 /* 必須の印（EZCraft が欄の右の外に ::after で付ける「＊」）: 画面の端にはみ出し、欄の印とも重なるので、欄の見出しの後ろに移す
    （JS の requiredMarks が見出しに .myapp-required を付ける。見出しが見つからない欄は、そのまま） */
 div.tcc-component.text.myapp-req-moved::after { display: none !important; }
