@@ -2,7 +2,7 @@
 //   frmLTiMSTop      … お知らせとメニュー
 //   frmAttendance    … 勤務表（今日・未登録の日・月の日の一覧）
 //   frmAttendanceDtl … 1日の勤怠実績の登録
-//   frmApply         … 勤怠申請のメニューと、申請の状況
+//   frmApply         … 申請のメニューと、申請の状況
 //   frmApply_zangyo  … 残業申請
 //   frmApply_yukyu   … 有給休暇申請
 import { DEMO_PERSON } from './demoAccount';
@@ -60,7 +60,8 @@ function dayRow(state: DemoState, day: string): string {
 function top(state: DemoState): DemoPage {
   const pending = state.applications.filter((a) => a.status === '承認待ち').length;
   return {
-    title: '£-TiMS',
+    // 題名は、マイアプリの一覧の名前と同じ（本物の画面も、一覧の名前のまま開く）
+    title: '勤怠 TiMS',
     body: `
 <div class="pad muted">👤 ${esc(DEMO_PERSON)}（第1開発部）</div>
 <h2>お知らせ</h2>
@@ -69,8 +70,8 @@ function top(state: DemoState): DemoPage {
   <div class="row"><div class="main"><div class="title">在宅勤務の区分を追加しました</div><div class="sub">在宅で勤務した日は「在宅勤務」を選んでください。</div></div></div>
 </div>
 <div class="card">
-  <div class="row chev" ${openAttrs('frmAttendance')}><div class="tile">🗓</div><div class="main"><div class="title">勤怠管理</div><div class="sub">勤務表・毎日の登録</div></div></div>
-  <div class="row chev" ${openAttrs('frmApply')}><div class="tile">📝</div><div class="main"><div class="title">勤怠申請</div><div class="sub">残業・有給休暇の申請と状況</div></div>${pending ? `<span class="tag wait">承認待ち ${pending}</span>` : ''}</div>
+  <div class="row chev" ${openAttrs('frmAttendance')}><div class="tile">🗓</div><div class="main"><div class="title">勤務表</div><div class="sub">毎日の登録</div></div></div>
+  <div class="row chev" ${openAttrs('frmApply')}><div class="tile">📝</div><div class="main"><div class="title">申請（残業・休暇など）</div><div class="sub">申請と、その状況</div></div>${pending ? `<span class="tag wait">承認待ち ${pending}</span>` : ''}</div>
 </div>`,
   };
 }
@@ -165,7 +166,7 @@ function apply(state: DemoState): DemoPage {
     )
     .join('');
   return {
-    title: '勤怠申請',
+    title: '申請',
     body: `
 <div class="card">
   <div class="row chev" ${openAttrs('frmApply_zangyo')}><div class="tile">⏱</div><div class="main"><div class="title">残業申請</div><div class="sub">決められた時間より長く働くとき</div></div></div>

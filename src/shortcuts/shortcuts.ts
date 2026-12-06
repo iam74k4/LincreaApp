@@ -61,7 +61,8 @@ export const SHORTCUTS: Shortcut[] = [
   },
   {
     key: 'tims-apply',
-    title: '勤怠申請',
+    // 開く画面の題名（src/webview/page/timsSkin.ts の titles.frmApply）と同じ名前
+    title: '申請',
     subtitle: 'ほかの申請・状況',
     icon: 'document-add',
     ...TIMS,

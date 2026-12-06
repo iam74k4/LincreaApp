@@ -1,7 +1,8 @@
 // £-TiMS 勤怠管理（アプリケーション ID: L_Tims）の見た目と動き。
 //
 // 画面は3つ:
-//   frmLTiMSTop      … お知らせとメニュー（勤怠管理・勤怠申請・システム設定）
+//   frmLTiMSTop      … お知らせとメニュー（勤怠管理・勤怠申請・システム設定）。メニューの名前は、やることの言葉にする:
+//                      「勤怠管理」→「勤務表」、「勤怠申請」→「申請（残業・休暇など）」（relabel。開いた画面の題名は「勤務表」「申請」）
 //   frmAttendance    … 勤務表。パソコン向けの月のカレンダーを、スマホでは縦の一覧にする
 //                      （上に「今日」と「過ぎたのに未登録の日」を集め、その下にほかの日を日付の順に）
 //   frmAttendanceDtl … 勤怠実績登録（1日分の入力）。入力欄をスマホの幅に並べ直す
@@ -4448,7 +4449,7 @@ ${OVERTIME_MATH_JS}
   // 勤務表: 上のヘッダーの名前を、開いているタブの名前にする（アプリに知らせる。EzcraftWebView の title）
   var lastHeading = null;
   function tabHeading(list, pane) {
-    // 勤怠申請: 新規申請のタブはアプリの名前（勤怠申請）のまま。ほかのタブは、そのタブの名前（承認待ちなど）
+    // 申請（frmApply）: 新規申請のタブは画面の名前（申請）のまま。ほかのタブは、そのタブの名前（承認待ちなど）
     if (document.getElementById('frmApply')) {
       var applyPane = document.querySelector('#frmApply_tabApply > .tcc-tab-content > .tcc-tab-pane.active');
       var applyIdx = applyPane ? Array.prototype.indexOf.call(applyPane.parentElement.children, applyPane) : 0;
@@ -4685,7 +4686,8 @@ export const TIMS_SKIN: AppSkin = {
   titles: {
     frmAttendance: '勤務表',
     frmAttendanceDtl: '勤怠実績登録',
-    frmApply: '勤怠申請',
+    // メニューの「申請（残業・休暇など）」を開いた画面。「勤怠管理」と1語違いの「勤怠申請」は使わない
+    frmApply: '申請',
     frmApply_yukyu: '有給休暇申請',
     frmApply_tokkyu: '特別休暇申請',
     frmApply_hurikyu: '振休申請',
@@ -4730,6 +4732,10 @@ export const TIMS_SKIN: AppSkin = {
     { input: 'frmSelEmp_txtEmp', button: 'frmSelEmp_btnQry' },
   ],
   relabel: {
+    // メニューのカード: Web 版の「勤怠管理」「勤怠申請」は1語違いで、どちらに何があるか分かりにくい。
+    // 開く画面の名前（勤務表）と、できること（残業・休暇などの申請）で呼ぶ。近道（src/shortcuts/shortcuts.ts）と同じ言葉
+    frmLTiMSTop_btnAttendance: '勤務表',
+    frmLTiMSTop_btnApply: '申請（残業・休暇など）',
     ...Object.fromEntries(APPLY_KINDS.map(({ note, text: label }) => [AP(note), label])),
     // 代休の注意書き: 全角のかっこで囲んだ文を、ふつうの1文に
     frmApply_daikyu_lbl30: '代休を取ると、給与から控除されます。',
