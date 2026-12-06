@@ -1089,7 +1089,10 @@ html.myapp-pw-hasbio :is(#LP_password_body, #LP_password_R1, #LP_password_R1 > *
       LIT_main_lbl_first_name: '名',
       LIT_main_btn_search: '検索',
     },
-    placeholders: { LIT_main_cmb_year: 'すべて', LIT_main_cmb_season: 'すべて', LIT_main_cmb_exa_name: 'すべて' },
+    // 何も選んでいないときの言葉。取得年度の2つの欄は、左が年度（2026 など）、右が試験の時期（春・秋）。
+    // どちらも「すべて」だと見分けがつかないので、何を選ぶ欄かを書く（選ぶ一覧のいちばん上の行にも、同じ言葉が出る）。
+    // 短い言葉にする（幅の狭い画面でも欄に収まるように。欄の字が入る幅は 80px ほど）
+    placeholders: { LIT_main_cmb_year: 'すべての年', LIT_main_cmb_season: '春と秋', LIT_main_cmb_exa_name: 'すべて' },
     script: `
       // 「検索」を押したか（0 件のとき、EZCraft は件数を空にするので、検索の前と見分けがつかない）。「クリア」で戻す
       var searched = false;
