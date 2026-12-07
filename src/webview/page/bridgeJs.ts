@@ -29,6 +29,8 @@
 //
 // 5. データを書き込んだら知らせる
 //    書き込みの通信（/procedure/BigData/update・insert・delete・upsert など）と、登録・削除・申請などのボタン。
+//    通信は、ボタンを押したあとか、トランザクションの中のものだけ数える（開くだけ・タブや月を替えるだけで EZCraft が送る
+//    作業用の書き込みは数えない）。
 //    アプリは、重ねて開いた画面から戻ったとき、その間に書き込みがあったときだけ元の画面を読み直す。
 //    保存がうまく終わったら、ページの中にも myapp-saved を出す（勤怠実績登録が、登録のあと残業申請を開くため）。
 //    保存の見張り（SAVE_WATCH_JS）が見ている保存なら、見張りが保存の終わり（確定・通信が止んだ・ページが閉じる）に、
@@ -241,11 +243,24 @@ export const BRIDGE_JS = compactJs(`
 
   // 5. データを書き込んだら、アプリに知らせる（書き込みの通信と、登録・削除・申請などのボタン）
   var wrote = function (label) { post({ type: 'write', label: label || '' }); };
+  var WRITE_LABEL = /登録|削除|申請|更新|保存|取消|取り消|承認|却下|確定|送信/;
+  var NOT_WRITE_LABEL = /コピー|検索|クリア|閉じる|キャンセル|いいえ|戻る/;
+  // 書き込みの通信は、画面を開く・タブや月を替えるだけでも EZCraft が送る（勤務表は、開くたびに作業用の表を書き直す）。
+  // それも数えると、勤務表を見ただけで戻ったメニューが、毎回丸ごと読み直された（数秒。30 秒待ったこともある。2026-12-07）。
+  // 使う人の書き込みとして数えるのは、ボタンを押してから 10 秒以内の通信（検索・閉じるなど、書き込まないボタンと、
+  // 字のないボタンは除く）と、トランザクションの中の通信（beginTrans から 2 分。EZCraft の保存は beginTrans で始まる）
+  var ACT_MS = 10000;
+  var TRANS_MS = 120000;
+  var actedAt = -Infinity;
+  var transAt = -Infinity;
+  function userWrite() { var now = Date.now(); return now - actedAt < ACT_MS || now - transAt < TRANS_MS; }
   var xhrOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (method, url) {
     try {
-      if (/\\/(update|insert|delete|upsert)\\/?$/i.test(String(url).split('?')[0])) {
-        wrote();
+      var path = String(url).split('?')[0];
+      if (/\\/beginTrans\\/?$/i.test(path)) transAt = Date.now();
+      if (/\\/(update|insert|delete|upsert)\\/?$/i.test(path)) {
+        if (userWrite()) wrote();
         // 保存がうまく終わったら、ページの中に知らせる（上の 5）。保存の見張り（SAVE_WATCH_JS）が見ている保存の書き込みは、
         // 見張りが保存の終わりに1回だけ知らせるので、ここでは知らせない（どの保存の書き込みかは、送ったときに見張りが付ける）
         this.addEventListener('load', function () {
@@ -261,14 +276,15 @@ export const BRIDGE_JS = compactJs(`
     } catch (e) {}
     return xhrOpen.apply(this, arguments);
   };
-  var WRITE_LABEL = /登録|削除|申請|更新|保存|取消|取り消|承認|却下|確定|送信/;
-  var NOT_WRITE_LABEL = /コピー|検索|クリア|閉じる|キャンセル|戻る/;
   document.addEventListener('click', function (e) {
-    var button = e.target && e.target.closest && e.target.closest('.tcc-btn');
+    // EZCraft のボタンと、確認・知らせのボタン（「登録しますか？」の「はい」のあとに、書き込みが始まる）
+    var button = e.target && e.target.closest && e.target.closest('.tcc-btn, .tcc-msg-bar-btn, .tcc-msg-box-btn');
     if (!button) return;
     var label = (button.textContent || '').replace(/\\s+/g, '');
+    if (!label || NOT_WRITE_LABEL.test(label)) return;
+    actedAt = Date.now();
     // 押したボタンの名前も知らせる（登録が終わってこの画面が閉じたとき、元の画面に「登録」で閉じたと伝えるため）
-    if (label && WRITE_LABEL.test(label) && !NOT_WRITE_LABEL.test(label)) wrote(label.slice(0, 20));
+    if (button.classList.contains('tcc-btn') && WRITE_LABEL.test(label)) wrote(label.slice(0, 20));
   }, true);
 
   // 8. ダイアログが開いているかを知らせる。閉じるボタン（×）のあるものだけ（ない「お知らせ」は、OK で閉じる）

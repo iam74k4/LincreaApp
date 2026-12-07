@@ -25,6 +25,7 @@ import { versionLabel } from '../core/appVersion';
 import { DEMO_SESSION, isDemoCredentials } from '../demo/demoAccount';
 import { GlassButton } from '../components/GlassButton';
 import { Icon } from '../platform/icons';
+import { ID_KEYBOARD, PASSWORD_KEYBOARD } from '../platform/keyboard';
 import { sizes, useColors, type Colors } from '../core/theme';
 
 type Props = {
@@ -184,6 +185,7 @@ export function LoginScreen({ onLoggedIn, onForgotPassword, onLoginHelp }: Props
                   setUsername(text);
                   setError(null);
                 }}
+                keyboardType={ID_KEYBOARD} // 日本語のキーボードの人にも、英字の配列を出す
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete="username"
@@ -206,6 +208,7 @@ export function LoginScreen({ onLoggedIn, onForgotPassword, onLoginHelp }: Props
                     setError(null);
                   }}
                   secureTextEntry={!showPassword}
+                  keyboardType={PASSWORD_KEYBOARD} // 見えるようにしても、かなの配列にしない
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete="current-password"

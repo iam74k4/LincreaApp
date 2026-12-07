@@ -159,14 +159,15 @@ function itee(): DemoPage {
   };
 }
 
-/** 1,000 歩で 1 ポイント（見本の決まり） */
+/** 1日 1,000 歩ごとに 1 ポイント（見本の決まり） */
 const pointsOf = (steps: number) => Math.floor(steps / 1000);
 
 function walkTop(state: DemoState): DemoPage {
   const month = monthOf(state.today);
-  const monthSteps = Object.entries(state.steps)
-    .filter(([d]) => monthOf(d) === month)
-    .reduce((s, [, n]) => s + n, 0);
+  const monthDays = Object.entries(state.steps).filter(([d]) => monthOf(d) === month);
+  const monthSteps = monthDays.reduce((s, [, n]) => s + n, 0);
+  // 月のポイントは、日ごとのポイントの合計（月の歩数から数えると、下の日ごとの数を足したものと合わない）
+  const monthPoints = monthDays.reduce((s, [, n]) => s + pointsOf(n), 0);
   const week = Array.from({ length: 7 }, (_, i) => addDays(state.today, -i));
   const rows = week
     .map((d) => {
@@ -183,7 +184,7 @@ function walkTop(state: DemoState): DemoPage {
 <div class="card pad center">
   <div class="muted">今月の歩数</div>
   <div class="big">${esc(monthSteps.toLocaleString('ja-JP'))}<span style="font-size:17px"> 歩</span></div>
-  <div class="muted">${pointsOf(monthSteps)} ポイント（1,000 歩で 1 ポイント）</div>
+  <div class="muted">${monthPoints} ポイント（1日 1,000 歩ごとに 1 ポイント）</div>
 </div>
 <h2>この1週間（押すと登録できます）</h2>
 <div class="card">${rows}</div>`,

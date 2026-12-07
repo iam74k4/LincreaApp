@@ -316,6 +316,36 @@ ${place(H('rdo12'), '104px', 972, 'calc(100% - 120px)', HEALTH_FIELD)}
 `;
 
 // ---------------------------------------------------------------------------
+// 資格取得者の検索: 「検索」のあとも、上の条件の欄を動かさない（テストからも使う。src/__tests__/iteeStay-test.ts）。
+// EZCraft は、検索が終わると結果の一覧（LIT_main_grd_exa_list）にフォーカスを移す。一覧は、画面の下の端まで伸ばすために
+// 入れ物の下にはみ出して置いてあるので、ブラウザが一覧を見せようとして入れ物の中身を 36px 上に動かし、
+// 取得年度の行がヘッダーの下に切れた（2026-12-06。ページ全体は動いていない。動いたのは一覧を入れている部品）。
+//   - 一覧へのフォーカスは、画面を動かさないやり方（preventScroll）にする
+//   - それでも一覧を入れている部品が動いたら、すぐ元に戻す（一覧の中のスクロールは、そのまま）
+//   - Excel 出力のボタンが出ている人の画面は、一覧を伸ばしていないので、触らない
+// ---------------------------------------------------------------------------
+export const ITEE_STAY_JS = `
+  function iteeStretched() {
+    var excel = document.getElementById('LIT_main_btn_Execel');
+    return !excel || (excel.getAttribute('style') || '').indexOf('visibility: hidden') >= 0;
+  }
+  function iteeStay(grid) {
+    if (grid.__myappStay) return;
+    grid.__myappStay = true;
+    grid.focus = function () {
+      if (iteeStretched()) HTMLElement.prototype.focus.call(this, { preventScroll: true });
+      else HTMLElement.prototype.focus.apply(this, arguments);
+    };
+  }
+  document.addEventListener('scroll', function (e) {
+    var t = e.target;
+    var grid = document.getElementById('LIT_main_grd_exa_list');
+    if (!grid || !t || t.nodeType !== 1 || t === grid || grid.contains(t) || !t.contains(grid)) return;
+    if (t.scrollTop && iteeStretched()) t.scrollTop = 0;
+  }, true);
+`;
+
+// ---------------------------------------------------------------------------
 // アプリごとの設定
 // ---------------------------------------------------------------------------
 
@@ -774,6 +804,38 @@ const GOAL_WEEKS = [
 ];
 const GOAL_ROW = 32; // 係数の表の1行
 const GOAL_WEEK = 72; // 週の1段（入力欄 40 + 期限 20 + すきま）
+/**
+ * 目標歩数の設定: 変更の期限を過ぎた週に印を付けるページのスクリプト（テストからも使う。src/__tests__/goalLock-test.ts）。
+ * 期限（「※変更期限は11/17まで」）を過ぎた週は、EZCraft が欄を打てなくしている（押すと「変更期限を過ぎているため編集できません」と出る）。
+ * 打てる週と同じ見た目で、押してみるまで分からなかった（2026-12-06）。過ぎた週の「週・欄・歩・期限」に data-myapp-locked を付け、
+ * 欄の面を外して数字を薄くする（WTT_GOAL_CSS）。期限の日のうちは、まだ変えられる。期限が読めない週には付けない
+ */
+export const GOAL_LOCK_JS = `
+  var GOAL_LOCK_WEEKS = ${JSON.stringify(GOAL_WEEKS.map((week) => week.map(G)))};
+  function goalLocks() {
+    if (!document.getElementById('stepGoalSet_id_2026Walk')) return;
+    var now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    GOAL_LOCK_WEEKS.forEach(function (ids) {
+      var until = document.getElementById(ids[3]);
+      var m = until ? /(\\d{1,2})\\/(\\d{1,2})/.exec(until.textContent || '') : null;
+      var locked = false;
+      if (m) {
+        // 年は書いていないので、今日にいちばん近い年にする（年をまたぐ週のため）
+        var best = null;
+        [-1, 0, 1].forEach(function (k) {
+          var d = new Date(today.getFullYear() + k, +m[1] - 1, +m[2]);
+          if (!best || Math.abs(d - today) < Math.abs(best - today)) best = d;
+        });
+        locked = best < today;
+      }
+      ids.forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el && el.hasAttribute('data-myapp-locked') !== locked) el.toggleAttribute('data-myapp-locked', locked);
+      });
+    });
+  }
+`;
 function goalCard(row: string, height: number): string {
   return `
 #stepGoalSet_id_2026Walk > #${G(row)} {
@@ -829,7 +891,10 @@ ${fillInput(G(input))}
 #${G(unit)} { left: auto !important; right: 16px !important; top: ${52 + i * GOAL_WEEK}px !important; width: 16px !important; height: 40px !important; }
 ${text(G(unit), 15, { muted: true, align: 'right' })}
 ${place(G(until), '16px', 94 + i * GOAL_WEEK, 'calc(100% - 32px)', 20)}
-${text(G(until), 13, { muted: true, align: 'right' })}`,
+${text(G(until), 13, { muted: true, align: 'right' })}
+/* 変更の期限を過ぎた週（JS の goalLocks が印を付ける）: 欄の面を外し、週と数字を薄く（まだ変えられる週と見分けがつくように） */
+#${G(input)}[data-myapp-locked] input { background-color: transparent !important; color: var(--myapp-text2) !important; -webkit-text-fill-color: var(--myapp-text2) !important; }
+#${G(week)}[data-myapp-locked] :is(.tcc-label, .tcc-label-text) { color: var(--myapp-text2) !important; }`,
 ).join('\n')}
 `;
 
@@ -887,6 +952,15 @@ export const APP_SKINS: Record<string, AppSkin> = {
             var v = t.nodeValue.replace(/年0(\\d)月/g, '年$1月').replace(/月0(\\d)日/g, '月$1日');
             if (v !== t.nodeValue) t.nodeValue = v;
           }
+        });
+        // 種別（給与・賞与）が、明細の名前（2026年11月 給与）にもう書いてある行では、下の段でくり返さない（CSS が data-myapp-dup を隠す）
+        document.querySelectorAll('#LP_main_grd_details .TccGridBodyScroll tr').forEach(function (tr) {
+          var kind = tr.querySelector('td.LP_main_grd_details_tdCol1');
+          var name = tr.querySelector('td.LP_main_grd_details_tdCol2');
+          if (!kind || !name) return;
+          var k = (kind.textContent || '').trim();
+          var dup = !!k && (name.textContent || '').indexOf(k) >= 0;
+          if (kind.hasAttribute('data-myapp-dup') !== dup) kind.toggleAttribute('data-myapp-dup', dup);
         });
         var body = document.getElementById('LP_password_blank1_body');
         var input = document.querySelector('#LP_password_txt_password input');
@@ -983,6 +1057,8 @@ ${place('LP_main_grd_details', '16px', 124, 'calc(100% - 32px)', 0)}
 #LP_main_grd_details { border: none !important; border-radius: 0 !important; background: transparent !important; overflow: hidden; }
 #LP_main_grd_details div, #LP_main_grd_details table { border: none !important; box-shadow: none !important; background: transparent !important; }
 ${cardGrid('LP_main_grd_details', [[2], [3, 1]], { 3: '支給日' })}
+/* 名前と同じ種別は出さない（JS が data-myapp-dup を付ける。「2026年11月 給与」の下に、もう一度「給与」と出さない） */
+#LP_main_grd_details .TccGridBodyScroll tr td[data-myapp-dup] { display: none !important; }
 #LP_main_grd_details .TccGridBodyScroll tr {
   position: relative;
   margin: 0 0 8px !important;
@@ -1078,8 +1154,12 @@ html.myapp-pw-hasbio :is(#LP_password_body, #LP_password_R1, #LP_password_R1 > *
       LIT_main_lbl_first_name: '名',
       LIT_main_btn_search: '検索',
     },
-    placeholders: { LIT_main_cmb_year: 'すべて', LIT_main_cmb_season: 'すべて', LIT_main_cmb_exa_name: 'すべて' },
+    // 何も選んでいないときの言葉。取得年度の2つの欄は、左が年度（2026 など）、右が試験の時期（春・秋）。
+    // どちらも「すべて」だと見分けがつかないので、何を選ぶ欄かを書く（選ぶ一覧のいちばん上の行にも、同じ言葉が出る）。
+    // 短い言葉にする（幅の狭い画面でも欄に収まるように。欄の字が入る幅は 80px ほど）
+    placeholders: { LIT_main_cmb_year: 'すべての年', LIT_main_cmb_season: '春と秋', LIT_main_cmb_exa_name: 'すべて' },
     script: `
+      ${ITEE_STAY_JS}
       // 「検索」を押したか（0 件のとき、EZCraft は件数を空にするので、検索の前と見分けがつかない）。「クリア」で戻す
       var searched = false;
       document.addEventListener('click', function (e) {
@@ -1094,6 +1174,7 @@ html.myapp-pw-hasbio :is(#LP_password_body, #LP_password_R1, #LP_password_R1 > *
         if (unit) unit.style.visibility = n ? '' : 'hidden';
         var grid = document.getElementById('LIT_main_grd_exa_list');
         if (!grid) return;
+        iteeStay(grid);
         var rows = grid.querySelectorAll('.TccGridBodyScroll tbody tr');
         var empty = !Array.prototype.some.call(rows, function (tr) {
           return Array.prototype.some.call(tr.children, function (td) {
@@ -1370,6 +1451,8 @@ ${place('L_HealthCare_Main_rdoNend', '192px', 16, 'calc(100% - 208px)', 36)}
 ${fillLabel('L_HealthCare_Main_lbl7')}
 ${fillInput('L_HealthCare_Main_curr_nend')}
 #L_HealthCare_Main_lbl7 .tcc-label-text { text-align: left !important; color: var(--myapp-text2) !important; }
+/* 受診年度の値は見るだけ（押しても何も起きない）。入力欄の枠と面を外して、ただの字にする（押せる部品に見えていた。2026-12-06） */
+#L_HealthCare_Main_curr_nend input[readonly] { border-color: transparent !important; background-color: transparent !important; box-shadow: none !important; padding-left: 0 !important; text-align: left !important; }
 
 /* メニュー */
 ${row('L_HealthCare_Main_btnReserv', 64, 76)}
@@ -1462,10 +1545,12 @@ ${HEALTH_RESULT_CSS}
       ${HEALTH_STEPS_JS}
       ${STEP_CAL_JS}
       ${WEEKLY_JS}
+      ${GOAL_LOCK_JS}
       window.__myappAppUpdate = function () {
         weeklySheet();
         healthSteps();
         stepCalendar();
+        goalLocks();
         // 歩数のカード: 単位の「歩」を、カードの右の端ではなく、数字のすぐ後ろに置く（数字の長さは毎日変わるので、測って置く）
         [
           ['mainMenu_id_2026Walk_lbl_varia_day_step_goal_number', 'mainMenu_id_2026Walk_lbl_word_walk_big_1'],

@@ -140,6 +140,82 @@ describe('説明の吹き出し（#tccToolTip）', () => {
   });
 });
 
+describe('説明の吹き出しを画面の中に収める（tipFit・fitTooltip）', () => {
+  type Fit = { shift: number; width: number } | null;
+  let fit: { tipFit: (left: number, right: number, vw: number, keep: string) => Fit; fitTooltip: () => void };
+  /** 吹き出しを置く（EZCraft が left を書いたあと）。rect は、いま画面に出ている左右の端 */
+  function tooltip(cls: string, left: number, width: number) {
+    load(`<div id="tccToolTip" class="${cls}" style="opacity: 1; left: ${left}px; padding: 8px 12px;">変更期限を過ぎているため編集できません</div>`);
+    fit = new Function('window', 'document', 'getComputedStyle', 'setTimeout', `${MSG_BOX_JS}; return { tipFit: tipFit, fitTooltip: fitTooltip };`)(
+      dom.window,
+      doc,
+      dom.window.getComputedStyle.bind(dom.window),
+      dom.window.setTimeout.bind(dom.window),
+    );
+    const tip = doc.getElementById('tccToolTip') as HTMLElement;
+    // jsdom は並べないので、位置は style の left と決めた幅から返す
+    tip.getBoundingClientRect = () => {
+      const l = parseFloat(tip.style.left);
+      return { left: l, right: l + width, width, top: 0, bottom: 20, height: 20, x: l, y: 0, toJSON: () => ({}) };
+    };
+    Object.defineProperty(doc.documentElement, 'clientWidth', { value: 402, configurable: true });
+    return tip;
+  }
+
+  test('画面に収まっていれば、何もしない', () => {
+    tooltip('to-right', 100, 200);
+    expect(fit.tipFit(8, 394, 402, '')).toBeNull();
+    expect(fit.tipFit(100, 300, 402, 'right')).toBeNull();
+  });
+
+  test('欄の左に出て、左にはみ出したら、右の端（欄の側）は動かさずに幅を詰める', () => {
+    // Walk the Talk の目標歩数（2026-12-06）: 幅 250 の吹き出しが、左に 34 はみ出した
+    expect(fit.tipFit(-34, 216, 402, 'right')).toEqual({ shift: 42, width: 208 });
+  });
+
+  test('欄の右に出て、右にはみ出したら、左の端（欄の側）は動かさずに幅を詰める', () => {
+    expect(fit.tipFit(200, 450, 402, 'left')).toEqual({ shift: 0, width: 194 });
+  });
+
+  test('欄の上下に出たものは、幅はそのままで、はみ出したぶんだけ寄せる。画面より広ければ、画面の幅に', () => {
+    expect(fit.tipFit(-20, 180, 402, '')).toEqual({ shift: 28, width: 200 });
+    expect(fit.tipFit(300, 500, 402, '')).toEqual({ shift: -106, width: 200 });
+    expect(fit.tipFit(-50, 450, 402, '')).toEqual({ shift: 58, width: 386 });
+  });
+
+  test('出ている吹き出しを収める: 左を寄せ、幅は左右の余白を引いて詰める（中身の幅で数える箱）', () => {
+    const tip = tooltip('to-right', -34, 250);
+    fit.fitTooltip();
+    expect(tip.style.left).toBe('8px');
+    expect(tip.style.getPropertyValue('max-width')).toBe('184px'); // 208 − 左右の余白 24
+    // もう一度呼んでも、同じ（EZCraft が置き直すまで、測り直さない）
+    fit.fitTooltip();
+    expect(tip.style.left).toBe('8px');
+  });
+
+  test('EZCraft が消したら、詰めた幅を外す。別の欄に置き直したら、測り直す', () => {
+    const tip = tooltip('to-right', -34, 250);
+    fit.fitTooltip();
+    tip.style.zIndex = '-100'; // EZCraft が消した
+    fit.fitTooltip();
+    expect(tip.style.getPropertyValue('max-width')).toBe('');
+    tip.style.zIndex = '10000';
+    tip.style.left = '120px'; // 収まる所に出し直した
+    fit.fitTooltip();
+    expect(tip.style.left).toBe('120px');
+    expect(tip.style.getPropertyValue('max-width')).toBe('');
+  });
+});
+
+test('「Ok」と出るボタンは、文字は変えずに「OK」に見せる印を付ける（EZCraft は押されたボタンを文字で見分ける）', () => {
+  load(errorBox('配偶者受診登録', '<p>配偶者情報は設定されておりません。</p>'));
+  const button = doc.querySelector('.tcc-msg-box-btn') as HTMLElement;
+  button.textContent = 'Ok';
+  run.msgBoxes();
+  expect(button.textContent).toBe('Ok');
+  expect(button.hasAttribute('data-myapp-upper')).toBe(true);
+});
+
 test('題が EZCraft の英語の決まり文句（Error など）のときも、文の1行目を題にする', () => {
   load(errorBox('Error', '<p>保存できませんでした<br>もう一度お試しください</p>'));
   run.msgBoxes();

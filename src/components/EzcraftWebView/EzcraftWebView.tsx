@@ -69,7 +69,7 @@ import {
   updateSave,
   type PendingApply,
 } from '../../webview/backgroundSaves';
-import { SAVE_OUTCOME_UNKNOWN } from '../../webview/saveErrors';
+import { SAVE_OUTCOME_UNKNOWN, SAVE_OUTCOME_UNKNOWN_HERE } from '../../webview/saveErrors';
 import { clockOf } from '../../core/clock';
 import { describeNet, describeSave, loadSaveSizes, rememberSaveSize, saveKey, saveSizeOf, savingText, type SaveSize } from '../../webview/saveSizes';
 import { noteClosedByPage, noteWrite, takeChildResult, writeCount } from '../../webview/writes';
@@ -356,6 +356,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
       );
       const error = unknown ? SAVE_OUTCOME_UNKNOWN : saveErrorText.current || null;
       endSave(routeKey, false, { error, reopen: me ? { pathname: `/${me.name}`, params } : null });
+      saveResultHaptic(false);
       removeSelf();
       return;
     }
@@ -363,6 +364,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
     backgroundApply.current = null;
     if (next) attachApply(routeKey, next);
     endSave(routeKey, true); // 戻った先の画面が、これを見てデータを新しくする
+    saveResultHaptic(true);
     removeSelf();
   };
 
@@ -392,7 +394,13 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
       // ページの中の保存の見張りも終わりにする（そのままだと、このページのあとの保存を、終わらない保存の続きとして数える）
       webRef.current?.injectJavaScript('window.__myappSaveGiveUp && window.__myappSaveGiveUp(); true;');
       if (inBackground.current) completeBackground(false, true);
-      else endSave(routeKey, false);
+      else {
+        endSave(routeKey, false);
+        // 見えている画面では、覆いが黙って消えると、できたのか分からず押し直して二重になる。結果が分からないと知らせる
+        // （裏の保存は、上の知らせに出る）
+        saveResultHaptic(false);
+        Alert.alert(SAVE_OUTCOME_UNKNOWN_HERE.title, SAVE_OUTCOME_UNKNOWN_HERE.message);
+      }
     };
     timer = setTimeout(check, SAVE_STALL_MS);
     return () => clearTimeout(timer);
@@ -424,6 +432,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
       return;
     }
     endSave(routeKey, end.ok);
+    if (run) saveResultHaptic(end.ok);
     if (!run) return;
     // シートの画面で、保存のあいだに戻ろうとしていた。ページは保存が終わると自分で閉じることが多い（EZCraft の form.close）。
     // 閉じなければ、アプリが戻る。保存に失敗したら戻らない（ページが出す知らせを見てもらう）
@@ -1213,6 +1222,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
+
+/**
+ * 保存の結果を、手ごたえでも知らせる（画面がついたまま別の所を見ていても、終わった・失敗したと気づけるように）。
+ * 失敗と結果不明は Error、成功は Success。鳴らせない端末でも、保存には関わらない
+ */
+function saveResultHaptic(ok: boolean): void {
+  Haptics.notificationAsync(ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => {});
+}
 
 /** この URL の画面の定義の控え（なければ null） */
 function cachedInitApp(uri: string): { app: string; form: string; id: string; text: string } | null {

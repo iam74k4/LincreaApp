@@ -53,7 +53,7 @@ test('裏に回した保存: 進み具合を知らせに出し、戻った先の
   expect(savesSnapshot().banner).toMatchObject({ state: 'saving', text: '保存しています（3/9）', background: true });
 });
 
-test('裏の保存が終わったら、戻った先の画面に合図し、「保存しました」を少しのあいだ出す', () => {
+test('裏の保存が終わったら、戻った先の画面に合図し、「保存しました」を出す（申請ボタン付きは、閉じるまで消えない）', () => {
   const done = jest.fn();
   const off = onBackgroundSaveDone(done);
   beginSave('dtl-1', '勤怠実績登録', '保存しています（0/9）', '登録', null);
@@ -63,9 +63,32 @@ test('裏の保存が終わったら、戻った先の画面に合図し、「�
   expect(done).toHaveBeenCalledWith(expect.objectContaining({ parentKey: 'list-1', state: 'done' }), true);
   expect(backgroundSavePendingFor('list-1')).toBe(false);
   expect(savesSnapshot().banner).toMatchObject({ state: 'done', apply: { form: 'frmApply_zangyo' } });
-  jest.advanceTimersByTime(4000);
+  // 申請ボタンのある知らせは、時間では消さない（端末をロックして戻ったときに消えていると、申請し忘れる）
+  jest.advanceTimersByTime(10 * 60 * 1000);
+  expect(savesSnapshot().banner).toMatchObject({ state: 'done', apply: { form: 'frmApply_zangyo' } });
+  dismissBanner();
   expect(savesSnapshot().banner).toBeNull();
   off();
+});
+
+test('ボタンのない「保存しました」は、少しして消える', () => {
+  beginSave('dtl-1', '勤怠実績登録', '保存しています（0/9）', '登録', null);
+  moveSaveToBackground('dtl-1', 'list-1');
+  endSave('dtl-1', true);
+  expect(savesSnapshot().banner).toMatchObject({ state: 'done', apply: null });
+  jest.advanceTimersByTime(3999);
+  expect(savesSnapshot().banner).not.toBeNull();
+  jest.advanceTimersByTime(1);
+  expect(savesSnapshot().banner).toBeNull();
+});
+
+test('終わったあとに申請を預かっても、その知らせは消えない（消す時にもう一度確かめる）', () => {
+  beginSave('dtl-1', '勤怠実績登録', '保存しています（0/9）', '登録', null);
+  moveSaveToBackground('dtl-1', 'list-1');
+  endSave('dtl-1', true);
+  attachApply('dtl-1', { form: 'frmApply_zangyo', prefill: {} });
+  jest.advanceTimersByTime(60_000);
+  expect(savesSnapshot().banner).toMatchObject({ state: 'done', apply: { form: 'frmApply_zangyo' } });
 });
 
 test('裏の保存に失敗したら、理由と開き直す行き先を知らせに出す（閉じるボタンで消せる）', () => {
@@ -77,11 +100,80 @@ test('裏の保存に失敗したら、理由と開き直す行き先を知ら�
   endSave('dtl-1', false, { error: 'エラー Lock wait timeout exceeded', reopen });
   expect(done).toHaveBeenCalledWith(expect.objectContaining({ state: 'failed' }), false);
   expect(savesSnapshot().banner).toMatchObject({ state: 'failed', error: 'エラー Lock wait timeout exceeded', reopen });
-  jest.advanceTimersByTime(5000);
-  expect(savesSnapshot().banner).not.toBeNull(); // 開き直すボタンを押せるように、すぐには消さない
+  jest.advanceTimersByTime(10 * 60 * 1000);
+  expect(savesSnapshot().banner).not.toBeNull(); // 失敗は、時間では消さない（ロックを解いたときに消えていると、未登録のままなのに気づけない）
   dismissBanner();
   expect(savesSnapshot().banner).toBeNull();
   off();
+});
+
+describe('見てもらう前の失敗の知らせは、別の保存の知らせに上書きされず、順番待ちになる', () => {
+  const reopen = { pathname: '/run/[app]/[form]', params: { app: 'L_Tims', form: 'frmAttendanceDtl' } };
+  /** dtl-1 が裏で失敗し、失敗の知らせが出ている状態にする */
+  function failFirst() {
+    beginSave('dtl-1', '勤怠実績登録', '保存しています（0/9）', '登録', null);
+    moveSaveToBackground('dtl-1', 'list-1');
+    endSave('dtl-1', false, { error: 'エラー Lock wait timeout exceeded', reopen });
+  }
+
+  test('失敗の知らせが出ているあいだに別の保存が裏に回っても、失敗は失われず、あとで出し直す', () => {
+    failFirst();
+    beginSave('dtl-2', '残業申請', '保存しています（0/9）', '申請', null);
+    moveSaveToBackground('dtl-2', 'list-1');
+    expect(savesSnapshot().banner).toMatchObject({ id: 'dtl-2', state: 'saving' });
+    expect(savesSnapshot().pending.map((p) => p.id)).toEqual(['dtl-1']);
+    // 2つめがうまく終わって、「保存しました」が消えたら、先の失敗が戻る
+    endSave('dtl-2', true);
+    expect(savesSnapshot().banner).toMatchObject({ id: 'dtl-2', state: 'done' });
+    jest.advanceTimersByTime(4000);
+    expect(savesSnapshot().banner).toMatchObject({ id: 'dtl-1', state: 'failed', error: 'エラー Lock wait timeout exceeded', reopen });
+    expect(savesSnapshot().pending).toEqual([]);
+    dismissBanner();
+    expect(savesSnapshot().banner).toBeNull();
+  });
+
+  test('2つめも失敗したら、閉じるたびに古い失敗から順に出す', () => {
+    failFirst();
+    beginSave('dtl-2', '残業申請', '保存しています（0/9）', '申請', null);
+    moveSaveToBackground('dtl-2', 'list-1');
+    endSave('dtl-2', false, { error: null, reopen });
+    expect(savesSnapshot().banner).toMatchObject({ id: 'dtl-2', state: 'failed' });
+    expect(savesSnapshot().pending.map((p) => p.id)).toEqual(['dtl-1']);
+    dismissBanner();
+    expect(savesSnapshot().banner).toMatchObject({ id: 'dtl-1', state: 'failed' });
+    dismissBanner();
+    expect(savesSnapshot().banner).toBeNull();
+  });
+
+  test('申請ボタン付きの成功も、別の保存に上書きされない', () => {
+    beginSave('dtl-1', '勤怠実績登録', '保存しています（0/9）', '登録', null);
+    moveSaveToBackground('dtl-1', 'list-1');
+    attachApply('dtl-1', { form: 'frmApply_zangyo', prefill: {} });
+    endSave('dtl-1', true);
+    beginSave('dtl-2', '勤怠実績登録', '保存しています（0/9）', '登録', null);
+    moveSaveToBackground('dtl-2', 'list-1');
+    expect(savesSnapshot().pending.map((p) => p.id)).toEqual(['dtl-1']);
+    endSave('dtl-2', true);
+    jest.advanceTimersByTime(4000);
+    expect(savesSnapshot().banner).toMatchObject({ id: 'dtl-1', state: 'done', apply: { form: 'frmApply_zangyo' } });
+  });
+
+  test('ボタンのない成功は、順番待ちに回さない（消えてよい）', () => {
+    beginSave('dtl-1', '勤怠実績登録', '保存しています（0/9）', '登録', null);
+    moveSaveToBackground('dtl-1', 'list-1');
+    endSave('dtl-1', true);
+    beginSave('dtl-2', '勤怠実績登録', '保存しています（0/9）', '登録', null);
+    moveSaveToBackground('dtl-2', 'list-1');
+    expect(savesSnapshot().pending).toEqual([]);
+  });
+
+  test('ログアウトしたら、順番待ちの失敗も忘れる', () => {
+    failFirst();
+    beginSave('dtl-2', '残業申請', '保存しています（0/9）', '申請', null);
+    moveSaveToBackground('dtl-2', 'list-1');
+    resetSaves();
+    expect(savesSnapshot()).toMatchObject({ current: null, banner: null, pending: [] });
+  });
 });
 
 test('ほかの画面の終わりの知らせでは、いまの保存を終わらせない', () => {
