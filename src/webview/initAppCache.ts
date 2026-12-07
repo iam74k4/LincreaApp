@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { fetchInitApp } from '../api/ezcraft/initApp';
 import { runappOf } from './origin';
+import { forgetQueryPlans } from './queryPlanCache';
 import { forgetRefModes } from './refModeCache';
 
 const MAX_AGE_MS = 30 * 60 * 1000; // 30 分
@@ -73,12 +74,14 @@ export function rememberInitApp(form: InitAppForm, id: string, text: string): vo
 export function forgetInitAppTexts(): void {
   store.clear();
   forgetRefModes(); // 参照モードの返事の控えも、ログインした人のもの（src/webview/refModeCache.ts）
+  forgetQueryPlans(); // 画面を開いたときの SQL の並びも（src/webview/queryPlanCache.ts）
 }
 
 /** ログアウトしたとき: 控えも覚え書きも捨てる */
 export function forgetAllInitApps(): void {
   store.clear();
   forgetRefModes();
+  forgetQueryPlans();
   AsyncStorage.removeItem(RECENT_KEY).catch(() => {});
 }
 
