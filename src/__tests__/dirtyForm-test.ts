@@ -13,13 +13,23 @@ let clock: number;
 // （jsdom の出来事は isTrusted を書き換えられない）
 let handlers: Record<string, ((e: { type: string; isTrusted: boolean; target: unknown }) => void)[]>;
 
+let tick: (() => void) | null;
+
 function run(bottomBars: Record<string, string[]>) {
   handlers = {};
+  tick = null;
   const on = (type: string, fn: (e: { type: string; isTrusted: boolean; target: unknown }) => void) => {
     (handlers[type] ??= []).push(fn);
   };
   const win = { ReactNativeWebView: { postMessage: (text: string) => sent.push(JSON.parse(text)) }, addEventListener: on };
-  new Function('window', 'document', 'CONFIG', DIRTY_JS)(win, { addEventListener: on }, { bottomBars });
+  const setInterval = (fn: () => void) => {
+    tick = fn;
+    return 1;
+  };
+  const clearInterval = () => {
+    tick = null;
+  };
+  new Function('window', 'document', 'CONFIG', 'setInterval', 'clearInterval', DIRTY_JS)(win, { addEventListener: on }, { bottomBars }, setInterval, clearInterval);
 }
 
 function fire(el: unknown, type: string, trusted: boolean) {
@@ -102,4 +112,28 @@ test('保存する画面のないアプリでは、何もしない', () => {
   run({});
   fire($('x'), 'input', true);
   expect(sent).toEqual([]);
+});
+
+test('変えた欄がどれも見えなくなったら（保存しないで閉じたシート）、入力していない状態に戻す', () => {
+  // jsdom は描かないので、見えているか（getClientRects）は、ここで決める
+  let shown = true;
+  Object.defineProperty($('tm_from'), 'getClientRects', { value: () => (shown ? [{}] : []) });
+  fire($('tm_from'), 'input', true);
+  tick?.();
+  expect(sent).toEqual([{ type: 'dirty', on: true }]);
+  shown = false;
+  tick?.();
+  expect(sent).toEqual([
+    { type: 'dirty', on: true },
+    { type: 'dirty', on: false },
+  ]);
+  expect(tick).toBeNull();
+});
+
+test('欄が画面から外されても、入力していない状態に戻す', () => {
+  Object.defineProperty($('tm_from'), 'getClientRects', { value: () => [{}] });
+  fire($('tm_from'), 'input', true);
+  $('frmAttendanceDtl').remove();
+  tick?.();
+  expect(sent.at(-1)).toEqual({ type: 'dirty', on: false });
 });

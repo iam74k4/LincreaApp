@@ -1354,6 +1354,9 @@ ${cardGrid(AP('grdApprove'), [[4], [1, 6, 13, 14], [3, 8, 9, 11, 12], [15]], { 1
 ${cardGrid(AP('grdSearch'), [[4, 3], [7, 6], [2, 1], [9, 10, 12, 13, 14]], { 6: '対象', 2: '申請', 1: 'No.', 9: '第一承認', 12: '第二承認', 14: 'コメント' }, { pager: true })}
 ${cardGrid(AP('grdLeave'), [[1], [2, 15], [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]], { 15: '合計', 3: '4月分', 4: '5月分', 5: '6月分', 6: '7月分', 7: '8月分', 8: '9月分', 9: '10月分', 10: '11月分', 11: '12月分', 12: '1月分', 13: '2月分', 14: '3月分' }, { pager: true })}
 ${['grdApprove', 'grdSearch', 'grdLeave'].map((id) => flowGrid(AP(id))).join('\n')}
+/* 申請検索は見るだけの一覧。カードを押しても EZCraft は何も開かない（1回でも2回でも。2026-12-09 に確かめた）ので、
+   押した色を残さない（色が付くと、開くのを待ってしまう） */
+#${AP('grdSearch')} .TccGridBodyScroll tr.myapp-tapped { background-color: var(--myapp-fill) !important; }
 /* 申請検索・承認待ちのカード:
    - 題名（2026/11/09_岡崎　昂功_有休）は「_」を「・」にして見せる（JS の applyTitles が data-myapp-title に入れる。元の文字は隠す）
    - 申請 No. の下線（パソコンのリンク風）は出さない
@@ -3378,6 +3381,14 @@ ${REASONS_JS}
   // 遅刻早退: 見出しの「遅早時刻」は「時刻」に。欄の下の「出勤」「退勤」は、何の時刻かが分かる言い方に
   // （ちょうどその語だけのときに置き換える。何度呼ばれても同じ）
   function lateEarly(form) {
+    // 日付の下に「今日・昨日」（残業申請の「今日・明日」と同じ札。遅刻・早退は、その日かあとで申請するので昨日）。
+    // 勤怠実績登録から開いたとき（日付が入っている）は出さない
+    var date = form.querySelector('[id^="' + form.id + '_dt"] input');
+    var dateRow = !window.__myappPrefill && date && date.closest('.myapp-row');
+    if (dateRow) chips(dateRow, [
+      { label: '今日', run: function () { typeInto(date, ymd(0)); } },
+      { label: '昨日', run: function () { typeInto(date, ymd(-1)); } },
+    ], true);
     form.querySelectorAll('.myapp-row .tcc-label-text').forEach(function (el) {
       var t = (el.textContent || '').trim();
       var to = t === '遅早時刻' ? '時刻' : t === '出勤' ? '出勤した時刻（遅刻のとき）' : t === '退勤' ? '退勤した時刻（早退のとき）' : '';
