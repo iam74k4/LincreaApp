@@ -1665,7 +1665,8 @@ ${fillInput(F('qbxEmp'))}
 #${F('tabApply')} > ul.tcc-tab-head a { display: block !important; width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; text-align: center; font-size: 13px !important; padding-left: 0 !important; padding-right: 0 !important; }
 #${F('tabApply')} > .tcc-tab-content { position: relative !important; height: auto !important; }
 #${F('tabApply_tabs_0')} { position: relative !important; height: auto !important; }
-#${F('tabApply_tabs_1')}, #${F('tabApply_tabs_2')} { position: relative !important; height: 200px !important; }
+/* 3つ目のタブは、遅刻早退申請にはない（タブは2つ。ない部品を指すと、開発中の確かめ CHECK_JS が「画面が変わった」と知らせる） */
+#${F('tabApply_tabs_1')}${f === 'frmApply_chikokuSotai' ? '' : `, #${F('tabApply_tabs_2')}`} { position: relative !important; height: 200px !important; }
 #${F('tabApply')} .tcc-tab-pane:has([id$="_grdStatus"]) { height: 200px !important; }
 /* ステータスが空（まだ申請していない）ときは、空の知らせのカードの高さに（有給休暇申請と同じ。emptyGrids の知らせ） */
 #${F('tabApply')} .tcc-tab-pane:has(#${F('grdStatus')}.myapp-empty) { height: 120px !important; }
@@ -1935,6 +1936,8 @@ ${listToBottom('frmSelEmp', [E('grdEmp')])}
 // ---------------------------------------------------------------------------
 // 時刻・時間の欄（欄の ID → ダイヤルのシートの題名）。押すと、キーボードではなく、時と分を回して選ぶシートを出す（JS の openDial）
 // ---------------------------------------------------------------------------
+/** ダイヤルの名前だけで、画面にその ID の欄はないもの（数字のキーボードにする欄・開発中の確かめからは外す） */
+const DIAL_ONLY = new Set(['frmApply_chikokuSotai_tm_to']);
 const TIME_DIALS: Record<string, string> = {
   [D('work_stt_tm')]: '出勤',
   [D('work_end_tm')]: '退勤',
@@ -5121,7 +5124,7 @@ export const TIMS_SKIN: AppSkin = {
   },
   danger: [D('btnDel'), ...[1, 2, 3, 4, 5, 6].map((n) => D(`btnDel${n}`))],
   // 時刻の欄はダイヤルで選ぶ。ダイヤルを出さずに欄に入ったとき（外付けのキーボードなど）だけ、数字のキーボードにする
-  numeric: Object.keys(TIME_DIALS),
+  numeric: Object.keys(TIME_DIALS).filter((id) => !DIAL_ONLY.has(id)),
   pickers: [
     { dialog: 'frmSelProj', ok: 'frmSelProj_btnOK' },
     { dialog: 'frmSelEmp', ok: 'frmSelEmp_btnOK' },
