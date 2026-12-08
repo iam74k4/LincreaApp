@@ -1944,6 +1944,7 @@ const TIME_DIALS: Record<string, string> = {
   frmApply_zangyo_tm_from: '残業の開始',
   frmApply_zangyo_tm_to: '残業の終了',
   frmApply_chikokuSotai_tm_from: '出勤の時刻',
+  // 遅刻早退申請の時刻の欄は tm_from の1つだけ。早退のときは、この名前で開く（timsSkin の dialId）
   frmApply_chikokuSotai_tm_to: '退勤の時刻',
   frmApply_kyuzitu_tm_from: '出勤',
   frmApply_kyuzitu_tm_to: '退勤',
@@ -2426,6 +2427,19 @@ export const DAY_LEAVE_JS = `
     end();
     setTimeout(end, 400);
     setTimeout(end, 1500);
+  }
+  // 有給休暇申請: 開始の日を選んで、終了が空なら、同じ日を入れる（1日だけ休むときに、同じ日をもう一度選ばなくてよいように。
+  // 何日か続けて休むときは、終了を選び直す）。開始が変わったときだけ見るので、終了を自分で空にしたら、開始を選び直すまで入れない。
+  // 時間単位（終了の日の欄が隠れている）ときは入れない（2026-12-09）
+  function leaveEndFollows(form) {
+    var from = document.querySelector('#frmApply_yukyu_dt_from input');
+    var to = document.querySelector('#frmApply_yukyu_dt_to input');
+    if (!from || !to) return;
+    var v = (from.value || '').trim();
+    if (v === (form.__myappLeaveFrom || '')) return;
+    form.__myappLeaveFrom = v;
+    if (!/^\\d{4}\\/\\d{2}\\/\\d{2}$/.test(v) || (to.value || '').trim() || to.offsetParent === null || document.activeElement === to) return;
+    typeInto(to, v);
   }
 `;
 
@@ -2984,6 +2998,7 @@ ${SEARCH_SUMMARY_JS}
     var isNew = !no || !(no.textContent || '').trim();
     if (form.hasAttribute('data-myapp-new') !== isNew) form.toggleAttribute('data-myapp-new', isNew);
     if (isNew) prefillLeave(form);
+    if (isNew) leaveEndFollows(form);
     var title = document.getElementById('frmApply_yukyu_apply_title');
     var noTitle = !title || !(title.textContent || '').trim();
     if (form.hasAttribute('data-myapp-notitle') !== noTitle) form.toggleAttribute('data-myapp-notitle', noTitle);
@@ -4024,8 +4039,10 @@ ${DAY_LEAVE_JS}
     sheet.appendChild(title);
     var note = document.createElement('div');
     note.className = 'myapp-pick-note';
+    // 申請済みの日は、はじめから外して「申請済み」と書いてある（otDays）。人に外してもらう言い方はしない（2026-12-09）
+    var anyApplied = days.some(function (d) { return d.applied; });
     note.textContent = days.length
-      ? '選んだ日の残業申請を、1日ずつ開きます。申請済みの日は外してください。'
+      ? '選んだ日の残業申請を、1日ずつ開きます。' + (anyApplied ? '申請済みの日は、はじめから外してあります。' : '')
       : '残業の時刻を読めませんでした。勤怠実績登録から1日ずつ申請してください。';
     sheet.appendChild(note);
     var go = document.createElement('button');
@@ -4722,6 +4739,17 @@ ${DAY_LEAVE_JS}
     hw.__start();
     mw.__start();
   }
+  // 遅刻早退申請: 時刻の欄は1つ（tm_from）だけになり、EZCraft は種別に合わせて、欄の下に「出勤」か「退勤」の一方を出す（lateEarly が言い換える）。
+  // 早退のときは、退勤の時刻の欄として開く（題「退勤の時刻」・始めの値はいまの時刻・前に選んだ値も退勤のもの）。
+  // 欄の名前のまま開くと、早退でも「出勤の時刻」と出て、09:00 から始まった（2026-12-09）
+  function dialId(id) {
+    if (id !== 'frmApply_chikokuSotai_tm_from') return id;
+    var form = document.getElementById('frmApply_chikokuSotai');
+    var early = !!form && Array.prototype.some.call(form.querySelectorAll('.tcc-label-text'), function (el) {
+      return el.offsetParent !== null && /^退勤/.test((el.textContent || '').trim());
+    });
+    return early ? 'frmApply_chikokuSotai_tm_to' : id;
+  }
   document.addEventListener('touchend', function (e) {
     var input = e.target && e.target.closest && e.target.closest('input');
     var comp = input && input.closest('.tcc-component');
@@ -4730,7 +4758,7 @@ ${DAY_LEAVE_JS}
     var t = e.changedTouches && e.changedTouches[0];
     if (pickStart && t && Math.abs(t.clientX - pickStart.x) + Math.abs(t.clientY - pickStart.y) > 10) return; // スクロールだった
     e.preventDefault(); // キーボードを出さずに、ダイヤルを出す
-    openDial(input, comp.id);
+    openDial(input, dialId(comp.id));
   }, true);
   // 時刻・時間の欄は、押したらダイヤルを出す（上の touchend。押しても欄には入らない）。EZCraft がエラーの知らせを閉じたあとに
   // その欄へ戻すと、キーボードが出てしまい、そのまま押してもダイヤルにならなかった（欄に入っているときは上の touchend が何もしない。

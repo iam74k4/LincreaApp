@@ -1261,8 +1261,12 @@ ${fillButton('LIT_main_btn_Execel')}
         if (!att) return;
         var none = /files\\s*[:：]\\s*0(?![\\d.])|ファイル 0 件/.test(att.textContent || '');
         if (att.style.visibility !== (none ? 'hidden' : '')) att.style.visibility = none ? 'hidden' : '';
-        // 一覧の見出し（EZCraft の「files：2, total size：0.40MB」）を、日本語で「ファイル 2 件（0.40MB）」に
-        var head = att.querySelector('#att-header');
+        // 取得したら、下の説明を「名前を押すと開きます」からにする（layout の ::after）
+        var main = document.getElementById('LPJZ_Main');
+        if (main && main.hasAttribute('data-myapp-files') === none) main.toggleAttribute('data-myapp-files', !none);
+        // 一覧の見出し（EZCraft の「files：2, total size：0.40MB」）を、日本語で「ファイル 2 件（0.40MB）」に。
+        // 字は、開け閉めの印（#att-header）ではなく、その隣の #att-info にある（2026-12-09 に見た。#att-header を探していて、英語のままだった）
+        var head = att.querySelector('#att-info');
         if (!head) return;
         var walker = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
         var node;
@@ -1347,6 +1351,9 @@ ${row('LPJZ_Main_lbl_kome', 90, 32)}
   border-top: 1px solid var(--myapp-border) !important;
 }
 #LPJZ_Main_att_file > .att-body [id*="_att-fileName_"] .tcc-label-text { color: var(--myapp-accent) !important; text-decoration: none !important; }
+/* ファイルの右のゴミ箱（EZCraft の添付ファイルを消すボタン。…_att-icon_N）は出さない。会社が出した通知書を見るだけの画面で、
+   押せる所にあると、誤って消しかねない（2026-12-09） */
+#LPJZ_Main_att_file [id*="_att-icon_"] { display: none !important; }
 /* カードの下に、何ができる画面かの説明（年度は、会社のシステムがその年のものを出す。ほかの年度は選べない） */
 #LPJZ_Main::after {
   content: '「通知書を取得する」を押すと、この年度の特別徴収税額の通知書のファイルが並びます。名前を押すと開きます。保存や印刷は、開いた画面の共有ボタンから。';
@@ -1356,6 +1363,8 @@ ${row('LPJZ_Main_lbl_kome', 90, 32)}
   line-height: 1.5;
   color: var(--myapp-text2);
 }
+/* 取得したあとは、押し方の説明だけにする（「『通知書を取得する』を押すと…並びます」は、もう並んでいるので言わない） */
+#LPJZ_Main[data-myapp-files]::after { content: '名前を押すと開きます。保存や印刷は、開いた画面の共有ボタンから。'; }
 /* 取得する前（添付ファイルの欄が空で隠れている）は、その欄のぶん上に詰めて、カードのすぐ下に */
 #LPJZ_Main:has(#LPJZ_Main_att_file[style*="visibility: hidden"])::after { margin-top: -10px; }
 `,
