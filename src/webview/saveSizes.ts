@@ -76,6 +76,28 @@ export function saveProgress(steps: number, size: SaveSize | null): number | nul
   return Math.min(steps / size.steps, 0.95);
 }
 
+/** 1つの段がこれを超えても終わらなかったら、待ってよいことを伝える（「通信に時間がかかっています」） */
+export const SLOW_STEP_MS = 5000;
+
+/** 最後に段が進んだとき（どの保存の、何段目で） */
+export type SaveStepMark = { startedAt: number; writes: number; at: number };
+
+/**
+ * 段が最後に進んだときを、いまの保存の値に合わせる。変わらなければ同じものを返す（React の state にそのまま入れられる）。
+ * 保存が始まり直した（startedAt が変わった）ら、その時から数え直す。「前の保存を待っています」の知らせ（startedAt 0）は、
+ * 保存が始まると同じ部品のまま切り替わるので、数え直さないと 0 から数えて、始まった瞬間に「時間がかかっています」と出た（2026-12-09）
+ */
+export function nextStepMark(mark: SaveStepMark, startedAt: number, writes: number, now: number): SaveStepMark {
+  if (mark.startedAt !== startedAt) return { startedAt, writes, at: startedAt };
+  if (mark.writes !== writes) return { startedAt, writes, at: now };
+  return mark;
+}
+
+/** 段が進まないまま SLOW_STEP_MS たったか */
+export function saveStalled(mark: SaveStepMark, now: number): boolean {
+  return now - mark.at >= SLOW_STEP_MS;
+}
+
 function isSize(value: unknown): value is SaveSize {
   if (!value || typeof value !== 'object') return false;
   const { writes, steps } = value as Record<string, unknown>;

@@ -15,12 +15,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, PanResponder, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '../core/theme';
-import { saveProgress, savingText, type SaveSize } from '../webview/saveSizes';
+import { nextStepMark, saveProgress, saveStalled, savingText, type SaveSize, type SaveStepMark } from '../webview/saveSizes';
 
 /** すぐ終わる保存で、ちらっと出ないように、少し待ってから出す */
 const SHOW_AFTER_MS = 300;
-/** 1つの段がこれを超えても終わらなかったら、待ってよいことを伝える */
-const SLOW_AFTER_MS = 5000;
 
 type Props = {
   startedAt: number;
@@ -67,10 +65,11 @@ export function SaveProgress({ startedAt, writes, steps, size, backAfter, waitin
     return () => clearInterval(timer);
   }, []);
   const elapsed = now - startedAt;
-  // 最後に段が進んだとき（進んだのに気づいた、時計の刻み）
-  const [step, setStep] = useState({ writes, at: startedAt });
-  if (step.writes !== writes) setStep({ writes, at: now });
-  const stalled = now - step.at >= SLOW_AFTER_MS;
+  // 最後に段が進んだとき（進んだのに気づいた、時計の刻み。保存が始まり直したら、その時から。src/webview/saveSizes.ts）
+  const [mark, setMark] = useState<SaveStepMark>(() => ({ startedAt, writes, at: startedAt }));
+  const nextMark = nextStepMark(mark, startedAt, writes, now);
+  if (nextMark !== mark) setMark(nextMark);
+  const stalled = saveStalled(nextMark, now);
   const progress = saveProgress(steps, size);
   const shown = elapsed >= SHOW_AFTER_MS || backAfter;
   const wait = waiting ? WAITING_TEXT[waiting] : null;

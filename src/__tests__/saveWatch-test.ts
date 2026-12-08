@@ -5,7 +5,18 @@ import { JSDOM } from 'jsdom';
 
 import { parseBridgeMessage } from '../webview/bridge';
 import { SAVE_WATCH_JS } from '../webview/page/bridgeJs';
-import { describeSave, rememberSaveSize, saveKey, saveProgress, saveSizeOf, savingText } from '../webview/saveSizes';
+import {
+  describeSave,
+  nextStepMark,
+  rememberSaveSize,
+  saveKey,
+  saveProgress,
+  saveSizeOf,
+  saveStalled,
+  savingText,
+  SLOW_STEP_MS,
+  type SaveStepMark,
+} from '../webview/saveSizes';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -260,5 +271,48 @@ describe('「保存しています（n/m）」の数', () => {
       { cmd: 'delete', ms: 2646 },
     ]);
     expect(line).toBe('[保存] frmAttendanceDtl「登録」 8.8秒・通信 37 回（書き込み 9）・時間のかかった通信: getData 0.9秒、delete 2.6秒');
+  });
+});
+
+describe('「通信に時間がかかっています」を出すとき', () => {
+  /** 部品と同じように、時計の刻みごとに印を進めて、止まっていると見るかを返す */
+  function run(ticks: { now: number; startedAt: number; writes: number }[]) {
+    let mark: SaveStepMark = { startedAt: ticks[0].startedAt, writes: ticks[0].writes, at: ticks[0].startedAt };
+    return ticks.map(({ now, startedAt, writes }) => {
+      mark = nextStepMark(mark, startedAt, writes, now);
+      return saveStalled(mark, now);
+    });
+  }
+  test('段が進んでいるあいだは、始めから 5 秒を超えても出さない', () => {
+    const t0 = 100_000;
+    const ticks = [0, 1, 2, 3, 4, 5].map((i) => ({ now: t0 + i * 1500, startedAt: t0, writes: i }));
+    expect(run(ticks)).toEqual([false, false, false, false, false, false]);
+  });
+  test('1つの段が 5 秒を超えて進まなければ出し、進んだら消す', () => {
+    const t0 = 100_000;
+    expect(
+      run([
+        { now: t0, startedAt: t0, writes: 0 },
+        { now: t0 + 1000, startedAt: t0, writes: 1 },
+        { now: t0 + 1000 + SLOW_STEP_MS, startedAt: t0, writes: 1 },
+        { now: t0 + 1250 + SLOW_STEP_MS, startedAt: t0, writes: 2 },
+      ]),
+    ).toEqual([false, false, true, false]);
+  });
+  test('前の保存を待つ知らせ（startedAt 0）から始まった保存は、始まった時から数える', () => {
+    const t0 = 100_000;
+    expect(
+      run([
+        { now: t0 - 8000, startedAt: 0, writes: 0 },
+        { now: t0 - 250, startedAt: 0, writes: 0 },
+        { now: t0 + 250, startedAt: t0, writes: 0 },
+        { now: t0 + 3000, startedAt: t0, writes: 0 },
+        { now: t0 + SLOW_STEP_MS, startedAt: t0, writes: 0 },
+      ]).slice(2),
+    ).toEqual([false, false, true]);
+  });
+  test('変わらなければ同じ印を返す（部品が描き直し続けないように）', () => {
+    const mark: SaveStepMark = { startedAt: 1, writes: 2, at: 3 };
+    expect(nextStepMark(mark, 1, 2, 999)).toBe(mark);
   });
 });
