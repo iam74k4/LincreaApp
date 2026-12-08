@@ -16,6 +16,7 @@ export type BridgeMessage =
   | { type: 'initApp'; app: string; form: string; id: string; text: string }
   | { type: 'applyQueue'; form: string; items: Record<string, string>[] }
   | { type: 'modal'; open: boolean }
+  | { type: 'dirty'; on: boolean }
   | { type: 'tick' }
   | { type: 'skinMissing'; form: string; ids: string[] }
   | { type: 'steps'; id: string; day: string }
@@ -126,6 +127,7 @@ export function parseBridgeMessage(data: string): BridgeMessage | null {
     // 時刻のダイヤル（timsSkin.ts の openDial）を1目もり回した
     if (message.type === 'tick') return { type: 'tick' };
     if (message.type === 'modal') return { type: 'modal', open: message.open === true };
+    if (message.type === 'dirty') return { type: 'dirty', on: message.on === true };
     // 画面の定義（src/webview/page/initApp.ts）。名前と ID の形を確かめる（中身は initAppCache が確かめる）
     if (
       message.type === 'initApp' &&

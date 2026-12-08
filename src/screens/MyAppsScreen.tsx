@@ -361,7 +361,8 @@ export function MyAppsScreen() {
                           <Icon name={shortcut.icon} size={24} weight="medium" tintColor={c.iconGlyph} />
                         )}
                       </View>
-                      <Text style={styles.shortcutTitle} numberOfLines={1}>
+                      {/* 大きい文字の設定でも、名前を「残業…」と切らない。入りきらないときだけ、この欄の文字を縮める */}
+                      <Text style={styles.shortcutTitle} numberOfLines={1} adjustsFontSizeToFit>
                         {shortcut.short ?? shortcut.title}
                       </Text>
                     </Pressable>
@@ -488,6 +489,8 @@ function createStyles(c: Colors) {
       alignItems: 'center',
       gap: 8,
       minHeight: 76,
+      // 大きい文字で名前が欄いっぱいになっても、となりの名前とくっつかないように
+      paddingHorizontal: 3,
     },
     pressed: {
       opacity: 0.6,

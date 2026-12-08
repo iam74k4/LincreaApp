@@ -73,6 +73,7 @@ function makeSkinScript(appId: string): string {
   ${FIT_JS}
   ${DARK_JS}
   ${REVEAL_JS}
+  ${DIRTY_JS}
   ${CHECK_JS}
 })();
 true;
@@ -220,6 +221,46 @@ true;
 
 /** 隠していたページを、すぐに見せる（REVEAL_JS の合図が来ないときに、アプリから使う） */
 export const SHOW_PAGE_JS = "document.documentElement.classList.remove('myapp-booting'); true;";
+
+// ---------------------------------------------------------------------------
+// 入力したか: 保存する画面（下に保存のボタンを並べる画面。CONFIG.bottomBars）の欄を、使う人が変えたら、アプリに知らせる。
+// アプリは、保存しないまま戻ろうとしたときに、入力を捨ててよいか聞く（EzcraftWebView.tsx の dirty）。
+// 数えるのは、使う人の入力（isTrusted）と、使う人が触ってすぐに、このアプリの部品（時刻のダイヤル・日付の候補・
+// プロジェクトの選択など）が書き込んだ値。開いたときにページやこのアプリが入れておく値（既定の時刻など）は数えない。
+// 保存できたら（myapp-saved）、入力していない状態に戻す
+// ---------------------------------------------------------------------------
+export const DIRTY_JS = `
+  (function () {
+    var forms = Object.keys(CONFIG.bottomBars || {});
+    if (!forms.length || !window.ReactNativeWebView) return;
+    var dirty = false;
+    var touchedAt = 0;
+    function send(on) {
+      if (dirty === on) return;
+      dirty = on;
+      try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'dirty', on: on })); } catch (e) {}
+    }
+    function inForm(el) {
+      if (!el || !el.closest) return false;
+      for (var i = 0; i < forms.length; i++) if (el.closest('#' + forms[i])) return true;
+      return false;
+    }
+    function touched(e) { if (e.isTrusted !== false) touchedAt = Date.now(); }
+    ['touchstart', 'touchmove', 'touchend', 'mousedown', 'click', 'keydown'].forEach(function (type) {
+      document.addEventListener(type, touched, true);
+    });
+    function changed(e) {
+      var el = e.target;
+      if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.type === 'hidden') return;
+      if (!inForm(el)) return;
+      if (e.isTrusted === false && Date.now() - touchedAt > 1500) return;
+      send(true);
+    }
+    document.addEventListener('input', changed, true);
+    document.addEventListener('change', changed, true);
+    window.addEventListener('myapp-saved', function () { send(false); });
+  })();
+`;
 
 // ---------------------------------------------------------------------------
 // 整ってから見せる: EZCraft が画面を描き、こちらが一度整え直し（並べ直し・色）、読み込み中の表示が消えて

@@ -133,3 +133,11 @@ describe('stepsDayAllowed: 歩数を答える日', () => {
     expect(stepsDayAllowed(day, now)).toBe(ok);
   });
 });
+
+describe('dirty: 保存する画面の欄に入力した（戻るときに、捨ててよいか聞く）', () => {
+  test('on が true のときだけ、入力したとする', () => {
+    expect(parse({ type: 'dirty', on: true })).toEqual({ type: 'dirty', on: true });
+    expect(parse({ type: 'dirty', on: false })).toEqual({ type: 'dirty', on: false });
+    expect(parse({ type: 'dirty', on: 'yes' })).toEqual({ type: 'dirty', on: false });
+  });
+});
