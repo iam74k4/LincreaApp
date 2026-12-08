@@ -38,8 +38,6 @@ const GLYPHS = {
   timer: { ios: 'timer', android: 'more_time' },
   'sun-beach': { ios: 'sun.max.fill', android: 'beach_access' },
   'document-add': { ios: 'doc.text.fill', android: 'post_add' },
-  // 新しいホームの入口（src/screens/HomeScreen.tsx）
-  more: { ios: 'ellipsis.circle.fill', android: 'more_horiz' },
 } as const satisfies Record<string, Glyph>;
 
 /** アイコンの名前（意味の名前。端末ごとの名前ではない） */

@@ -2,8 +2,7 @@
 import { fetchEmployee, toEmployee } from '../api/ezcraft/employee';
 import { getData } from '../api/ezcraft/session/client';
 import { countOf, flagOf, textOf } from '../api/ezcraft/values';
-import { fetchHolidays, nextHoliday } from '../attendance/calendarSource';
-import { dayLabel, localDay, weekdayOf } from '../core/calendarDay';
+import { fetchHolidays } from '../attendance/calendarSource';
 import { DEMO_EMPLOYEE } from '../demo/demoEmployee';
 import { assignmentOn } from '../employee/assignment';
 import { fetchMe, NotAnEmployeeError } from '../employee/employeeSource';
@@ -96,28 +95,10 @@ describe('fetchMe（ログインした人）', () => {
   });
 });
 
-describe('nextHoliday', () => {
-  it('今日より後で、いちばん近い休日', () => {
-    const list = [{ date: '2027-01-01' }, { date: '2026-12-09' }, { date: '2026-12-29' }, { date: '2026-01-01' }];
-    expect(nextHoliday(list, '2026-12-09')).toEqual({ date: '2026-12-29' });
-    expect(nextHoliday(list, '2027-01-01')).toBeNull();
-  });
-});
-
 describe('値の読み方（src/api/ezcraft/values.ts）', () => {
   it('真偽・文字・数', () => {
     expect([1, '1', true, 'true', 0, '0', null, 'x'].map(flagOf)).toEqual([true, true, true, true, false, false, false, false]);
     expect([' a ', 3, null, undefined, {}].map(textOf)).toEqual(['a', '3', '', '', '']);
     expect([2, '3', 'x', null].map(countOf)).toEqual([2, 3, 0, 0]);
-  });
-});
-
-describe('暦の日（src/core/calendarDay.ts）', () => {
-  it('端末の暦の日・曜日・見出し', () => {
-    expect(localDay(new Date(2026, 11, 9, 23, 59))).toBe('2026-12-09');
-    expect(weekdayOf('2026-12-09')).toBe(3);
-    expect(weekdayOf('2026-02-30')).toBeNull();
-    expect(dayLabel('2026-12-09')).toBe('12月9日（水）');
-    expect(dayLabel('不明')).toBe('不明');
   });
 });

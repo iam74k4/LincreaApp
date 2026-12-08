@@ -9,8 +9,3 @@ export async function fetchHolidays(session: Session, today: string, options: { 
   if (session.demo) return demoHolidays(today);
   return fetchHolidaysFromEzcraft(options);
 }
-
-/** today より後で、いちばん近い休日（なければ null） */
-export function nextHoliday(holidays: readonly Holiday[], today: string): Holiday | null {
-  return holidays.filter((h) => h.date > today).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
-}

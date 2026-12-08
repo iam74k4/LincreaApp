@@ -45,9 +45,6 @@ export default function AppLayout() {
               いちばん下の画面なので、戻る操作はない。保存を裏で続けている画面は、この下に置く（src/webview/backgroundSaves.ts）。
               そのあいだも ‹ やスワイプで、その画面が出てこないようにする */}
           <Stack.Screen name="index" options={{ title: 'マイアプリ', headerLargeTitle: true, headerBackVisible: false, gestureEnabled: false }} />
-          {/* WebView を使わない新しい画面（docs/native-architecture.md）。段階 10 まで、マイアプリから開発中だけ開ける */}
-          <Stack.Screen name="native/index" options={{ title: 'ホーム', headerLargeTitle: true }} />
-          <Stack.Screen name="native/[section]" options={{ title: '' }} />
           <Stack.Screen name="run/[app]/[form]" options={webScreen} />
           <Stack.Screen name="page" options={webScreen} />
           {/* ページから受け取った PDF（左上で戻る・右上で保存・共有） */}

@@ -310,14 +310,6 @@ export function MyAppsScreen() {
                 onClose: () => setQuery(''), // Android（検索バーを閉じたとき）
               }
             : undefined,
-          // 開発中だけ: WebView を使わない新しいホーム（段階 10 で、この一覧と入れ替える。docs/native-architecture.md）
-          headerLeft: __DEV__
-            ? () => (
-                <Pressable onPress={() => router.push('/native')} accessibilityRole="button" accessibilityLabel="新しいホーム（開発中）" hitSlop={8}>
-                  <Icon name="app" size={20} tintColor={c.accent} />
-                </Pressable>
-              )
-            : undefined,
           headerRight: () => (
             <Pressable onPress={confirmLogout} accessibilityRole="button" accessibilityLabel="ログアウト" hitSlop={8}>
               <Icon name="sign-out" size={20} tintColor={c.accent} />
