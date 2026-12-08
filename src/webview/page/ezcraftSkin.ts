@@ -1369,21 +1369,32 @@ export const DARK_JS = `
   // 中身が変わるたびに、少し（0.06 秒）まとめてから整え直す（続けて描き直されるあいだに、何度も整え直さないように）。
   // 打っているあいだ（最後に打ってから 0.4 秒以内）は、打ち終わるまで（0.25 秒）待ってからにする。
   // 1文字ごとに整え直すと、打つのが重くなる（整え直しは iPhone で 1回 10〜45ms ほど。2026-11-21 に測った）
-  // 打っていないのに描き直しが続くとき（検索の結果が少しずつ入る）は、待ち直し続けて整えるのが遅れないよう、
-  // 最初の変化から 0.3 秒たったら、続いていても一度整える（新しい月の結果が、見出しの書き換えや空の欄の片づけの前の姿で
-  // 0.5 秒ほど見えていた。2026-12-09）
+  // アプリが欄に書き込んだあと（月の ‹ › で検索し直す。3 秒のあいだ）に描き直しが続くとき（検索の結果が少しずつ入る）は、
+  // 待ち直し続けて整えるのが遅れないよう、最初の変化から 0.3 秒たったら、続いていても一度整える（新しい月の結果が、
+  // 見出しの書き換えや空の欄の片づけの前の姿で 0.5 秒ほど見えていた。2026-12-09）。
+  // ページを開いたとき・タブを替えたときは、これまでどおり描き終わるのを待つ。描きかけで整えると、一度しか整えない所
+  // （timsSkin.ts の reflowSearch など）が欠けたまま残り、REVEAL_JS が描きかけのページを見せるおそれがあるため。
+  // ページを見せる前（myapp-booting）も待つ
   var typedAt = 0;
+  var appWroteAt = 0;
   var pendingSince = 0;
+  function restyleDelay(now) {
+    if (now - typedAt < 400) return 250;
+    if (now - appWroteAt < 3000 && !root.classList.contains('myapp-booting')) return Math.max(0, Math.min(60, pendingSince + 300 - now));
+    return 60;
+  }
   function update() {
     var now = Date.now();
     if (!restylePending || !pendingSince) pendingSince = now;
     restylePending = true;
     clearTimeout(timer);
-    timer = setTimeout(restyle, now - typedAt < 400 ? 250 : Math.max(0, Math.min(60, pendingSince + 300 - now)));
+    timer = setTimeout(restyle, restyleDelay(now));
   }
-  // 人が打ったときだけ「打っている」とみなす。アプリが欄に書き込んだ（月の ‹ › など。isTrusted が false）ときは待たない
+  // 人が打ったときだけ「打っている」とみなす。アプリが欄に書き込んだ（isTrusted が false）ときは、打ち終わりを待たず、
+  // 続けて入る検索の結果を早めに整える
   function typed(e) {
-    if (!e || e.isTrusted !== false) typedAt = Date.now();
+    if (e.isTrusted === false) appWroteAt = Date.now();
+    else typedAt = Date.now();
     update();
   }
   // すぐに整え直す。描き直した一覧を、整える前の見た目で一度も見せたくないときに使う（bridgeJs.ts の childClosedJs）
