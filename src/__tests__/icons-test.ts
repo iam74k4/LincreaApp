@@ -32,6 +32,7 @@ const EXPECTED: Record<string, { ios: string; android: string }> = {
   timer: { ios: 'timer', android: 'more_time' },
   'sun-beach': { ios: 'sun.max.fill', android: 'beach_access' },
   'document-add': { ios: 'doc.text.fill', android: 'post_add' },
+  more: { ios: 'ellipsis.circle.fill', android: 'more_horiz' },
 };
 
 describe('アイコンの名前（src/platform/icons.tsx）', () => {

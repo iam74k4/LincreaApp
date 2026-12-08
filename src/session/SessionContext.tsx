@@ -25,7 +25,6 @@ import { forgetAllAppData } from '../webview/appDataCache';
 import { resetSaves } from '../webview/backgroundSaves';
 import { forgetAllHandoffs } from '../webview/handoff';
 import { forgetAllInitApps, forgetInitAppTexts } from '../webview/initAppCache';
-import { probeSessionPath } from './sessionPathProbe';
 
 /**
  * 入り直した結果:
@@ -61,14 +60,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
-
-  // 開発中だけ: ログインしたら、内部の口から読めるかを一度確かめる（src/session/sessionPathProbe.ts。審査用のデモはサーバーにつながない）
-  const probedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (!__DEV__ || restoring || !session || isDemoSession(session) || probedFor.current === session.username) return;
-    probedFor.current = session.username;
-    probeSessionPath();
-  }, [session, restoring]);
 
   // 受け取った明細などのファイルを、残しすぎない（起動したとき・アプリが裏に回ったときに、古いものを消す。src/platform/files.ts）
   useEffect(() => {
