@@ -2822,6 +2822,8 @@ ${KENKO_JS}
         if (/_yrm[A-Za-z]+$/.test(it.el.id)) {
           row.classList.add('myapp-month-row');
           var nav = makeMonthNav(it.el, function () {
+            // 見出しの年月も、押したときに変える（整え直しを待つと、新しい月の結果が先に出て、見出しだけ前の月のまま少し残った。2026-12-09）
+            toggleSummary(pane);
             var go = pane.querySelector('.myapp-search-go .tcc-btn');
             if (go) setTimeout(function () { go.click(); }, 50);
           });
@@ -2886,6 +2888,8 @@ ${KENKO_JS}
       toggle.setAttribute('aria-expanded', 'false');
       toggle.addEventListener('click', function (e) {
         e.preventDefault();
+        // 押したあと、フォーカスの青い縁取りが残らないように（角の丸みに合わず、右にはみ出して見えた。2026-12-09）
+        toggle.blur();
         var open = !box.classList.contains('myapp-open');
         box.classList.toggle('myapp-open', open);
         toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
