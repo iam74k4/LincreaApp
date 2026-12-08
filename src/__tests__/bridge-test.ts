@@ -141,3 +141,11 @@ describe('dirty: 保存する画面の欄に入力した（戻るときに、捨
     expect(parse({ type: 'dirty', on: 'yes' })).toEqual({ type: 'dirty', on: false });
   });
 });
+
+describe('saveEnd: 保存の終わり', () => {
+  test('結果が分からない（unknown）は、失敗のときだけ通す', () => {
+    expect(parse({ type: 'saveEnd', ok: false, unknown: true, steps: 3, writes: 2, ms: 10 })).toMatchObject({ ok: false, unknown: true });
+    expect(parse({ type: 'saveEnd', ok: true, unknown: true, steps: 3, writes: 2, ms: 10 })).toMatchObject({ ok: true, unknown: false });
+    expect(parse({ type: 'saveEnd', ok: false, steps: 3, writes: 2, ms: 10 })).toMatchObject({ ok: false, unknown: false });
+  });
+});

@@ -45,6 +45,8 @@ function makeFakeXHR() {
     send() {
       if (!this.async) {
         const cmd = /BigData\/([A-Za-z]+)/.exec(this.url)?.[1] ?? '';
+        // 電波が切れている: 同期の通信は返事なし（status 0）で、send が例外を投げる（ブラウザの NetworkError）
+        if (offline.has(cmd)) throw new Error('NetworkError');
         this.status = 200;
         this.responseText = SYNC_REPLY[cmd] ?? '{"status":"success"}';
       }
@@ -59,6 +61,9 @@ function makeFakeXHR() {
     }
   };
 }
+
+/** 電波が切れていて、返事のない同期の通信（beginTrans・commit など） */
+const offline = new Set<string>();
 
 type FakeXHR = InstanceType<ReturnType<typeof makeFakeXHR>>;
 let XHR: ReturnType<typeof makeFakeXHR>;
@@ -89,8 +94,50 @@ beforeEach(() => {
   new Function('window', 'document', 'XMLHttpRequest', SAVE_WATCH_JS)(dom.window, dom.window.document, XHR);
 });
 afterEach(() => {
+  offline.clear();
   jest.useRealTimers();
   dom.window.close();
+});
+
+/** EZCraft が送る同期の通信（例外は EZCraft の Db.js が受け止める） */
+function requestSync(cmd: string, query = ''): void {
+  try {
+    request(cmd, { sync: true, query });
+  } catch {
+    // 電波が切れているときの例外（EZCraft が拾ってエラーを出す）
+  }
+}
+
+describe('電波が切れているときの保存（2026-12-09）', () => {
+  test('保存の始まり（beginTrans）に返事がなく、EZCraft が止まったら、失敗として終わる（「保存しました」と言わない）', () => {
+    offline.add('beginTrans');
+    requestSync('beginTrans');
+    jest.advanceTimersByTime(1500);
+    expect(ends()).toEqual([expect.objectContaining({ type: 'saveEnd', ok: false, unknown: false })]);
+  });
+
+  test('確定（commit）に返事がなかったら、結果が分からないとして終わる（「取り消された」と言わない）', () => {
+    requestSync('beginTrans');
+    request('upsert').finish();
+    offline.add('commit');
+    requestSync('commit', 'transId=77');
+    expect(ends()).toEqual([expect.objectContaining({ type: 'saveEnd', ok: false, unknown: true })]);
+    // 結果が分からないときは、EZCraft のエラーの文も送らない（失敗と言い切らない）
+    jest.advanceTimersByTime(1000);
+    expect(messages().filter((m) => m.type === 'saveError')).toEqual([]);
+  });
+
+  test('確定が、返事のあるエラーで返ったときは、これまでどおり失敗', () => {
+    requestSync('beginTrans');
+    request('upsert').finish();
+    SYNC_REPLY.commit = '{"status":"error"}';
+    try {
+      requestSync('commit', 'transId=77');
+    } finally {
+      SYNC_REPLY.commit = '{"status":"success","meta":{},"data":[]}';
+    }
+    expect(ends()).toEqual([expect.objectContaining({ type: 'saveEnd', ok: false, unknown: false })]);
+  });
 });
 
 describe('トランザクションを使う保存（勤怠実績の登録など）', () => {
@@ -102,7 +149,7 @@ describe('トランザクションを使う保存（勤怠実績の登録など�
     const types = messages().map((m) => m.type);
     expect(types[0]).toBe('saveStart');
     expect(types.filter((t) => t === 'saveStep')).toHaveLength(4);
-    expect(ends()).toEqual([{ type: 'saveEnd', ok: true, steps: 4, writes: 3, ms: expect.any(Number) }]);
+    expect(ends()).toEqual([{ type: 'saveEnd', ok: true, unknown: false, steps: 4, writes: 3, ms: expect.any(Number) }]);
     // データの中身（通信の返事）は送らない
     expect(JSON.stringify(messages())).not.toContain('transID');
   });
@@ -163,7 +210,7 @@ describe('トランザクションを使わない保存', () => {
     request('upsert').finish();
     expect(ends()).toHaveLength(0);
     jest.advanceTimersByTime(1000);
-    expect(ends()).toEqual([{ type: 'saveEnd', ok: true, steps: 1, writes: 1, ms: expect.any(Number) }]);
+    expect(ends()).toEqual([{ type: 'saveEnd', ok: true, unknown: false, steps: 1, writes: 1, ms: expect.any(Number) }]);
   });
 
   test('読むだけの通信や、書き込みのボタンでないボタン（コピー）のあとは、見張らない', () => {

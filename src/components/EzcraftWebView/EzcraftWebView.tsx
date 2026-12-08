@@ -434,9 +434,23 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
     // completeBackground は、そのときの画面の重なりを読むので、最新のものでなくてよい
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savingLastAt, updateSaving, routeKey]);
-  const finishSave = (end: { ok: boolean; steps: number; writes: number; ms: number }) => {
+  const finishSave = (end: { ok: boolean; unknown: boolean; steps: number; writes: number; ms: number }) => {
     const run = savingRef.current;
     updateSaving(null);
+    // 確定を送ったが返事が来なかった（電波が切れた。bridgeJs.ts の unknown）: できたかどうか分からないと知らせる。
+    // 「取り消された」と言うと、入れ直して二重になりうる（返事が止まって見張りをやめたときと同じ知らせ）
+    if (end.unknown) {
+      userClosing.current = false;
+      if (inBackground.current) completeBackground(false, true);
+      else {
+        endSave(routeKey, false);
+        if (run) {
+          saveResultHaptic(false);
+          Alert.alert(SAVE_OUTCOME_UNKNOWN_HERE.title, SAVE_OUTCOME_UNKNOWN_HERE.message);
+        }
+      }
+      return;
+    }
     // 保存に失敗した: シートは閉じずに残る（ページが出したエラーを見て、直してもらう）。閉じようとしたしるしは外す
     if (!end.ok) userClosing.current = false;
     if (run) {
@@ -1093,9 +1107,14 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
                 userClosing.current = false; // 読み直したページは、閉じようとしていた保存の続きではない
                 if (savingRef.current) {
                   updateSaving(null);
-                  // 確定（commit）まで届いていたかもしれないので、結果が分からなかったとして片づける
+                  // 確定（commit）まで届いていたかもしれないので、結果が分からなかったとして片づける。
+                  // 見えている画面でも、覆いが黙って消えると、できたのか分からず押し直して二重になる（返事が止まったときと同じ知らせ）
                   if (inBackground.current) completeBackground(false, true);
-                  else endSave(routeKey, false);
+                  else {
+                    endSave(routeKey, false);
+                    saveResultHaptic(false);
+                    Alert.alert(SAVE_OUTCOME_UNKNOWN_HERE.title, SAVE_OUTCOME_UNKNOWN_HERE.message);
+                  }
                 }
               }, SAME_DOC_WAIT_MS),
             };
