@@ -89,6 +89,15 @@ export function hhmm(minutes: number): string {
 }
 
 /** 分 → 'H:MM'（画面の表示。0 は空） */
+/** 休暇の量を「19日＋5時間」「2日＋1時間30分」と書く（日と、分で持つ時間） */
+export function leaveAmount(days: number, minutes = 0): string {
+  const m = Math.round(minutes);
+  if (m <= 0) return `${days}日`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  return `${days}日＋${h ? `${h}時間` : ''}${rest ? `${rest}分` : ''}`;
+}
+
 export function hm(minutes: number): string {
   if (!minutes) return '';
   const m = Math.abs(Math.round(minutes));

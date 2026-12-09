@@ -4,22 +4,10 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
-import {
-  approveApply,
-  balanceKindsOf,
-  cancelApply,
-  loadApply,
-  loadBalances,
-  loadCompGrant,
-  loadKinds,
-  loadMyApplies,
-  loadWorkType,
-  rejectApply,
-  submitApply,
-} from '../../apply/applySource';
+import { approveApply, balanceKindsOf, cancelApply, loadApply, loadBalances, loadCompGrant, loadKinds, loadMyApplies, loadWorkType, rejectApply, submitApply } from '../../apply/applySource';
 import { APPLY_FORMS, fieldsOf, formLabel, hm, statusRows, type ApplyDraft, type ApplyForm } from '../../apply/applyRules';
 import { loadTimsMe } from '../../attendance/timsSource';
-import { hhmm, minutesOf } from '../../attendance/timsRules';
+import { hhmm, leaveAmount, minutesOf } from '../../attendance/timsRules';
 import { Badge, Button, Empty, Field, Loaded, Note, Row, Screen, Section, Segmented } from '../../components/ui/kit';
 import { dateLabel, DateField, SelectField, TimeField } from '../../components/ui/pickers';
 import { useServerData } from '../../components/ui/useServerData';
@@ -68,14 +56,15 @@ export function ApplyHomeScreen() {
         <Segmented items={FILTERS} value={filter} onChange={setFilter} />
       </Section>
       <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
-        {(items) => (items.length === 0 ? <Empty text="申請はありません" /> : <ApplyList items={items} />)}
+        {(items) => (items.length === 0 ? <Empty text="申請はありません" /> : <ApplyList items={items} mine />)}
       </Loaded>
     </Screen>
   );
 }
 
 /** 申請の一覧（勤務表の申請は、その月の勤務表を開く） */
-export function ApplyList({ items, accessory }: { items: readonly PendingItem[]; accessory?: (item: PendingItem) => ReactNode }) {
+/** 申請の一覧。mine のときは自分の申請なので、申請者の名前を出さない */
+export function ApplyList({ items, accessory, mine = false }: { items: readonly PendingItem[]; accessory?: (item: PendingItem) => ReactNode; mine?: boolean }) {
   const c = useColors();
   return (
     <Section>
@@ -84,7 +73,7 @@ export function ApplyList({ items, accessory }: { items: readonly PendingItem[];
           key={`${it.isMonth ? 'm' : 'a'}${it.applyNo}`}
           first={i === 0}
           label={it.isMonth ? `勤務表 ${it.target}` : `${it.kind} ${it.target}`}
-          detail={[it.empName, it.time, it.reason, `申請 ${it.applyDateTime}`].filter(Boolean).join('\n')}
+          detail={[mine ? '' : it.empName, it.time, it.reason, `申請 ${it.applyDateTime}`].filter(Boolean).join('\n')}
           trailing={<Badge text={it.status} tone={statusTone(it.status)} />}
           accessory={accessory?.(it)}
           tint={c.textSecondary}
@@ -111,10 +100,13 @@ export function NewApplyScreen({ form, date }: { form: ApplyForm; date?: string 
     },
     [session, today, form],
   );
+  if (state.data) return <NewApplyForm me={state.data.me} kinds={state.data.kinds} form={form} date={date ?? ''} />;
   return (
-    <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
-      {({ me, kinds }) => <NewApplyForm me={me} kinds={kinds} form={form} date={date ?? ''} />}
-    </Loaded>
+    <Screen>
+      <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
+        {() => null}
+      </Loaded>
+    </Screen>
   );
 }
 
@@ -240,7 +232,13 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
       {balances ? (
         <Section title={`残り（${dateLabel(base)} 時点）`}>
           {balances.map((b, i) => (
-            <Row key={b.kind} first={i === 0} label={b.kind} value={`${b.remainingDays}日${b.remainingMinutes ? `＋${hm(b.remainingMinutes)}` : ''}`} detail={`付与 ${b.grantDays}日 ／ 使用 ${b.useDays}日${b.useHours ? `＋${b.useHours}時間` : ''}`} />
+            <Row
+              key={b.kind}
+              first={i === 0}
+              label={b.kind}
+              value={leaveAmount(b.remainingDays, b.remainingMinutes)}
+              detail={`付与 ${leaveAmount(b.grantDays, b.grantHours * 60)} ／ 使用 ${leaveAmount(b.useDays, b.useHours * 60)}`}
+            />
           ))}
         </Section>
       ) : null}
@@ -332,12 +330,14 @@ function ApplyDetail({ me, detail }: { me: TimsPerson; detail: NonNullable<Await
               style={[styles.text, { color: c.text }]}
             />
           </View>
-          <View style={styles.buttons}>
-            {cancel ? <Button title="取消" kind="destructive" onPress={() => act('取消')} disabled={busy} /> : null}
-            {reject ? <Button title="却下" kind="destructive" onPress={() => act('却下')} disabled={busy} /> : null}
-            {approve ? <Button title="承認" onPress={() => act('承認')} busy={busy} /> : null}
-          </View>
         </Section>
+      ) : null}
+      {approve || reject || cancel ? (
+        <View style={styles.buttons}>
+          {cancel ? <Button title="取消" kind="destructive" onPress={() => act('取消')} disabled={busy} /> : null}
+          {reject ? <Button title="却下" kind="destructive" onPress={() => act('却下')} disabled={busy} /> : null}
+          {approve ? <Button title="承認" onPress={() => act('承認')} busy={busy} /> : null}
+        </View>
       ) : null}
     </>
   );
@@ -362,18 +362,19 @@ export function LeaveScreen() {
       <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
         {(list) => (
           <>
-            {list.map((b) => (
+            {/* 有休はいつも出す。ほかは、付与か使用があるものだけ（付与のない休暇を並べない） */}
+            {list.filter((b) => b.kind === '有休' || b.grantDays || b.grantHours || b.useDays || b.useHours).map((b) => (
               <Section key={b.kind} title={b.kind}>
-                <Row first label="残り" value={`${b.remainingDays}日${b.remainingMinutes ? `＋${hm(b.remainingMinutes)}` : ''}`} />
-                <Row label="付与" value={`${b.grantDays}日${b.grantHours ? `＋${b.grantHours}時間` : ''}`} />
-                <Row label="使用（申請中を含む）" value={`${b.useDays}日${b.useHours ? `＋${b.useHours}時間` : ''}`} />
-                {b.expireDays || b.expireHours ? <Row label="期限切れ" value={`${b.expireDays}日${b.expireHours ? `＋${b.expireHours}時間` : ''}`} /> : null}
+                <Row first label="残り" value={leaveAmount(b.remainingDays, b.remainingMinutes)} />
+                <Row label="付与" value={leaveAmount(b.grantDays, b.grantHours * 60)} />
+                <Row label="使用（申請中を含む）" value={leaveAmount(b.useDays, b.useHours * 60)} />
+                {b.expireDays || b.expireHours ? <Row label="期限切れ" value={leaveAmount(b.expireDays, b.expireHours * 60)} /> : null}
                 {b.details.map((x) => (
-                  <Row key={x.expire} label={`${dateLabel(x.expire)} まで`} value={`${x.days}日${x.hours ? `＋${x.hours}時間` : ''}`} />
+                  <Row key={x.expire} label={`${dateLabel(x.expire)} まで`} value={leaveAmount(x.days, x.hours * 60)} />
                 ))}
               </Section>
             ))}
-            <Note text={`${dateLabel(today)} 時点。今年度の付与と、勤務表の登録・申請中と承認済の申請から数えています。`} />
+            <Note text={`${dateLabel(today)} 時点。今年度の付与と、勤務表の登録・申請中と承認済の申請から数えています。付与のない休暇は出していません。`} />
           </>
         )}
       </Loaded>

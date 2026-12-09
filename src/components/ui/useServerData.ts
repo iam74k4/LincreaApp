@@ -43,7 +43,8 @@ export function useWithSession() {
 type State<T> = { data: T | null; failure: LoadFailure | null; loading: boolean; refreshing: boolean };
 
 /**
- * load を呼んで結果を持つ。deps が変わったら読み直す。reload は「読み込み中」を出して、refresh は下に引いたときの読み直し。
+ * load を呼んで結果を持つ。deps が変わったら（月や絞り込みを変えたら）前の結果を消して読み直す（前の月の数字を、新しい月の見出しの下に出さない）。
+ * reload は、前の結果を出したまま読み直す（画面に戻ったときなど）。refresh は下に引いたときの読み直し。
  * 読み直しが失敗したときは、前の結果を残したまま failure を出す（画面は前の結果の上に知らせを出す）
  */
 export function useServerData<T>(load: (signal: AbortSignal) => Promise<T>, deps: readonly unknown[]) {
@@ -54,11 +55,11 @@ export function useServerData<T>(load: (signal: AbortSignal) => Promise<T>, deps
   const current = useRef<AbortController | null>(null);
 
   const run = useCallback(
-    async (mode: 'load' | 'refresh') => {
+    async (mode: 'switch' | 'load' | 'refresh') => {
       current.current?.abort();
       const controller = new AbortController();
       current.current = controller;
-      setState((s) => ({ ...s, loading: mode === 'load' && s.data === null, refreshing: mode === 'refresh' }));
+      setState((s) => (mode === 'switch' ? { data: null, failure: null, loading: true, refreshing: false } : { ...s, loading: mode === 'load' && s.data === null, refreshing: mode === 'refresh' }));
       try {
         const data = await withSession(() => loadRef.current(controller.signal));
         if (controller.signal.aborted) return;
@@ -73,7 +74,7 @@ export function useServerData<T>(load: (signal: AbortSignal) => Promise<T>, deps
   );
 
   useEffect(() => {
-    run('load');
+    run('switch');
     return () => current.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deps は呼ぶ側が決める
   }, deps);

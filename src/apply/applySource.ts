@@ -312,7 +312,10 @@ export async function loadApply(session: Session, applyNo: number, me: TimsPerso
   if (!apply) return null;
   const isApprover = me.isAdmin || apply.approver1?.empNo === me.empNo || apply.approver2?.empNo === me.empNo;
   if (apply.empNo !== me.empNo && !isApprover && !me.dataAll) return null;
-  return { apply, actions: actionsOf(apply, me.empNo, me.isAdmin) };
+  const actions = actionsOf(apply, me.empNo, me.isAdmin);
+  // 勤務表が承認済の月の申請は、取消しても止まる（cancelApply）ので、取消を出さない
+  if (actions.cancel && !session.demo && (await fetchMonthStatus(apply.empNo, apply.from, options)) === '承認済') actions.cancel = false;
+  return { apply, actions };
 }
 
 // ---------------------------------------------------------------- 承認・却下・取消

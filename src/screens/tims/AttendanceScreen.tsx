@@ -6,13 +6,14 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { noteAttendanceDays } from '../../attendance/attendanceReminder';
 import { applyMonth, loadMonth, loadTimsMe } from '../../attendance/timsSource';
-import { hm, shiftMonth } from '../../attendance/timsRules';
+import { hm, leaveAmount, shiftMonth } from '../../attendance/timsRules';
 import { decideMonth, loadMonthApply } from '../../approval/approvalSource';
 import { Badge, Button, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
 import { dateLabel } from '../../components/ui/pickers';
 import { useServerData } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
+import { assignmentOn } from '../../employee/assignment';
 import { useColors, type Colors } from '../../core/theme';
 import type { AttendanceMonth, CalendarDay, DayTone, TimsPerson } from '../../models/attendance';
 import { useSession } from '../../session/SessionContext';
@@ -63,7 +64,7 @@ export function AttendanceScreen({ month: initialMonth, empNo, applyNo }: { mont
     async (signal) => {
       const me = await loadTimsMe(session!, today, { signal });
       const target = empNo ?? me.empNo;
-      const viewer = { empNo: me.empNo, empClass: me.after.empClass || me.before.empClass };
+      const viewer = { empNo: me.empNo, empClass: assignmentOn(me, today).empClass };
       const [data, monthApply] = await Promise.all([
         loadMonth(session!, target, month, today, viewer, { signal }),
         applyNo ? loadMonthApply(session!, applyNo, me, { signal }) : Promise.resolve(null),
@@ -117,7 +118,9 @@ function MonthBody({
   const isSelf = data.person.empNo === me.empNo;
   const s = data.summary;
   const n = s.numbers;
-  const unregistered = data.days.filter((d) => d.label.includes('未登録')).length;
+  // 今日までの未登録の日（先の日は数えない）
+  const today = todayString();
+  const unregistered = data.days.filter((d) => d.date <= today && d.label.includes('未登録')).length;
 
   const submit = async (first: { empNo: string; name: string }, second: { empNo: string; name: string } | null) => {
     let result: { applyNo: number; mailed: boolean } | null = null;
@@ -165,11 +168,11 @@ function MonthBody({
       <Section title={isSelf ? '勤務表' : `${data.person.name} さんの勤務表`}>
         <Row first label="状態" trailing={<Badge text={s.status || '未申請'} tone={statusTone(s.status)} />} />
         {s.status === '却下' && s.comment ? <Row label="却下の理由" detail={s.comment} /> : null}
-        {unregistered > 0 ? <Row label="未登録の日" value={`${unregistered}日`} tint={c.danger} /> : null}
+        {unregistered > 0 ? <Row label="今日までの未登録" value={`${unregistered}日`} tint={c.danger} /> : null}
         <Row label="出勤日数" value={`${n.work_days ?? 0}日`} />
         <Row label="総労働時間" value={hm(n.work_tm ?? 0) || '0:00'} detail={`健康管理時間 ${data.healthHours}時間`} />
         <Row label="時間外" value={hm((n.over_tm ?? 0) + (n.holiday_work1 ?? 0) + (n.holiday_work2 ?? 0)) || '0:00'} />
-        <Row label="有休の残り" value={`${n.paid_leave_remaining ?? 0}日${n.paid_leave_remaining_tm ? `＋${hm(n.paid_leave_remaining_tm)}` : ''}`} />
+        <Row label="有休の残り" value={leaveAmount(n.paid_leave_remaining ?? 0, n.paid_leave_remaining_tm ?? 0)} />
       </Section>
 
       <Section title="日ごと">
@@ -178,11 +181,7 @@ function MonthBody({
             key={d.date}
             day={d}
             first={i === 0}
-            onPress={
-              d.openable
-                ? () => router.push({ pathname: '/tims/day', params: { date: d.date, ...(isSelf ? {} : { emp: data.person.empNo }) } })
-                : undefined
-            }
+            onPress={d.openable ? () => router.push({ pathname: '/tims/day', params: { date: d.date, ...(isSelf ? {} : { emp: data.person.empNo }) } }) : undefined}
           />
         ))}
       </Section>
@@ -226,9 +225,11 @@ function MonthBody({
 function DayRow({ day, first, onPress }: { day: CalendarDay; first: boolean; onPress?: () => void }) {
   const c = useColors();
   const label = dateLabel(day.date).slice(5);
-  const detail = [day.workType.replace(/^(一般|監督)・/, ''), day.hint, day.apply ? `${day.apply.kind}${day.apply.approved ? '' : '（申請中）'}` : '', day.telework ? 'テレワーク' : '']
-    .filter(Boolean)
-    .join('  ');
+  // 申請は、状態の文（「残業 01:00」など）に出ていないときか、まだ申請中のときだけ書く
+  const applyNote = (d: typeof day) => (!d.apply ? '' : !d.apply.approved ? `${d.apply.kind}（申請中）` : d.label.startsWith(d.apply.kind) ? '' : d.apply.kind);
+  // 勤務体系は、平日でなく、状態の文と違うときだけ出す（休日の行は状態の文が「所定休日」など）
+  const type = day.workType.replace(/^(一般|監督)・/, '');
+  const detail = [type === '平日' || day.label.startsWith(type) ? '' : type, day.hint, applyNote(day), day.telework ? 'テレワーク' : ''].filter(Boolean).join('  ');
   return (
     <Row
       first={first}

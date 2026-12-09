@@ -11,6 +11,7 @@ import { dateLabel, SearchField, SelectField, TimeField, type Found } from '../.
 import { useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
+import { assignmentOn } from '../../employee/assignment';
 import { useColors } from '../../core/theme';
 import type { ProjectLine } from '../../models/attendance';
 import { useSession } from '../../session/SessionContext';
@@ -27,30 +28,26 @@ export function DayScreen({ date, empNo }: { date: string; empNo?: string }) {
   const state = useServerData(
     async (signal) => {
       const me = await loadTimsMe(session!, today, { signal });
-      const viewer = { empNo: me.empNo, empClass: me.after.empClass || me.before.empClass };
+      const viewer = { empNo: me.empNo, empClass: assignmentOn(me, today).empClass };
       const [form, contents] = await Promise.all([loadDay(session!, empNo ?? me.empNo, date, today, viewer, { signal }), loadWorkContents(session!, { signal })]);
       return { form, contents };
     },
     [session, date, empNo, today],
   );
+  if (state.data) {
+    const { form, contents } = state.data;
+    return <DayEditor key={JSON.stringify(form.draft) + form.exists} form={form} contents={contents} refreshing={state.refreshing} onRefresh={state.refresh} />;
+  }
   return (
-    <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
-      {({ form, contents }) => <DayEditor key={JSON.stringify(form.draft) + form.exists} form={form} contents={contents} refreshing={state.refreshing} onRefresh={state.refresh} />}
-    </Loaded>
+    <Screen>
+      <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
+        {() => null}
+      </Loaded>
+    </Screen>
   );
 }
 
-function DayEditor({
-  form,
-  contents,
-  refreshing,
-  onRefresh,
-}: {
-  form: DayForm;
-  contents: { id: string; major: string; mid: string; name: string }[];
-  refreshing: boolean;
-  onRefresh: () => void;
-}) {
+function DayEditor({ form, contents, refreshing, onRefresh }: { form: DayForm; contents: { id: string; major: string; mid: string; name: string }[]; refreshing: boolean; onRefresh: () => void }) {
   const c = useColors();
   const { session } = useSession();
   const withSession = useWithSession();
@@ -180,7 +177,13 @@ function DayEditor({
           <Section title="休憩">
             {d.breaks.slice(0, shownBreaks).map((b, i) => (
               <View key={i}>
-                <TimeField first={i === 0} label={`休憩${i + 1} 開始`} value={timeText(b.from)} onChange={(t) => set({ breaks: d.breaks.map((x, j) => (j === i ? { ...x, from: minutesOf(t) } : x)) })} disabled={ro} />
+                <TimeField
+                  first={i === 0}
+                  label={`休憩${i + 1} 開始`}
+                  value={timeText(b.from)}
+                  onChange={(t) => set({ breaks: d.breaks.map((x, j) => (j === i ? { ...x, from: minutesOf(t) } : x)) })}
+                  disabled={ro}
+                />
                 <TimeField label={`休憩${i + 1} 終了`} value={timeText(b.to)} onChange={(t) => set({ breaks: d.breaks.map((x, j) => (j === i ? { ...x, to: minutesOf(t) } : x)) })} disabled={ro} />
               </View>
             ))}
@@ -188,7 +191,15 @@ function DayEditor({
 
           {d.lines.map((l, i) => (
             <Section key={i} title={`工数 ${i + 1}`} style={styles.lineSection}>
-              <SearchField first label="プロジェクト" value={l.projectNo ? `${l.projectNo} ${l.projectName}` : ''} search={search} onPick={(p) => pickProject(i, p)} hint="Prj-No. か名前" disabled={ro} />
+              <SearchField
+                first
+                label="プロジェクト"
+                value={l.projectNo ? `${l.projectNo} ${l.projectName}` : ''}
+                search={search}
+                onPick={(p) => pickProject(i, p)}
+                hint="Prj-No. か名前"
+                disabled={ro}
+              />
               <SelectField
                 label="作業内訳"
                 value={l.contentId}
@@ -199,7 +210,13 @@ function DayEditor({
               <TimeField label="時間" value={timeText(l.minutes)} onChange={(t) => setLine(i, { minutes: minutesOf(t) })} disabled={ro} />
               <View style={[styles.switchRow, { borderTopColor: c.separator }]}>
                 <Text style={[styles.switchLabel, { color: c.text }]}>テレワーク</Text>
-                <Switch value={l.telework} onValueChange={(v) => setLine(i, { telework: v })} disabled={ro} trackColor={{ false: c.switchOff, true: undefined }} accessibilityLabel={`工数 ${i + 1} テレワーク`} />
+                <Switch
+                  value={l.telework}
+                  onValueChange={(v) => setLine(i, { telework: v })}
+                  disabled={ro}
+                  trackColor={{ false: c.switchOff, true: undefined }}
+                  accessibilityLabel={`工数 ${i + 1} テレワーク`}
+                />
               </View>
               <Field label="メモ" value={l.remark} onChangeText={(t) => setLine(i, { remark: t })} editable={!ro} maxLength={100} />
               {!ro && (d.lines.length > 1 || l.projectNo) ? <Button title="この行を消す" kind="destructive" onPress={() => removeLine(i)} /> : null}
@@ -218,7 +235,6 @@ function DayEditor({
     </Screen>
   );
 }
-
 
 const styles = StyleSheet.create({
   footer: { flexDirection: 'row', gap: 12, alignItems: 'center' },

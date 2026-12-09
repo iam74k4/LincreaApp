@@ -8,6 +8,7 @@ import {
   draftWorkMinutes,
   fiscalYearOf,
   isOffDay,
+  leaveAmount,
   leaveRanges,
   leaveTally,
   missingApplies,
@@ -287,5 +288,14 @@ describe('承認者', () => {
   });
   test('第2承認者が空なら第1承認者と同じにする', () => {
     expect(approverColumns({ empNo: '200', name: '課長' }, null)).toEqual({ approver_id1: '200', approver1: '課長', approver_id2: '200', approver2: '課長' });
+  });
+});
+
+describe('leaveAmount', () => {
+  it('日だけ・時間・分を書く', () => {
+    expect(leaveAmount(19)).toBe('19日');
+    expect(leaveAmount(19, 300)).toBe('19日＋5時間');
+    expect(leaveAmount(2, 90)).toBe('2日＋1時間30分');
+    expect(leaveAmount(0, 30)).toBe('0日＋30分');
   });
 });
