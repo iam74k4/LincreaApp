@@ -1,6 +1,6 @@
 // 承認者を確かめて申請する（ページの frmAuthorizer「承認者確認フォーム」）。
 // 第1承認者は承認ルートの 1 次を入れておく。第2承認者は勤務表の申請だけルートの 2 次を入れておく（空なら第1承認者だけで終わる）。
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { defaultApprovers, type Candidate } from '../../attendance/approverRules';
@@ -42,15 +42,21 @@ function ApproverForm({ applicant, viewer, date, forMonth, busy, onSubmit, onClo
   const withSession = useWithSession();
   const [first, setFirst] = useState<Approver | null>(() => defaultApprovers(applicant, date, forMonth).first);
   const [second, setSecond] = useState<Approver | null>(() => defaultApprovers(applicant, date, forMonth).second);
-  const [candidates, setCandidates] = useState<Candidate[] | null>(null);
+  // 候補は最初の検索で 1 回だけ読み、読み中の約束ごと覚える（state にすると、読み終えたときに search が作り直され、
+  // 検索欄がもう一度検索して、最初の検索が 2 回走る。2 つの欄が同時に読み始めても、読むのは 1 回）
+  const candidates = useRef<Promise<Candidate[]> | null>(null);
 
   const search = useCallback(
     async (text: string): Promise<Found<Approver>[]> => {
-      let list = candidates;
-      if (!list) {
-        list = await withSession(() => loadApproverCandidates(session!, applicant, date, viewer));
-        setCandidates(list);
+      if (!candidates.current) {
+        const pending = withSession(() => loadApproverCandidates(session!, applicant, date, viewer));
+        candidates.current = pending;
+        // 読めなかったら覚えない（次の検索で読み直す）
+        pending.catch(() => {
+          if (candidates.current === pending) candidates.current = null;
+        });
       }
+      const list = await candidates.current;
       // 社員番号・名前・かな・組織名に含む（ページの frmSelEmp）
       const q = text.trim();
       return list
@@ -63,7 +69,7 @@ function ApproverForm({ applicant, viewer, date, forMonth, busy, onSubmit, onClo
           value: { empNo: e.empNo, name: e.name },
         }));
     },
-    [candidates, withSession, session, applicant, date, viewer],
+    [withSession, session, applicant, date, viewer],
   );
 
   return (

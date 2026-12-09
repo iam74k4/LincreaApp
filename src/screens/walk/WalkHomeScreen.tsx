@@ -36,9 +36,15 @@ export function WalkHomeScreen() {
   useEffect(() => {
     if (!session || !code) return;
     const controller = new AbortController();
-    loadArrivalImage(session, code, { signal: controller.signal }).then((uri) => {
-      if (!controller.signal.aborted) setShot({ code, uri });
-    });
+    // 読めなかったときは写真を出さない（止めたあとの結果は捨てる）
+    loadArrivalImage(session, code, { signal: controller.signal }).then(
+      (uri) => {
+        if (!controller.signal.aborted) setShot({ code, uri });
+      },
+      () => {
+        if (!controller.signal.aborted) setShot({ code, uri: null });
+      },
+    );
     return () => controller.abort();
   }, [session, code]);
   const photo = code && shot?.code === code ? shot.uri : null;

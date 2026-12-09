@@ -2,13 +2,13 @@
 // empNo を渡すと、承認する人として、その人の勤務表を読むだけで見る（承認はこの画面の下のボタン。applyNo があるとき）。
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { noteAttendanceDays } from '../../attendance/attendanceReminder';
 import { applyMonth, loadMonth, loadTimsMe } from '../../attendance/timsSource';
 import { hm, leaveAmount, shiftMonth } from '../../attendance/timsRules';
 import { decideMonth, loadMonthApply } from '../../approval/approvalSource';
-import { Badge, Button, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
+import { Badge, Button, Loaded, Note, Row, Screen, Section, TextArea } from '../../components/ui/kit';
 import { dateLabel } from '../../components/ui/pickers';
 import { useReloadOnFocus, useServerData } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
@@ -17,14 +17,8 @@ import { assignmentOn } from '../../employee/assignment';
 import { useColors, type Colors } from '../../core/theme';
 import type { AttendanceMonth, CalendarDay, DayTone, TimsPerson } from '../../models/attendance';
 import { useSession } from '../../session/SessionContext';
+import { statusTone } from './ApplyList';
 import { ApproverSheet } from './ApproverSheet';
-
-export function statusTone(status: string): 'ok' | 'wait' | 'stop' | 'plain' {
-  if (status === '承認済') return 'ok';
-  if (status === '申請中') return 'wait';
-  if (status === '却下' || status === '取消') return 'stop';
-  return 'plain';
-}
 
 function toneColor(tone: DayTone, c: Colors): string {
   switch (tone) {
@@ -66,13 +60,14 @@ export function AttendanceScreen({ month: initialMonth, empNo, applyNo }: { mont
   useReloadOnFocus(state.reload);
   return (
     <Screen refreshing={state.refreshing} onRefresh={state.refresh}>
+      {/* 月の切り替えは、読み込み中も出しておく（読み終わるまで、‹ › が消えないように） */}
+      <MonthBar month={month} setMonth={setMonth} />
       <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
         {({ me, data, monthApply }) => (
           <MonthBody
             me={me}
             data={data}
             month={month}
-            setMonth={setMonth}
             approving={monthApply && monthApply.month === month ? { applyNo: applyNo!, canDecide: monthApply.canDecide } : null}
             onChanged={state.reload}
           />
@@ -82,18 +77,34 @@ export function AttendanceScreen({ month: initialMonth, empNo, applyNo }: { mont
   );
 }
 
+/** 月の見出しと、前の月・次の月 */
+function MonthBar({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
+  const c = useColors();
+  return (
+    <View style={styles.monthBar}>
+      <Pressable onPress={() => setMonth(shiftMonth(month, -1))} accessibilityRole="button" accessibilityLabel="前の月" hitSlop={10} style={styles.monthArrow}>
+        <Text style={[styles.arrow, { color: c.accent }]}>‹</Text>
+      </Pressable>
+      <Text style={[styles.monthTitle, { color: c.text }]} accessibilityRole="header">
+        {`${month.slice(0, 4)}年${Number(month.slice(5))}月`}
+      </Text>
+      <Pressable onPress={() => setMonth(shiftMonth(month, 1))} accessibilityRole="button" accessibilityLabel="次の月" hitSlop={10} style={styles.monthArrow}>
+        <Text style={[styles.arrow, { color: c.accent }]}>›</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function MonthBody({
   me,
   data,
   month,
-  setMonth,
   approving,
   onChanged,
 }: {
   me: TimsPerson;
   data: AttendanceMonth;
   month: string;
-  setMonth: (m: string) => void;
   approving: { applyNo: number; canDecide: boolean } | null;
   onChanged: () => void;
 }) {
@@ -136,18 +147,6 @@ function MonthBody({
 
   return (
     <>
-      <View style={styles.monthBar}>
-        <Pressable onPress={() => setMonth(shiftMonth(month, -1))} accessibilityRole="button" accessibilityLabel="前の月" hitSlop={10} style={styles.monthArrow}>
-          <Text style={[styles.arrow, { color: c.accent }]}>‹</Text>
-        </Pressable>
-        <Text style={[styles.monthTitle, { color: c.text }]} accessibilityRole="header">
-          {`${month.slice(0, 4)}年${Number(month.slice(5))}月`}
-        </Text>
-        <Pressable onPress={() => setMonth(shiftMonth(month, 1))} accessibilityRole="button" accessibilityLabel="次の月" hitSlop={10} style={styles.monthArrow}>
-          <Text style={[styles.arrow, { color: c.accent }]}>›</Text>
-        </Pressable>
-      </View>
-
       {data.notices.map((x, i) => (
         <Note key={`${x.kind}-${i}`} text={`${x.kind}  ${x.text}`} />
       ))}
@@ -187,18 +186,7 @@ function MonthBody({
 
       {approving?.canDecide ? (
         <Section title="承認" footer="却下するときは、理由を書いてください。">
-          <View style={[styles.commentBox, { backgroundColor: c.card }]}>
-            <TextInput
-              value={comment}
-              onChangeText={setComment}
-              placeholder="承認コメント、却下理由"
-              placeholderTextColor={c.textSecondary}
-              multiline
-              maxLength={255}
-              accessibilityLabel="コメント"
-              style={[styles.comment, { color: c.text }]}
-            />
-          </View>
+          <TextArea label="コメント" value={comment} onChangeText={setComment} placeholder="承認コメント、却下理由" />
           <View style={styles.buttons}>
             <Button title="却下" kind="destructive" onPress={guard(() => decide(true))} disabled={busy} />
             <Button title="承認" onPress={guard(() => decide(false))} busy={busy} />
@@ -236,7 +224,5 @@ const styles = StyleSheet.create({
   arrow: { fontSize: 30, fontWeight: '300' },
   monthTitle: { fontSize: 20, fontWeight: '700' },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  commentBox: { borderRadius: 12, padding: 12 },
-  comment: { fontSize: 17, minHeight: 72, textAlignVertical: 'top' },
   buttons: { flexDirection: 'row', gap: 12, justifyContent: 'flex-end', marginTop: 8 },
 });

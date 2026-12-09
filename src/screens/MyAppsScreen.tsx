@@ -244,11 +244,7 @@ export function MyAppsScreen() {
         renderItem={({ item, index }) => (
           <MyAppRow app={item} onPress={() => openApp(item)} first={index === 0} last={index === visibleApps.length - 1} />
         )}
-        ItemSeparatorComponent={() => (
-          <View style={styles.separatorRow}>
-            <View style={styles.separator} />
-          </View>
-        )}
+        ItemSeparatorComponent={RowSeparator}
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
           apps ? (
@@ -321,6 +317,24 @@ export function MyAppsScreen() {
 }
 
 // ---- この画面の中だけで使う小さな部品 ----
+
+/** 行の間の線。カードの地の上に、アイコンの右（文字の頭）から引く（描くたびに作り直さない部品にする） */
+function RowSeparator() {
+  const c = useColors();
+  return (
+    <View style={[separatorStyles.row, { backgroundColor: c.card }]}>
+      <View style={[separatorStyles.line, { backgroundColor: c.separator }]} />
+    </View>
+  );
+}
+
+const separatorStyles = StyleSheet.create({
+  row: { marginHorizontal: 16 },
+  line: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 60, // 16（左の余白）+ 30（アイコン）+ 14（すきま）
+  },
+});
 
 function EmptyState({
   styles,
@@ -424,16 +438,6 @@ function createStyles(c: Colors) {
     shortcutTitle: {
       fontSize: 12,
       color: c.text,
-    },
-    // 行の間の線。カードの地の上に、アイコンの右（文字の頭）から引く
-    separatorRow: {
-      marginHorizontal: 16,
-      backgroundColor: c.card,
-    },
-    separator: {
-      height: StyleSheet.hairlineWidth,
-      marginLeft: 60, // 16（左の余白）+ 30（アイコン）+ 14（すきま）
-      backgroundColor: c.separator,
     },
     empty: {
       marginTop: 64,

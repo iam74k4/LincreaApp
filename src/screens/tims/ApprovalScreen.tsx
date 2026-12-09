@@ -1,27 +1,20 @@
 // 承認待ち（ページの frmApply の承認待ちタブ）: あなたが承認する申請と勤務表。選んでまとめて承認できる（一括却下は作らない。却下は 1 件ずつ理由を書く）。
-import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
 
 import { bulkApprove, loadPending } from '../../approval/approvalSource';
 import { loadTimsMe } from '../../attendance/timsSource';
-import { Button, Empty, Field, Loaded, Note, Screen, Section } from '../../components/ui/kit';
+import { Button, Empty, Field, Loaded, Note, Section, SwitchRow } from '../../components/ui/kit';
 import { useReloadOnFocus, useServerData } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
-import { useColors } from '../../core/theme';
 import type { PendingItem } from '../../models/attendance';
-import { Icon } from '../../platform/icons';
 import { useSession } from '../../session/SessionContext';
-import { ApplyList } from './ApplyScreens';
-
-const keyOf = (it: PendingItem) => `${it.isMonth ? 'm' : 'a'}${it.applyNo}`;
+import { applyKey, ApplyList, type ApplySelection } from './ApplyList';
 
 export function ApprovalScreen() {
-  const c = useColors();
   const { session } = useSession();
   const today = todayString();
   const [withApproved, setWithApproved] = useState(false);
-  const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const { busy, run, guard } = useWrite();
@@ -34,10 +27,24 @@ export function ApprovalScreen() {
   );
   useReloadOnFocus(state.reload);
   // 選んだもののうち、いま一覧に出ているもの（検索や読み直しで消えたものは数えない）
-  const visibleSelected = state.data ? state.data.items.filter((it) => selected.has(keyOf(it))).length : 0;
+  const visibleSelected = state.data ? state.data.items.filter((it) => selected.has(applyKey(it))).length : 0;
+
+  // 丸を押したときは、押した行だけを描き直す（関数は作り直さない）
+  const toggle = useCallback(
+    (key: string) =>
+      setSelected((s) => {
+        const next = new Set(s);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      }),
+    [],
+  );
+  const canSelect = useCallback((it: PendingItem) => !withApproved && it.status === '申請中', [withApproved]);
+  const selection = useMemo<ApplySelection>(() => ({ canSelect, selected, onToggle: toggle }), [canSelect, selected, toggle]);
 
   const approveSelected = async (items: readonly PendingItem[]) => {
-    const picked = items.filter((it) => selected.has(keyOf(it)));
+    const picked = items.filter((it) => selected.has(applyKey(it)));
     if (picked.length === 0) return notify('一括承認', '申請を選択してください');
     if (!(await confirm('一括承認', `${picked.length}件の申請書を一括承認します。よろしいですか？`, '承認'))) return;
     let result: { approved: number; unsentMails: number } | null = null;
@@ -52,70 +59,51 @@ export function ApprovalScreen() {
   };
 
   return (
-    <Screen
+    <ApplyList
+      items={state.data?.items ?? []}
+      selection={selection}
       refreshing={state.refreshing}
       onRefresh={state.refresh}
       footer={
         !withApproved && visibleSelected > 0 && state.data ? <Button title={`選んだ ${visibleSelected} 件を承認する`} onPress={guard(() => approveSelected(state.data!.items))} busy={busy} /> : null
       }
-    >
-      <Section>
-        <Field first label="探す" value={text} onChangeText={setText} onSubmitEditing={() => setQuery(text)} onEndEditing={() => setQuery(text)} placeholder="タイトル名" returnKeyType="search" maxLength={20} />
-        <View style={[styles.switchRow, { borderTopColor: c.separator }]}>
-          <Text style={[styles.switchLabel, { color: c.text }]}>承認済も含める</Text>
-          <Switch
-            value={withApproved}
-            onValueChange={(v) => {
-              setWithApproved(v);
-              setSelected(new Set());
-            }}
-            trackColor={{ false: c.switchOff, true: undefined }}
-            accessibilityLabel="承認済も含める"
-          />
-        </View>
-      </Section>
-      <Note text="あなたが承認すべき申請の一覧です。左の丸を押して選ぶと、まとめて承認できます。" />
-      <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
-        {({ items }) =>
-          items.length === 0 ? (
-            <Empty text="承認待ちの申請はありません" />
-          ) : (
-            <ApplyList
-              items={items}
-              accessory={(it) =>
-                !withApproved && it.status === '申請中' ? (
-                  <Pressable
-                    onPress={() =>
-                      setSelected((s) => {
-                        const next = new Set(s);
-                        if (next.has(keyOf(it))) next.delete(keyOf(it));
-                        else next.add(keyOf(it));
-                        return next;
-                      })
-                    }
-                    hitSlop={10}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: selected.has(keyOf(it)) }}
-                    accessibilityLabel={`${it.title}を選ぶ`}
-                  >
-                    {selected.has(keyOf(it)) ? (
-                      <Icon name="check" size={18} weight="semibold" tintColor={c.accent} />
-                    ) : (
-                      <View style={[styles.circle, { borderColor: c.textSecondary }]} />
-                    )}
-                  </Pressable>
-                ) : undefined
-              }
+      header={
+        <>
+          <Section>
+            <SearchBox onSearch={setQuery} />
+            <SwitchRow
+              label="承認済も含める"
+              value={withApproved}
+              onValueChange={(v) => {
+                setWithApproved(v);
+                setSelected(new Set());
+              }}
             />
-          )
-        }
-      </Loaded>
-    </Screen>
+          </Section>
+          <Note text="あなたが承認すべき申請の一覧です。左の丸を押して選ぶと、まとめて承認できます。" />
+          <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
+            {({ items }) => (items.length === 0 ? <Empty text="承認待ちの申請はありません" /> : null)}
+          </Loaded>
+        </>
+      }
+    />
   );
 }
 
-const styles = StyleSheet.create({
-  switchRow: { minHeight: 50, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: StyleSheet.hairlineWidth },
-  switchLabel: { fontSize: 17 },
-  circle: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5 },
-});
+/** 探す欄。打っている文字はここだけで持つ（打つたびに一覧を描き直さない）。打ち終えたら onSearch */
+function SearchBox({ onSearch }: { onSearch: (text: string) => void }) {
+  const [text, setText] = useState('');
+  return (
+    <Field
+      first
+      label="探す"
+      value={text}
+      onChangeText={setText}
+      onSubmitEditing={() => onSearch(text)}
+      onEndEditing={() => onSearch(text)}
+      placeholder="タイトル名"
+      returnKeyType="search"
+      maxLength={20}
+    />
+  );
+}

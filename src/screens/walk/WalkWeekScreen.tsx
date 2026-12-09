@@ -1,14 +1,14 @@
 // Walk the Talk の歩数入力（1 週 7 日）。保存はページと同じく 7 日ぶんをまとめて書く（未来の日も、打っていなければ 0）。
 // 打てるのは、その週の期限の日まで（ページと同じく端末の今日で決める）。過ぎたら読むだけ。
 // 端末の歩数の記録（ヘルスケア・ヘルスコネクト）が使えるときは、今日までの日に、欄の数より多い歩数を入れる（保存は人が押す）。
-// 保存していない変更があるまま戻ろうとすると、ページの「閉じる」と同じく知らせて止める（捨てて戻ることもできる）。
-import { router, useNavigation, usePreventRemove } from 'expo-router';
+// 保存していない変更があるまま戻ろうとすると、ページの「閉じる」と同じく知らせて止める（捨てて戻ることもできる。useUnsavedGuard）。
 import { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import { Button, Field, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
 import { notify, useWrite } from '../../components/ui/useWrite';
 import { useServerData } from '../../components/ui/useServerData';
+import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 import { todayString } from '../../core/clock';
 import { useColors } from '../../core/theme';
 import type { WalkGoal, WalkStep } from '../../models/walk';
@@ -47,7 +47,7 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
     }),
   );
   const [dirty, setDirty] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const { leave } = useUnsavedGuard(dirty);
   const [healthNote, setHealthNote] = useState('');
   const { busy, run } = useWrite();
   const typing = useRef<number | null>(null);
@@ -57,7 +57,6 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
   useEffect(() => {
     valuesRef.current = values;
   }, [values]);
-  const navigation = useNavigation();
 
   // 端末の歩数を、今日までの日に入れる（欄の数より多い日だけ。打っている欄には入れない）
   useEffect(() => {
@@ -93,17 +92,6 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたときに 1 回
   }, []);
 
-  usePreventRemove(dirty && !saved, ({ data }) => {
-    Alert.alert('入力内容が保存されていません。', '保存せずに戻ると、変えた歩数は消えます。', [
-      { text: '入力を続ける', style: 'cancel' },
-      { text: '保存せずに戻る', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
-    ]);
-  });
-
-  useEffect(() => {
-    if (saved) router.back();
-  }, [saved]);
-
   const numbers = values.map((v) => stepsOfText(v));
   const total = numbers.reduce((s, n) => s + n, 0);
 
@@ -112,7 +100,7 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
     const ok = await run('保存できませんでした', () => saveSteps(session, week.week, days, numbers));
     if (!ok) return;
     await notify('登録完了', '歩数登録が完了しました。');
-    setSaved(true);
+    leave();
   };
 
   return (

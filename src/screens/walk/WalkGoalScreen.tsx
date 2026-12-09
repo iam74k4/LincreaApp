@@ -1,12 +1,14 @@
 // Walk the Talk の目標歩数の設定: 4 週の 1 日の目標。期限（その週の決まった日の 23:59 まで）を過ぎた週は変えられない。
 // 保存はページと同じく 4 週ぶんを書く（期限を過ぎた週も、前の値のまま書き直す）。どれかが 0（空を含む）なら保存しない。
 // 係数は、保存のときに係数の表を読んで決める（ページと同じ）。
+// 保存していない変更があるまま戻ろうとしたら、捨ててよいか聞く（useUnsavedGuard。保存したあとは聞かない）。
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
 import { Button, Field, Loaded, Row, Screen, Section } from '../../components/ui/kit';
 import { notify, useWrite } from '../../components/ui/useWrite';
 import { useServerData } from '../../components/ui/useServerData';
+import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 import type { WalkGoal } from '../../models/walk';
 import { useSession } from '../../session/SessionContext';
 import { BONUS_TABLE, canChangeGoal, comma, GOAL_MAX, STANDARD_GOAL, stepsOfText, WALK_WEEKS } from '../../walk/walkRules';
@@ -35,6 +37,7 @@ function Goals({ goals }: { goals: WalkGoal[] }) {
     return g ? String(g.stepsGoal) : '';
   }));
   const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
   const { busy, run } = useWrite();
   const anyOpen = WALK_WEEKS.some((w) => canChangeGoal(w, now));
 

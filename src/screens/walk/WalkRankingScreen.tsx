@@ -1,9 +1,10 @@
 // Walk the Talk のランキング: 個人と団体。名前で絞れる（順位は全員で付けたまま）。更新日は、ポイントの表の更新日。
 // 並びと順位はページと同じ SQL で読む（src/server/ezcraft/walk.ts）。
-import { useEffect, useState } from 'react';
+// 全員が並ぶので、見えている行だけを描く一覧にする（CardList）。打っている文字は絞り込みの欄だけで持つ（打つたびに一覧を描き直さない）。
+import { memo, useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Empty, Field, Loaded, Note, Row, Screen, Section, Segmented } from '../../components/ui/kit';
+import { CardList, Empty, Field, Loaded, Note, Row, Section, Segmented } from '../../components/ui/kit';
 import { useServerData } from '../../components/ui/useServerData';
 import { useColors } from '../../core/theme';
 import { useSession } from '../../session/SessionContext';
@@ -16,49 +17,72 @@ const TABS = [
   { key: 'team', label: '団体' },
 ] as const;
 
+type RankLine = { key: string; rank: number; label: string; value: string; detail: string };
+
 export function WalkRankingScreen() {
   const { session } = useSession();
   const [tab, setTab] = useState<Tab>('person');
-  const [text, setText] = useState('');
   const [query, setQuery] = useState('');
-  // 打ち終わるまで少し待ってから読む
-  useEffect(() => {
-    const t = setTimeout(() => setQuery(text.trim()), 400);
-    return () => clearTimeout(t);
-  }, [text]);
 
   const updated = useServerData((signal) => loadRankingUpdated(session!, { signal }).then((date) => ({ date })), [session]);
   const list = useServerData(
     async (signal) =>
       tab === 'person'
-        ? { tab, rows: (await loadPersonRanking(session!, query, { signal })).map((r) => ({ key: `${r.rank}-${r.name}`, rank: r.rank, label: r.name, value: `${comma(Math.ceil(r.point))}pt`, detail: [`${comma(r.totalSteps)}歩`, r.base, r.team].filter(Boolean).join('・') })) }
-        : { tab, rows: (await loadTeamRanking(session!, query, { signal })).map((r) => ({ key: `${r.rank}-${r.team}`, rank: r.rank, label: r.team, value: `平均 ${comma(Math.ceil(r.averagePoint))}pt`, detail: `合計 ${comma(r.totalSteps)}歩` })) },
+        ? { tab, rows: (await loadPersonRanking(session!, query, { signal })).map((r): RankLine => ({ key: `${r.rank}-${r.name}`, rank: r.rank, label: r.name, value: `${comma(Math.ceil(r.point))}pt`, detail: [`${comma(r.totalSteps)}歩`, r.base, r.team].filter(Boolean).join('・') })) }
+        : { tab, rows: (await loadTeamRanking(session!, query, { signal })).map((r): RankLine => ({ key: `${r.rank}-${r.team}`, rank: r.rank, label: r.team, value: `平均 ${comma(Math.ceil(r.averagePoint))}pt`, detail: `合計 ${comma(r.totalSteps)}歩` })) },
     [session, tab, query],
   );
+  const { refresh: refreshUpdated } = updated;
+  const { refresh: refreshList } = list;
+  const refresh = useCallback(() => {
+    refreshUpdated();
+    refreshList();
+  }, [refreshUpdated, refreshList]);
+  // タブを変えたら、絞り込みを空にする（欄は key で作り直す）
+  const changeTab = useCallback((k: Tab) => {
+    setTab(k);
+    setQuery('');
+  }, []);
 
   return (
-    <Screen refreshing={list.refreshing} onRefresh={() => (updated.refresh(), list.refresh())}>
-      <Segmented items={TABS} value={tab} onChange={(k) => (setTab(k), setText(''), setQuery(''))} />
-      <Section>
-        <Field first label={tab === 'person' ? '氏名' : '団体名'} value={text} onChangeText={setText} placeholder="絞り込む" maxLength={20} returnKeyType="search" clearButtonMode="while-editing" />
-      </Section>
-      {updated.data?.date ? <Note text={`${updatedLabel(updated.data.date)}（毎週金曜日 9:00 更新）`} /> : null}
-      <Loaded data={list.data} failure={list.failure} loading={list.loading} onRetry={list.reload}>
-        {({ rows }) =>
-          rows.length === 0 ? (
-            <Empty text={query ? '当てはまる人・団体はありません。' : 'まだランキングはありません。'} />
-          ) : (
-            <Section>
-              {rows.map((r, i) => (
-                <Row key={r.key} first={i === 0} label={r.label} value={r.value} detail={r.detail} spoken={`${r.rank}位、${r.label}、${r.value}、${r.detail}`} accessory={<RankMark rank={r.rank} />} />
-              ))}
-            </Section>
-          )
-        }
-      </Loaded>
-    </Screen>
+    <CardList
+      items={list.data?.rows ?? []}
+      keyExtractor={rankKey}
+      renderItem={renderRank}
+      refreshing={list.refreshing}
+      onRefresh={refresh}
+      header={
+        <>
+          <Segmented items={TABS} value={tab} onChange={changeTab} />
+          <Section>
+            <NameFilter key={tab} label={tab === 'person' ? '氏名' : '団体名'} onQuery={setQuery} />
+          </Section>
+          {updated.data?.date ? <Note text={`${updatedLabel(updated.data.date)}（毎週金曜日 9:00 更新）`} /> : null}
+          <Loaded data={list.data} failure={list.failure} loading={list.loading} onRetry={list.reload}>
+            {({ rows }) => (rows.length === 0 ? <Empty text={query ? '当てはまる人・団体はありません。' : 'まだランキングはありません。'} /> : null)}
+          </Loaded>
+        </>
+      }
+    />
   );
 }
+
+/** 絞り込みの欄。打ち終わるまで少し待ってから onQuery（打っている文字は、この欄だけで持つ） */
+function NameFilter({ label, onQuery }: { label: string; onQuery: (query: string) => void }) {
+  const [text, setText] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => onQuery(text.trim()), 400);
+    return () => clearTimeout(t);
+  }, [text, onQuery]);
+  return <Field first label={label} value={text} onChangeText={setText} placeholder="絞り込む" maxLength={20} returnKeyType="search" clearButtonMode="while-editing" />;
+}
+
+const rankKey = (r: RankLine) => r.key;
+const renderRank = (r: RankLine, first: boolean) => <RankRow row={r} first={first} />;
+
+const RankRow = memo(function RankRow({ row: r, first }: { row: RankLine; first: boolean }) {
+  return <Row first={first} label={r.label} value={r.value} detail={r.detail} spoken={`${r.rank}位、${r.label}、${r.value}、${r.detail}`} accessory={<RankMark rank={r.rank} />} />;
+});
 
 /** 順位のしるし（1〜3 位は金・銀・銅） */
 function RankMark({ rank }: { rank: number }) {

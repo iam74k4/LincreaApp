@@ -5,7 +5,7 @@
 // 書き込み（保存・申請）も withSession で包むと、ログインが切れていたときに入り直してからやり直す。
 // 内部の口は、ログインが切れているとき最初の通信で断る（何も書かない）ので、やり直しても2回は書かない。
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { CanceledError, describeError, NetworkError, SessionExpiredError } from '../../server/http';
@@ -52,7 +52,10 @@ export function useServerData<T>(load: (signal: AbortSignal) => Promise<T>, deps
   const withSession = useWithSession();
   const [state, setState] = useState<State<T>>({ data: null, failure: null, loading: true, refreshing: false });
   const loadRef = useRef(load);
-  loadRef.current = load;
+  // いちばん新しい load を覚える（描画の中では書かない）。下の読み込みの effect より先に走るので、読むのはいつも新しい load
+  useLayoutEffect(() => {
+    loadRef.current = load;
+  });
   const current = useRef<AbortController | null>(null);
 
   const run = useCallback(

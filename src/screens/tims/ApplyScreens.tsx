@@ -1,24 +1,23 @@
 // 勤怠の申請の画面: 入口（新規申請の 7 種類と、自分の申請の一覧）・新規申請・申請の詳細（承認・却下・取消）・休暇の残り。
 // 確かめの文と書く値は今のページ（frmApply・frmApply_*）と同じ（src/apply/applySource.ts）。
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { approveApply, balanceKindsOf, cancelApply, loadApply, loadBalances, loadCompGrant, loadKinds, loadMyApplies, loadWorkType, rejectApply, submitApply } from '../../apply/applySource';
 import { APPLY_FORMS, fieldsOf, formLabel, hm, statusRows, type ApplyDraft, type ApplyForm } from '../../apply/applyRules';
 import { loadTimsMe } from '../../attendance/timsSource';
 import { hhmm, leaveAmount, minutesOf } from '../../attendance/timsRules';
-import { Badge, Button, Empty, Field, Loaded, Note, Row, Screen, Section, Segmented } from '../../components/ui/kit';
+import { Badge, Button, Empty, Field, Loaded, Note, Row, Screen, Section, Segmented, TextArea } from '../../components/ui/kit';
 import { dateLabel, DateField, SelectField, TimeField } from '../../components/ui/pickers';
-import { useReloadOnFocus, useServerData } from '../../components/ui/useServerData';
+import { useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
-import { useColors } from '../../core/theme';
-import type { LeaveBalance, PendingItem, TimsPerson } from '../../models/attendance';
+import type { LeaveBalance, TimsPerson } from '../../models/attendance';
 import type { Approver } from '../../models/employee';
 import { useSession } from '../../session/SessionContext';
+import { ApplyList, statusTone } from './ApplyList';
 import { ApproverSheet } from './ApproverSheet';
-import { statusTone } from './AttendanceScreen';
 import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 
 const timeText = (m: number) => (m ? hhmm(m) : '');
@@ -46,46 +45,29 @@ export function ApplyHomeScreen() {
     [session, today, filter],
   );
   useReloadOnFocus(state.reload);
+  // 自分の申請は 300 件まで並ぶので、見えている行だけを描く一覧にする（新規申請と絞り込みは一覧の上）
   return (
-    <Screen refreshing={state.refreshing} onRefresh={state.refresh}>
-      <Section title="新規申請">
-        {APPLY_FORMS.map((f, i) => (
-          <Row key={f.form} first={i === 0} label={f.label} detail={f.note} onPress={() => router.push({ pathname: '/tims/apply/new', params: { form: f.form } })} />
-        ))}
-      </Section>
-      <Section title="自分の申請">
-        <Segmented items={FILTERS} value={filter} onChange={setFilter} />
-      </Section>
-      <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
-        {(items) => (items.length === 0 ? <Empty text="申請はありません" /> : <ApplyList items={items} mine />)}
-      </Loaded>
-    </Screen>
-  );
-}
-
-/** 申請の一覧（勤務表の申請は、その月の勤務表を開く） */
-/** 申請の一覧。mine のときは自分の申請なので、申請者の名前を出さない */
-export function ApplyList({ items, accessory, mine = false }: { items: readonly PendingItem[]; accessory?: (item: PendingItem) => ReactNode; mine?: boolean }) {
-  const c = useColors();
-  return (
-    <Section>
-      {items.map((it, i) => (
-        <Row
-          key={`${it.isMonth ? 'm' : 'a'}${it.applyNo}`}
-          first={i === 0}
-          label={it.isMonth ? `勤務表 ${it.target}` : `${it.kind} ${it.target}`}
-          detail={[mine ? '' : it.empName, it.time, it.reason, `申請 ${it.applyDateTime}`].filter(Boolean).join('\n')}
-          trailing={<Badge text={it.status} tone={statusTone(it.status)} />}
-          accessory={accessory?.(it)}
-          tint={c.textSecondary}
-          onPress={() =>
-            it.isMonth
-              ? router.push({ pathname: '/tims', params: { month: it.target.replace('/', '-'), emp: it.empNo, applyNo: String(it.applyNo) } })
-              : router.push({ pathname: '/tims/apply/[no]', params: { no: String(it.applyNo) } })
-          }
-        />
-      ))}
-    </Section>
+    <ApplyList
+      items={state.data ?? []}
+      mine
+      refreshing={state.refreshing}
+      onRefresh={state.refresh}
+      header={
+        <>
+          <Section title="新規申請">
+            {APPLY_FORMS.map((f, i) => (
+              <Row key={f.form} first={i === 0} label={f.label} detail={f.note} onPress={() => router.push({ pathname: '/tims/apply/new', params: { form: f.form } })} />
+            ))}
+          </Section>
+          <Section title="自分の申請">
+            <Segmented items={FILTERS} value={filter} onChange={setFilter} />
+          </Section>
+          <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
+            {(items) => (items.length === 0 ? <Empty text="申請はありません" /> : null)}
+          </Loaded>
+        </>
+      }
+    />
   );
 }
 
@@ -112,8 +94,8 @@ export function NewApplyScreen({ form, date }: { form: ApplyForm; date?: string 
 }
 
 function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string[]; form: ApplyForm; date: string }) {
-  const c = useColors();
   const { session } = useSession();
+  const withSession = useWithSession();
   const { busy, run } = useWrite();
   const [initial] = useState<ApplyDraft>({ form, kind: kinds[0] ?? '', from: date, to: date, transferDate: '', tmFrom: 0, tmTo: 0, reason: '', remarks: '' });
   const [d, setD] = useState<ApplyDraft>(initial);
@@ -127,30 +109,28 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
   const set = (patch: Partial<ApplyDraft>) => setD((x) => ({ ...x, ...patch }));
   const today = todayString();
 
+  // 横で読むもの（勤務体系・残り）も withSession で包む（ログインが切れていたら入り直して読む）。
+  // 日付を変えたり画面を閉じたりしたら、前の読み込みは止める（止められない読み込みは、結果を捨てる）。読めなかったときは出さない
   // 日付を選んだら勤務体系を出す（ページの dt_from_onChange）
   useEffect(() => {
     if (!d.from) return;
-    let live = true;
-    loadWorkType(session!, me, d.from).then(
-      (t) => live && setTypes((x) => ({ ...x, [d.from]: t })),
+    const controller = new AbortController();
+    withSession(() => loadWorkType(session!, me, d.from)).then(
+      (t) => !controller.signal.aborted && setTypes((x) => ({ ...x, [d.from]: t })),
       () => {},
     );
-    return () => {
-      live = false;
-    };
-  }, [session, me, d.from]);
+    return () => controller.abort();
+  }, [withSession, session, me, d.from]);
   useEffect(() => {
     if (!f.transfer || !d.transferDate) return;
-    let live = true;
+    const controller = new AbortController();
     // 休日出勤日は、承認済の振休を考えない勤務体系（ページの getWorkTP(…, true)）
-    loadWorkType(session!, me, d.transferDate, true).then(
-      (t) => live && setTypes((x) => ({ ...x, [`t${d.transferDate}`]: t })),
+    withSession(() => loadWorkType(session!, me, d.transferDate, true)).then(
+      (t) => !controller.signal.aborted && setTypes((x) => ({ ...x, [`t${d.transferDate}`]: t })),
       () => {},
     );
-    return () => {
-      live = false;
-    };
-  }, [session, me, d.transferDate, f.transfer]);
+    return () => controller.abort();
+  }, [withSession, session, me, d.transferDate, f.transfer]);
   const workType = d.from ? (types[d.from] ?? '') : '';
   const transferType = f.transfer && d.transferDate ? (types[`t${d.transferDate}`] ?? '') : '';
   // 残り（有給・特別休暇は日付の日で、代休は休日出勤日に付いた代休）
@@ -158,27 +138,24 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
   const base = d.from || today;
   useEffect(() => {
     if (kinds4.length === 0) return;
-    let live = true;
-    loadBalances(session!, me, kinds4, base).then(
-      (b) => live && setBalances(b),
-      () => live && setBalances(null),
+    const controller = new AbortController();
+    const { signal } = controller;
+    withSession(() => loadBalances(session!, me, kinds4, base, { signal })).then(
+      (b) => !signal.aborted && setBalances(b),
+      () => !signal.aborted && setBalances(null),
     );
-    return () => {
-      live = false;
-    };
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- kinds4 は form で決まる
-  }, [session, me, form, base]);
+  }, [withSession, session, me, form, base]);
   useEffect(() => {
     if (form !== 'frmApply_daikyu') return;
-    let live = true;
-    loadCompGrant(session!, me.empNo, d.from || today).then(
-      (x) => live && setComp(x),
-      () => live && setComp(null),
+    const controller = new AbortController();
+    withSession(() => loadCompGrant(session!, me.empNo, d.from || today)).then(
+      (x) => !controller.signal.aborted && setComp(x),
+      () => !controller.signal.aborted && setComp(null),
     );
-    return () => {
-      live = false;
-    };
-  }, [session, me, form, d.from, today]);
+    return () => controller.abort();
+  }, [withSession, session, me, form, d.from, today]);
 
   const submit = useCallback(
     async (first: Approver, second: Approver | null) => {
@@ -215,18 +192,7 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
       </Section>
 
       <Section title="理由（必須）">
-        <View style={[styles.textBox, { backgroundColor: c.card }]}>
-          <TextInput
-            value={d.reason}
-            onChangeText={(t) => set({ reason: t })}
-            multiline
-            maxLength={255}
-            placeholder="理由"
-            placeholderTextColor={c.textSecondary}
-            accessibilityLabel="理由"
-            style={[styles.text, { color: c.text }]}
-          />
-        </View>
+        <TextArea label="理由" value={d.reason} onChangeText={(t) => set({ reason: t })} placeholder="理由" />
       </Section>
       <Section title="備考">
         <Field first label="備考" value={d.remarks} onChangeText={(t) => set({ remarks: t })} maxLength={255} />
@@ -278,7 +244,6 @@ export function ApplyDetailScreen({ applyNo }: { applyNo: number }) {
 }
 
 function ApplyDetail({ me, detail }: { me: TimsPerson; detail: NonNullable<Awaited<ReturnType<typeof loadApply>>> }) {
-  const c = useColors();
   const { session } = useSession();
   const { busy, run, guard } = useWrite();
   const [comment, setComment] = useState('');
@@ -321,18 +286,7 @@ function ApplyDetail({ me, detail }: { me: TimsPerson; detail: NonNullable<Await
       </Section>
       {approve || reject || cancel ? (
         <Section title="コメント" footer={reject || cancel ? '却下・取消のときは、理由を書いてください。' : undefined}>
-          <View style={[styles.textBox, { backgroundColor: c.card }]}>
-            <TextInput
-              value={comment}
-              onChangeText={setComment}
-              multiline
-              maxLength={255}
-              placeholder="承認コメント、却下理由、取消理由等"
-              placeholderTextColor={c.textSecondary}
-              accessibilityLabel="コメント"
-              style={[styles.text, { color: c.text }]}
-            />
-          </View>
+          <TextArea label="コメント" value={comment} onChangeText={setComment} placeholder="承認コメント、却下理由、取消理由等" />
         </Section>
       ) : null}
       {approve || reject || cancel ? (
@@ -386,7 +340,5 @@ export function LeaveScreen() {
 }
 
 const styles = StyleSheet.create({
-  textBox: { borderRadius: 12, padding: 12 },
-  text: { fontSize: 17, minHeight: 72, textAlignVertical: 'top' },
   buttons: { flexDirection: 'row', gap: 12, justifyContent: 'flex-end', marginTop: 8 },
 });

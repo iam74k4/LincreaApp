@@ -1,23 +1,26 @@
 // 日の登録（ページの frmAttendanceDtl「勤怠実績登録」）: 出勤・退勤・休憩・休暇・工数（プロジェクトと作業内訳）・備考。
 // 確かめの文と書く値は今のページと同じ（src/attendance/timsRules.ts の validateDay、timsSource.ts の saveDay）。
 import { useCallback, useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { deleteDay, findProject, loadCopy, loadDay, loadTimsMe, loadWorkContents, saveDay, searchProjects, type DayForm, type Project } from '../../attendance/timsSource';
 import { draftWorkMinutes, fixedContentOf, hhmm, hm, minutesOf, packBreaks, validateDay, type DayDraft } from '../../attendance/timsRules';
-import { Button, Field, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
+import { Button, Field, Loaded, Note, Row, Screen, Section, SwitchRow } from '../../components/ui/kit';
 import { dateLabel, SearchField, SelectField, TimeField, type Found } from '../../components/ui/pickers';
 import { type LoadFailure, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
 import { assignmentOn } from '../../employee/assignment';
-import { useColors } from '../../core/theme';
 import type { ProjectLine } from '../../models/attendance';
 import { useSession } from '../../session/SessionContext';
 import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 
 const MAX_LINES = 6;
 const EMPTY_LINE: ProjectLine = { projectNo: '', projectName: '', contentId: '', contentName: '', telework: false, minutes: 0, remark: '' };
+
+/** 工数の行の、この画面だけの番号（行を消したとき、下の行の入力や検索の欄が上の行にずれないように key に使う。サーバーには送らない） */
+let lineSeq = 0;
+const newLineId = () => ++lineSeq;
 
 /** 分 ↔ 欄の 'HH:MM'（0 は空） */
 const timeText = (m: number) => (m ? hhmm(m) : '');
@@ -63,13 +66,14 @@ function DayEditor({
   failure: LoadFailure | null;
   onRetry: () => void;
 }) {
-  const c = useColors();
   const { session } = useSession();
   const withSession = useWithSession();
   const { busy, run, guard } = useWrite();
   const [initial] = useState<DayDraft>(() => ({ ...form.draft, lines: form.draft.lines.length > 0 ? form.draft.lines : [{ ...EMPTY_LINE }] }));
   const [d, setD] = useState<DayDraft>(initial);
   const { leave } = useUnsavedGuard(JSON.stringify(d) !== JSON.stringify(initial));
+  // 工数の行ごとの番号（newLineId）。d.lines と同じ順・同じ数で、横に並べて持つ（下書きの形は変えない）
+  const [lineIds, setLineIds] = useState<number[]>(() => initial.lines.map(() => newLineId()));
   const ro = form.readOnly;
   const set = (patch: Partial<DayDraft>) => setD((x) => ({ ...x, ...patch }));
   const fullDay = d.leave1 !== '' && !d.leave1TimeUnit;
@@ -95,7 +99,14 @@ function DayEditor({
   };
 
   const setLine = (i: number, patch: Partial<ProjectLine>) => setD((x) => ({ ...x, lines: x.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
-  const removeLine = (i: number) => setD((x) => ({ ...x, lines: x.lines.length > 1 ? x.lines.filter((_, j) => j !== i) : [{ ...EMPTY_LINE }] }));
+  const removeLine = (i: number) => {
+    setD((x) => ({ ...x, lines: x.lines.length > 1 ? x.lines.filter((_, j) => j !== i) : [{ ...EMPTY_LINE }] }));
+    setLineIds((ids) => (ids.length > 1 ? ids.filter((_, j) => j !== i) : [newLineId()]));
+  };
+  const addLine = () => {
+    set({ lines: [...d.lines, { ...EMPTY_LINE }] });
+    setLineIds((ids) => [...ids, newLineId()]);
+  };
   const pickProject = (i: number, p: Project) => {
     const fixed = fixedContentOf(p.no);
     setLine(i, { projectNo: p.no, projectName: p.name, ...(fixed ? { contentId: fixed.id, contentName: fixed.name } : {}) });
@@ -140,7 +151,9 @@ function DayEditor({
     const from = form.copyFrom;
     await run('別の日から写す', async () => {
       const next = await loadCopy(session!, form.person.empNo, from, form.date, d);
-      setD({ ...next, lines: next.lines.length > 0 ? next.lines : [{ ...EMPTY_LINE }] });
+      const lines = next.lines.length > 0 ? next.lines : [{ ...EMPTY_LINE }];
+      setD({ ...next, lines });
+      setLineIds(lines.map(() => newLineId()));
     });
   };
 
@@ -210,7 +223,7 @@ function DayEditor({
           </Section>
 
           {d.lines.map((l, i) => (
-            <Section key={i} title={`工数 ${i + 1}`} style={styles.lineSection}>
+            <Section key={lineIds[i] ?? `n${i}`} title={`工数 ${i + 1}`} style={styles.lineSection}>
               <SearchField
                 first
                 label="プロジェクト"
@@ -228,21 +241,12 @@ function DayEditor({
                 disabled={ro || Boolean(fixedContentOf(l.projectNo))}
               />
               <TimeField label="時間" value={timeText(l.minutes)} onChange={(t) => setLine(i, { minutes: minutesOf(t) })} disabled={ro} />
-              <View style={[styles.switchRow, { borderTopColor: c.separator }]}>
-                <Text style={[styles.switchLabel, { color: c.text }]}>テレワーク</Text>
-                <Switch
-                  value={l.telework}
-                  onValueChange={(v) => setLine(i, { telework: v })}
-                  disabled={ro}
-                  trackColor={{ false: c.switchOff, true: undefined }}
-                  accessibilityLabel={`工数 ${i + 1} テレワーク`}
-                />
-              </View>
+              <SwitchRow label="テレワーク" value={l.telework} onValueChange={(v) => setLine(i, { telework: v })} disabled={ro} spoken={`工数 ${i + 1} テレワーク`} />
               <Field label="メモ" value={l.remark} onChangeText={(t) => setLine(i, { remark: t })} editable={!ro} maxLength={100} />
               {!ro && (d.lines.length > 1 || l.projectNo) ? <Button title="この行を消す" kind="destructive" onPress={() => removeLine(i)} /> : null}
             </Section>
           ))}
-          {!ro && d.lines.length < MAX_LINES ? <Button title="工数の行を足す" kind="secondary" onPress={() => set({ lines: [...d.lines, { ...EMPTY_LINE }] })} /> : null}
+          {!ro && d.lines.length < MAX_LINES ? <Button title="工数の行を足す" kind="secondary" onPress={addLine} /> : null}
           <Note text={`工数の合計 ${hm(lineTotal) || '0:00'} ／ 勤務時間 ${hm(work) || '0:00'}${lineTotal !== work ? '（合わせてください）' : ''}`} />
         </>
       )}
@@ -260,6 +264,4 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   grow: { flex: 1 },
   lineSection: { gap: 6 },
-  switchRow: { minHeight: 50, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: StyleSheet.hairlineWidth },
-  switchLabel: { fontSize: 17 },
 });

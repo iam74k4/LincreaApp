@@ -1,15 +1,18 @@
 // 作り替えた画面で使う、共通の見た目の部品（地・カードの組・行・ボタン・入力欄・タブ・しるし）。
 // 色は src/core/theme.ts、大きさは sizes。iOS の「設定」アプリのような、地の上に白いカードを並べる形にそろえる。
-import type { ReactNode } from 'react';
+import { useCallback, type ReactElement, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
+  type ListRenderItemInfo,
   type StyleProp,
   type TextInputProps,
   type ViewStyle,
@@ -46,6 +49,72 @@ export function Screen({
       >
         {children}
       </ScrollView>
+      {footer ? <View style={[styles.footer, { backgroundColor: c.background, borderTopColor: c.separator }]}>{footer}</View> : null}
+    </View>
+  );
+}
+
+/**
+ * 長い一覧の画面（承認待ち・自分の申請・ランキング・資格の検索結果）。FlatList で、見えている行だけを描く。
+ * 見た目は Screen の中の Section と同じ1枚のカード。最初と最後の行が、カードの上下の角を丸める（MyAppRow と同じ）。
+ * 絞り込み・見出し・読み込みの知らせ（Loaded）は header に入れる（一覧の上に、Screen と同じ間をあけて並ぶ）。
+ * title は、カードの上の小見出し（行があるときだけ出す）。
+ * renderItem は、行ごとに作り直さない関数を渡し、行は React.memo にする（打つたび・選ぶたびに、全部の行を描き直さない）
+ */
+export function CardList<T>({
+  items,
+  keyExtractor,
+  renderItem,
+  header,
+  title,
+  refreshing,
+  onRefresh,
+  footer,
+}: {
+  items: readonly T[];
+  keyExtractor: (item: T, index: number) => string;
+  /** 行（Row など）。first はカードの最初の行（上に線を引かない） */
+  renderItem: (item: T, first: boolean) => ReactElement;
+  header?: ReactNode;
+  title?: string;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+  /** 画面の下に固定するもの（Screen と同じ） */
+  footer?: ReactNode;
+}) {
+  const c = useColors();
+  const last = items.length - 1;
+  const renderCell = useCallback(
+    ({ item, index }: ListRenderItemInfo<T>) => (
+      <View style={[styles.listCell, { backgroundColor: c.card }, index === 0 && styles.listFirst, index === last && styles.listLast]}>{renderItem(item, index === 0)}</View>
+    ),
+    [renderItem, c.card, last],
+  );
+  return (
+    <View style={[styles.fill, { backgroundColor: c.background }]}>
+      <FlatList
+        style={styles.fill}
+        data={items}
+        keyExtractor={keyExtractor}
+        renderItem={renderCell}
+        ListHeaderComponent={
+          <>
+            <View style={styles.listHead}>{header}</View>
+            {items.length === 0 ? null : title ? (
+              <Text style={[styles.sectionTitle, styles.listTitle, { color: c.textSecondary }]} accessibilityRole="header">
+                {title}
+              </Text>
+            ) : (
+              <View style={styles.listGap} />
+            )}
+          </>
+        }
+        contentContainerStyle={styles.listContent}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} /> : undefined}
+      />
       {footer ? <View style={[styles.footer, { backgroundColor: c.background, borderTopColor: c.separator }]}>{footer}</View> : null}
     </View>
   );
@@ -213,6 +282,64 @@ export function Field({ label, first, ...input }: { label: string; first?: boole
   );
 }
 
+/** 何行も書く入力欄（理由・コメント）。カードの組の中に、1枚の箱として置く */
+export function TextArea({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  maxLength = 255,
+}: {
+  /** 読み上げの名前 */
+  label: string;
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder?: string;
+  maxLength?: number;
+}) {
+  const c = useColors();
+  return (
+    <View style={[styles.textBox, { backgroundColor: c.card }]}>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        multiline
+        maxLength={maxLength}
+        placeholder={placeholder}
+        placeholderTextColor={c.textSecondary}
+        accessibilityLabel={label}
+        style={[styles.textArea, { color: c.text }]}
+      />
+    </View>
+  );
+}
+
+/** 見出しとスイッチの行（カードの1行） */
+export function SwitchRow({
+  label,
+  value,
+  onValueChange,
+  disabled,
+  spoken,
+  first,
+}: {
+  label: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  disabled?: boolean;
+  /** 読み上げの名前（ないときは label） */
+  spoken?: string;
+  first?: boolean;
+}) {
+  const c = useColors();
+  return (
+    <View style={[styles.switchRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
+      <Text style={[styles.rowLabel, { color: c.text }]}>{label}</Text>
+      <Switch value={value} onValueChange={onValueChange} disabled={disabled} trackColor={{ false: c.switchOff, true: undefined }} accessibilityLabel={spoken ?? label} />
+    </View>
+  );
+}
+
 /** タブ（2〜5 個）。選んでいる物を塗る */
 export function Segmented<K extends string>({ items, value, onChange }: { items: readonly { key: K; label: string }[]; value: K; onChange: (key: K) => void }) {
   const c = useColors();
@@ -283,6 +410,9 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 17, width: 96 },
   fieldInput: { flex: 1, fontSize: 17, paddingVertical: 4 },
   multiline: { minHeight: 80, textAlignVertical: 'top' },
+  textBox: { borderRadius: 12, padding: 12 },
+  textArea: { fontSize: 17, minHeight: 72, textAlignVertical: 'top' },
+  switchRow: { minHeight: 50, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   segments: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },
   segment: { flex: 1, minHeight: 36, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   segmentText: { fontSize: 14, fontWeight: '600' },
@@ -294,4 +424,12 @@ const styles = StyleSheet.create({
   staleNote: { borderRadius: sizes.cardRadius, padding: 14, gap: 4 },
   staleTitle: { fontSize: 15, fontWeight: '600' },
   link: { fontSize: 15, fontWeight: '600' },
+  // CardList: 上は Screen の content と同じ余白と間。行は左右 16 あけて、カードの地を敷く
+  listContent: { paddingBottom: 40 },
+  listHead: { paddingHorizontal: 16, paddingTop: 16, gap: 20 },
+  listGap: { height: 20 },
+  listTitle: { marginLeft: 32, marginTop: 20, marginBottom: 6 },
+  listCell: { marginHorizontal: 16, overflow: 'hidden' },
+  listFirst: { borderTopLeftRadius: sizes.cardRadius, borderTopRightRadius: sizes.cardRadius },
+  listLast: { borderBottomLeftRadius: sizes.cardRadius, borderBottomRightRadius: sizes.cardRadius },
 });
