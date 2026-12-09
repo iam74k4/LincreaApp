@@ -335,7 +335,8 @@ export function SwitchRow({
   return (
     <View style={[styles.switchRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
       <Text style={[styles.rowLabel, { color: c.text }]}>{label}</Text>
-      <Switch value={value} onValueChange={onValueChange} disabled={disabled} trackColor={{ false: c.switchOff, true: undefined }} accessibilityLabel={spoken ?? label} />
+      {/* RN の Switch は iOS で alignSelf: 'flex-start' を自分で付け、行の上に寄るので、真ん中に戻す */}
+      <Switch value={value} onValueChange={onValueChange} disabled={disabled} trackColor={{ false: c.switchOff, true: undefined }} accessibilityLabel={spoken ?? label} style={styles.switchControl} />
     </View>
   );
 }
@@ -413,6 +414,7 @@ const styles = StyleSheet.create({
   textBox: { borderRadius: 12, padding: 12 },
   textArea: { fontSize: 17, minHeight: 72, textAlignVertical: 'top' },
   switchRow: { minHeight: 50, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  switchControl: { alignSelf: 'center' },
   segments: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },
   segment: { flex: 1, minHeight: 36, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   segmentText: { fontSize: 14, fontWeight: '600' },
