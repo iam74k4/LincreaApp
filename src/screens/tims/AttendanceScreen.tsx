@@ -151,7 +151,7 @@ function MonthBody({
         <Note key={`${x.kind}-${i}`} text={`${x.kind}  ${x.text}`} />
       ))}
 
-      <Section title={isSelf ? '勤務表' : `${data.person.name} さんの勤務表`}>
+      <Section title={isSelf ? undefined : `${data.person.name} さんの勤務表`}>
         <Row first label="状態" trailing={<Badge text={s.status || '未申請'} tone={statusTone(s.status)} />} />
         {s.status === '却下' && s.comment ? <Row label="却下の理由" detail={s.comment} /> : null}
         {unregistered > 0 ? <Row label="今日までの未登録" value={`${unregistered}日`} tint={c.danger} /> : null}
@@ -166,6 +166,7 @@ function MonthBody({
           <DayRow
             key={d.date}
             day={d}
+            today={today}
             first={i === 0}
             onPress={d.openable ? () => router.push({ pathname: '/tims/day', params: { date: d.date, ...(isSelf ? {} : { emp: data.person.empNo }) } }) : undefined}
           />
@@ -175,7 +176,7 @@ function MonthBody({
       {isSelf ? (
         <>
           {data.canApply ? <Button title="勤務表を申請する" onPress={() => setSheet(true)} busy={busy} /> : null}
-          <Section title="申請・承認">
+          <Section title={me.isApprover ? '申請・承認' : '申請'}>
             <Row first label="各種申請" detail="残業・休暇・振休などの申請と、自分の申請の一覧" onPress={() => router.push('/tims/apply')} />
             {me.isApprover ? <Row label="承認待ち" detail="あなたが承認する申請と勤務表" onPress={() => router.push('/tims/approval')} /> : null}
             <Row label="休暇の残り" onPress={() => router.push('/tims/leave')} />
@@ -197,7 +198,7 @@ function MonthBody({
   );
 }
 
-function DayRow({ day, first, onPress }: { day: CalendarDay; first: boolean; onPress?: () => void }) {
+function DayRow({ day, today, first, onPress }: { day: CalendarDay; today: string; first: boolean; onPress?: () => void }) {
   const c = useColors();
   const label = dateLabel(day.date).slice(5);
   // 申請は、状態の文（「残業 01:00」など）に出ていないときか、まだ申請中のときだけ書く
@@ -205,15 +206,19 @@ function DayRow({ day, first, onPress }: { day: CalendarDay; first: boolean; onP
   // 勤務体系は、平日でなく、状態の文と違うときだけ出す（休日の行は状態の文が「所定休日」など）
   const type = day.workType.replace(/^(一般|監督)・/, '');
   const detail = [type === '平日' || day.label.startsWith(type) ? '' : type, day.hint, applyNote(day), day.telework ? 'テレワーク' : ''].filter(Boolean).join('  ');
+  // まだ来ていない日は、登録がなくても「未登録」と赤くしない（上の「今日までの未登録」と同じく、先の日は数えない）
+  const notYet = day.date > today && day.label === '未登録';
   return (
     <Row
       first={first}
       label={label}
       detail={detail}
-      value={day.label}
-      tint={toneColor(day.tone, c)}
+      value={notYet ? '—' : day.label}
+      tint={notYet ? c.textSecondary : toneColor(day.tone, c)}
       onPress={onPress}
-      accessory={<View style={[styles.dot, { backgroundColor: day.offDay || day.spOffDay ? c.danger : 'transparent' }]} />}
+      // 休日の印。赤は「未登録」の警告の色なので、灰色の点にする
+      accessory={<View style={[styles.dot, { backgroundColor: day.offDay || day.spOffDay ? c.textSecondary : 'transparent' }]} />}
+      spoken={`${label}、${notYet ? 'まだ来ていない日' : day.label}${day.offDay || day.spOffDay ? '、休日' : ''}${detail ? `、${detail}` : ''}`}
     />
   );
 }

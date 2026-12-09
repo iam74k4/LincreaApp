@@ -2,17 +2,18 @@
 // 確かめの文と書く値は今のページ（frmApply・frmApply_*）と同じ（src/apply/applySource.ts）。
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { approveApply, balanceKindsOf, cancelApply, loadApply, loadBalances, loadCompGrant, loadKinds, loadMyApplies, loadWorkType, rejectApply, submitApply } from '../../apply/applySource';
 import { APPLY_FORMS, fieldsOf, formLabel, hm, statusRows, type ApplyDraft, type ApplyForm } from '../../apply/applyRules';
 import { loadTimsMe } from '../../attendance/timsSource';
 import { hhmm, leaveAmount, minutesOf } from '../../attendance/timsRules';
-import { Badge, Button, Empty, Field, Loaded, Note, Row, Screen, Section, Segmented, TextArea } from '../../components/ui/kit';
+import { Badge, Button, Empty, Loaded, Note, Row, Screen, Section, Segmented, TextArea } from '../../components/ui/kit';
 import { dateLabel, DateField, nowMinutes, SelectField, TimeField } from '../../components/ui/pickers';
 import { useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
+import { useColors } from '../../core/theme';
 import type { LeaveBalance, TimsPerson } from '../../models/attendance';
 import type { Approver } from '../../models/employee';
 import { useSession } from '../../session/SessionContext';
@@ -170,22 +171,25 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
     [run, form, session, me, d, leave],
   );
 
+  // 日の欄の名前。終わりの日がある申請は「開始日」「終了日」と対にする（時刻の「開始」「終了」と同じ言い方）
+  const dayLabel = form === 'frmApply_hurikyu' ? '振替休日' : (f.kindChoice && form !== 'frmApply_chikokuSotai') || form === 'frmApply_daikyu' ? '休暇取得日' : '日付';
   const tmLabels = form === 'frmApply_chikokuSotai' ? [d.kind === '早退' ? '退勤' : '出勤'] : form === 'frmApply_zangyo' || form === 'frmApply_kyuzitu' ? ['開始', '終了'] : ['休暇 開始', '休暇 終了'];
 
   return (
     <Screen footer={<Button title="申請へ進む" onPress={() => (d.reason.trim() ? setSheet(true) : notify('入力項目エラー', '理由を入れてください'))} busy={busy} />}>
       {form === 'frmApply_daikyu' ? <Note text="代休を取ると、給与から控除されます。" /> : null}
-      <Section title={formLabel(form)}>
+      {/* 見出しは画面の名前（formLabel）と同じなので出さない */}
+      <Section>
         <Row first label="申請者" value={me.name} />
         {f.kindChoice ? <SelectField label="種類" value={d.kind} options={kinds.map((k) => ({ value: k, label: k }))} onChange={(k) => set({ kind: k, tmFrom: 0, tmTo: 0, to: d.from })} /> : null}
         {f.transfer ? <DateField label="休日出勤日" value={d.transferDate} onChange={(t) => set({ transferDate: t })} /> : null}
         {f.transfer && transferType ? <Row label="休日出勤日の勤務" value={transferType} /> : null}
         <DateField
-          label={form === 'frmApply_hurikyu' ? '振替休日' : f.kindChoice && form !== 'frmApply_chikokuSotai' ? '休暇取得日' : form === 'frmApply_daikyu' ? '休暇取得日' : '日付'}
+          label={f.to ? '開始日' : dayLabel}
           value={d.from}
           onChange={(t) => set({ from: t, to: !d.to || d.to < t ? t : d.to })}
         />
-        {f.to ? <DateField label="終わりの日" value={d.to} min={d.from || undefined} onChange={(t) => set({ to: t })} /> : null}
+        {f.to ? <DateField label="終了日" value={d.to} min={d.from || undefined} onChange={(t) => set({ to: t })} /> : null}
         {workType ? <Row label="勤務体系" value={workType} /> : null}
         {f.tmFrom ? (
           <TimeField
@@ -200,10 +204,10 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
       </Section>
 
       <Section title="理由（必須）">
-        <TextArea label="理由" value={d.reason} onChangeText={(t) => set({ reason: t })} placeholder="理由" />
+        <TextArea label="理由" value={d.reason} onChangeText={(t) => set({ reason: t })} placeholder="入力" />
       </Section>
       <Section title="備考">
-        <Field first label="備考" value={d.remarks} onChangeText={(t) => set({ remarks: t })} maxLength={255} />
+        <TextArea label="備考" value={d.remarks} onChangeText={(t) => set({ remarks: t })} placeholder="任意" />
       </Section>
 
       {balances ? (
@@ -277,7 +281,7 @@ function ApplyDetail({ me, detail }: { me: TimsPerson; detail: NonNullable<Await
       <Section title={`${a.kind}申請`}>
         <Row first label="状態" trailing={<Badge text={a.status} tone={statusTone(a.status)} />} />
         <Row label="申請No" value={String(a.applyNo)} />
-        <Row label="申請者" value={a.empName} detail={a.deptName} />
+        <Row label="申請者" value={[a.empName, a.deptName].filter(Boolean).join('\n')} />
         <Row label="申請日時" value={`${dateLabel(a.applyDate)} ${a.applyTime}`} />
         {a.transferDate ? <Row label="休日出勤日" value={dateLabel(a.transferDate)} /> : null}
         <Row label={a.kind === '振休' ? '振替休日' : '日付'} value={a.to && a.to !== a.from ? `${dateLabel(a.from)}\n〜${dateLabel(a.to)}` : dateLabel(a.from)} />
@@ -289,7 +293,13 @@ function ApplyDetail({ me, detail }: { me: TimsPerson; detail: NonNullable<Await
       </Section>
       <Section title="承認の状況">
         {statusRows(a).map((s, i) => (
-          <Row key={s.step} first={i === 0} label={s.step} detail={s.approver} value={[s.state, s.date ? dateLabel(s.date) : ''].filter(Boolean).join('\n')} />
+          <Row
+            key={s.step}
+            first={i === 0}
+            label={s.step}
+            detail={[s.approver, s.date ? dateLabel(s.date) : ''].filter(Boolean).join('  ')}
+            trailing={s.state ? <Badge text={s.state} tone={statusTone(s.state === '承認' ? '承認済' : s.state)} /> : undefined}
+          />
         ))}
       </Section>
       {approve || reject || cancel ? (
@@ -314,6 +324,7 @@ const LEAVE_KINDS = ['有休', 'リフレッシュ休暇', '介護休暇', '看�
 
 export function LeaveScreen() {
   const { session } = useSession();
+  const c = useColors();
   const today = todayString();
   const state = useServerData(
     async (signal) => {
@@ -330,12 +341,13 @@ export function LeaveScreen() {
             {/* 有休はいつも出す。ほかは、付与か使用があるものだけ（付与のない休暇を並べない） */}
             {list.filter((b) => b.kind === '有休' || b.grantDays || b.grantHours || b.useDays || b.useHours).map((b) => (
               <Section key={b.kind} title={b.kind}>
-                <Row first label="残り" value={leaveAmount(b.remainingDays, b.remainingMinutes)} />
+                {/* いちばん知りたい残りは、大きな字で */}
+                <Row first label="残り" trailing={<Text style={[styles.big, { color: c.text }]}>{leaveAmount(b.remainingDays, b.remainingMinutes)}</Text>} spoken={`残り ${leaveAmount(b.remainingDays, b.remainingMinutes)}`} />
                 <Row label="付与" value={leaveAmount(b.grantDays, b.grantHours * 60)} />
                 <Row label="使用（申請中を含む）" value={leaveAmount(b.useDays, b.useHours * 60)} />
                 {b.expireDays || b.expireHours ? <Row label="期限切れ" value={leaveAmount(b.expireDays, b.expireHours * 60)} /> : null}
                 {b.details.map((x) => (
-                  <Row key={x.expire} label={`${dateLabel(x.expire)} まで`} value={leaveAmount(x.days, x.hours * 60)} />
+                  <Row key={x.expire} label={`${dateLabel(x.expire)}まで`} value={leaveAmount(x.days, x.hours * 60)} />
                 ))}
               </Section>
             ))}
@@ -349,4 +361,5 @@ export function LeaveScreen() {
 
 const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: 12, justifyContent: 'flex-end', marginTop: 8 },
+  big: { fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

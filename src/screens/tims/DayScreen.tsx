@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { deleteDay, findProject, loadCopy, loadDay, loadTimsMe, loadWorkContents, saveDay, searchProjects, type DayForm, type Project } from '../../attendance/timsSource';
 import { draftWorkMinutes, EMPTY_LINE, fixedContentOf, hhmm, hm, minutesOf, packBreaks, validateDay, type DayDraft } from '../../attendance/timsRules';
-import { Button, Field, Loaded, Note, Row, Screen, Section, SwitchRow } from '../../components/ui/kit';
+import { Button, Field, Loaded, Note, Row, Screen, Section, SwitchRow, TextArea } from '../../components/ui/kit';
 import { dateLabel, nowMinutes, SearchField, SelectField, TimeField, type Found } from '../../components/ui/pickers';
 import { type LoadFailure, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
@@ -244,7 +244,7 @@ function DayEditor({
               />
               <TimeField label="時間" duration startAt={Math.max(0, work - (lineTotal - l.minutes))} value={timeText(l.minutes)} onChange={(t) => setLine(i, { minutes: minutesOf(t) })} disabled={ro} />
               <SwitchRow label="テレワーク" value={l.telework} onValueChange={(v) => setLine(i, { telework: v })} disabled={ro} spoken={`工数 ${i + 1} テレワーク`} />
-              <Field label="メモ" value={l.remark} onChangeText={(t) => setLine(i, { remark: t })} editable={!ro} maxLength={100} />
+              <Field label="メモ" value={l.remark} onChangeText={(t) => setLine(i, { remark: t })} editable={!ro} maxLength={100} placeholder={ro ? '' : '任意'} />
               {!ro && (d.lines.length > 1 || l.projectNo) ? <Button title="この行を消す" kind="destructive" onPress={() => removeLine(i)} /> : null}
             </Section>
           ))}
@@ -254,7 +254,7 @@ function DayEditor({
       )}
 
       <Section title="備考">
-        <Field first label="備考" value={d.remarks} onChangeText={(t) => set({ remarks: t })} editable={!ro} maxLength={255} multiline />
+        <TextArea label="備考" value={d.remarks} onChangeText={(t) => set({ remarks: t })} editable={!ro} placeholder="任意" />
       </Section>
 
       {!ro && form.copyFrom ? <Button title={`${dateLabel(form.copyFrom)} から写す`} kind="secondary" onPress={guard(copy)} disabled={busy} /> : null}

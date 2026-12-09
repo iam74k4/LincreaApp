@@ -82,7 +82,8 @@ const ApplyRow = memo(function ApplyRow({
     <Row
       first={first}
       label={item.isMonth ? `勤務表 ${item.target}` : `${item.kind} ${item.target}`}
-      detail={[mine ? '' : item.empName, item.time, item.reason, `申請 ${item.applyDateTime}`].filter(Boolean).join('\n')}
+      // 1 行目に誰・いつ（短い印）、2 行目に理由。4 行並べると、どれも同じ灰色で読み分けにくいので
+      detail={[[mine ? '' : item.empName, item.time, `申請 ${item.applyDateTime}`].filter(Boolean).join('・'), item.reason].filter(Boolean).join('\n')}
       trailing={<Badge text={item.status} tone={statusTone(item.status)} />}
       accessory={
         selectable ? (
