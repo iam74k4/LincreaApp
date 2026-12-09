@@ -151,6 +151,31 @@ export async function transaction(op: 'beginTrans' | 'commit' | 'rollBack', tran
   return writeResultOf(json);
 }
 
+/**
+ * ページの Req.getUrlData と同じ口（/procedure/req/getData）で、EZCraft のサーバーにほかの URL を読んでもらい、HTTP の状態を返す。
+ * 本文は内部の口と同じく包む（URL に入る値も包んだ中に入る）。URL はログに出さない
+ */
+export async function getUrlStatus(request: { method: 'GET'; url: string }, screen: RunScreen, signal?: AbortSignal): Promise<number> {
+  const json = await call(
+    {
+      path: '/procedure/req/getData',
+      method: 'POST',
+      plain: [
+        ['base64[target]', 'data'],
+        ['base64[stringify]', 'false'],
+        ['base64[rename]', 'false'],
+      ],
+      sealed: { name: 'data', text: JSON.stringify(request) },
+    },
+    screen,
+    signal,
+  );
+  if (!isObject(json) || !isObject(json.result)) throw new ShapeError();
+  const status = Number(json.result.statusCode);
+  if (!Number.isFinite(status)) throw new ShapeError();
+  return status;
+}
+
 /** 知らせのメール（ページの Mail と同じ口 /runapp/sendMail。宛先・件名・本文。送り元はサーバーの決まり） */
 export type Mail = { to: readonly string[]; cc: readonly string[]; subject: string; text: string };
 

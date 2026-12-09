@@ -1,7 +1,7 @@
 // サーバーとの通信の道具（src/api/http.ts）: 待ちすぎ・つながらないときの失敗と、画面に出す文。
 import { fetch as expoFetch } from 'expo/fetch';
 
-import { CanceledError, describeError, NetworkError, serverFetch, SessionExpiredError, TimeoutError } from '../api/http';
+import { CanceledError, describeError, NetworkError, pathOf, serverFetch, SessionExpiredError, TimeoutError } from '../api/http';
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 const mockedFetch = expoFetch as jest.MockedFunction<typeof expoFetch>;
@@ -68,5 +68,12 @@ describe('describeError: 画面に出す文', () => {
   });
   test('ほかの英語の文は、中身を出さずに言い換える', () => {
     expect(describeError(new Error('Unexpected token < in JSON at position 0'))).not.toMatch(/JSON/);
+  });
+});
+
+describe('pathOf（ログに出す道）', () => {
+  it('クエリを落とし、添付の置き場の ID を伏せる', () => {
+    expect(pathOf('https://example.test/runapp/A/B/?token=x')).toBe('/runapp/A/B/');
+    expect(pathOf('https://example.test/org-x/ezBlob/T/C/abc_0')).toBe('/org-x/ezBlob/…');
   });
 });

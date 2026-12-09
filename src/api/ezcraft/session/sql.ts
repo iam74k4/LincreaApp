@@ -32,6 +32,12 @@ export function joinSql(parts: readonly Sql[], separator: ', ' | ' and ' | ' or 
   return make(parts.map((part) => part.text).join(separator));
 }
 
+/** 表と項目の名前（コードに書いた物だけを渡す。'K1.R01_C01' のような「別名.列」まで）。それ以外の字があれば投げる */
+export function ident(name: string): Sql {
+  if (!/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)?$/.test(name)) throw new Error('SQL の名前が正しくありません');
+  return make(name);
+}
+
 /** LIKE の % と _ と \ を、文字そのものとして探すように逃がす（sql`... like ${'%' + likeText(s) + '%'}` と使う） */
 export function likeText(value: string): string {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);

@@ -1,0 +1,79 @@
+// 給与・賞与明細の一覧: 年を選び、その年の明細（給与・賞与・SAP・源泉徴収票）を新しい順に並べる。
+// 押すと、閲覧パスワードを確かめてから明細を開く（この画面を閉じるまでは聞き直さない）。
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+
+import { Empty, Loaded, Row, Screen, Section } from '../../components/ui/kit';
+import { dateLabel, SelectField } from '../../components/ui/pickers';
+import { useServerData } from '../../components/ui/useServerData';
+import { todayString } from '../../core/clock';
+import type { PayslipEntry } from '../../models/payslip';
+import { isPayslipUnlocked, loadPayslipList, lockPayslips, notePayslipListOpened, payslipYears } from '../../payslip/payslipSource';
+import { useSession } from '../../session/SessionContext';
+import { PasswordSheet } from './PasswordSheet';
+
+export function PayslipListScreen() {
+  const { session } = useSession();
+  const today = todayString();
+  const years = payslipYears(today);
+  const [year, setYear] = useState(years[0]);
+  const list = useServerData((signal) => loadPayslipList(session!, year, today, { signal }), [session, year, today]);
+  const [asking, setAsking] = useState<PayslipEntry | null>(null);
+
+  useEffect(() => {
+    if (session) notePayslipListOpened(session);
+    return () => lockPayslips();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const show = (e: PayslipEntry) => {
+    router.push({ pathname: '/payslip/detail', params: { kind: e.kind, date: e.payDate, raw: e.payDateRaw, title: e.title } });
+  };
+  const open = (e: PayslipEntry) => {
+    if (isPayslipUnlocked(session!)) show(e);
+    else setAsking(e);
+  };
+
+  return (
+    <Screen refreshing={list.refreshing} onRefresh={list.refresh}>
+      <Section>
+        <SelectField
+          first
+          label="年"
+          value={String(year)}
+          options={years.map((y) => ({ value: String(y), label: `${y}年` }))}
+          onChange={(v) => setYear(Number(v))}
+          placeholder=""
+        />
+      </Section>
+      <Loaded data={list.data} failure={list.failure} loading={list.loading} onRetry={list.reload}>
+        {(items) =>
+          items.length === 0 ? (
+            <Empty text={`${year}年の明細はありません。`} />
+          ) : (
+            <Section title="明細">
+              {items.map((e, i) => (
+                <Row
+                  key={`${e.kind}-${e.payDateRaw}-${i}`}
+                  first={i === 0}
+                  label={e.title || e.kind}
+                  detail={`支給日 ${dateLabel(e.payDate)}${e.title.includes(e.kind) ? '' : `・${e.kind}`}`}
+                  onPress={() => open(e)}
+                />
+              ))}
+            </Section>
+          )
+        }
+      </Loaded>
+      <PasswordSheet
+        visible={asking !== null}
+        onClose={() => setAsking(null)}
+        onUnlocked={() => {
+          const e = asking;
+          setAsking(null);
+          if (e) show(e);
+        }}
+      />
+    </Screen>
+  );
+}

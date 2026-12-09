@@ -191,3 +191,11 @@ export async function inTransaction<T>(screen: RunScreen, tables: readonly strin
 function isId(text: string): boolean {
   return /^[\w-]+$/.test(text);
 }
+
+/**
+ * トランザクションの外で 1 回だけ入れる（ページの getTable(...).insert(rows, false)。transId は 0）。
+ * 見た記録のように、ほかの書き込みと組にしない物に使う
+ */
+export async function insertOutside(screen: RunScreen, tblId: string, rows: readonly WriteRow[]): Promise<WriteResult> {
+  return writer(0, screen).insert(tblId, rows);
+}

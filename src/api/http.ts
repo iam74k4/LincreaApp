@@ -99,10 +99,13 @@ export function describeError(e: unknown): string {
   return message;
 }
 
-/** URL からパスだけを取り出す（クエリにはトークンが入りうるので、ログには出さない） */
+/**
+ * URL からパスだけを取り出す（クエリにはトークンが入りうるので、ログには出さない）。
+ * 添付の置き場（…/ezBlob/…）は、そのファイルの ID なので、ezBlob から先を伏せる
+ */
 export function pathOf(url: string): string {
   try {
-    return new URL(url).pathname;
+    return new URL(url).pathname.replace(/\/ezBlob\/.*$/, '/ezBlob/…');
   } catch {
     return '(不明)';
   }

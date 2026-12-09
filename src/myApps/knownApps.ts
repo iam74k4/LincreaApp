@@ -18,7 +18,7 @@ export type KnownApp = {
 };
 
 /** RN で作り替えたアプリの最初の画面 */
-export type NativeRoute = '/tims' | '/health' | '/qualifications';
+export type NativeRoute = '/tims' | '/health' | '/qualifications' | '/payslip' | '/tax-notice';
 
 export const KNOWN_APPS: Record<string, KnownApp> = {
   L_Tims: {
@@ -33,12 +33,14 @@ export const KNOWN_APPS: Record<string, KnownApp> = {
     subtitle: '毎月の明細を見る',
     icon: 'yen',
     order: 2,
+    route: '/payslip',
   },
   L_Payslip_Juminzei: {
     name: '住民税の通知書',
     subtitle: '特別徴収税額の通知書を取得',
     icon: 'bank',
     order: 4,
+    route: '/tax-notice',
   },
   L_HealthCare: {
     name: '健康診断',

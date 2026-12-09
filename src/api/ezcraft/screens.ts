@@ -18,3 +18,7 @@ export function timsApplyForm(formId: string): RunScreen {
   if (!/^frmApply_\w+$/.test(formId)) throw new Error('申請の画面の ID が正しくありません');
   return { app: 'L_Tims', form: formId };
 }
+/** 給与・賞与明細（一覧・明細・源泉徴収票・見た記録） */
+export const PAYSLIP_MAIN: RunScreen = { app: 'L_Payslip', form: 'LP_main' };
+/** 住民税の通知書 */
+export const JUMINZEI_MAIN: RunScreen = { app: 'L_Payslip_Juminzei', form: 'LPJZ_Main' };
