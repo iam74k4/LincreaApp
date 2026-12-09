@@ -7,6 +7,7 @@ import { Empty, Loaded, Note, Row, Screen, Section } from '../../components/ui/k
 import { useServerData } from '../../components/ui/useServerData';
 import { todayString } from '../../core/clock';
 import type { TaxNoticeFile } from '../../models/payslip';
+import { taxNoticeTitle } from '../../payslip/payslipRules';
 import { loadTaxNotice, taxNoticeYear } from '../../payslip/payslipSource';
 import { fileName, mimeFor, openFile, saveIncoming } from '../../platform/files';
 import { useSession } from '../../session/SessionContext';
@@ -44,7 +45,7 @@ export function TaxNoticeScreen() {
             <>
               <Section title={`${year}年度`}>
                 {files.map((f, i) => (
-                  <Row key={`${f.name}-${i}`} first={i === 0} label={f.name} detail={kindOf(f.mimeType)} onPress={() => open(f)} disabled={opening !== null && opening !== f.name} />
+                  <Row key={`${f.name}-${i}`} first={i === 0} label={taxNoticeTitle(f.name)} detail={kindOf(f.mimeType)} onPress={() => open(f)} disabled={opening !== null && opening !== f.name} />
                 ))}
               </Section>
               <Note text="名前を押すと開きます。保存や印刷は、開いた画面の共有ボタンから。" />

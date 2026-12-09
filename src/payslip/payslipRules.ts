@@ -5,6 +5,7 @@
 //         R12→R13 が合計 ／ R14→R15 が年間の累計
 //   賞与・SAP: R01→R02 が支給 ／ R03→R04 が控除 ／ R05→R06 が合計 ／ R07→R08 が年間の累計
 // 項目の名前が空の列は出さない。値が空の項目も出さない（ページの帳票では空欄）。
+import { tidyText } from '../core/text';
 import type { PayslipCells, PayslipItem, PayslipKind, PayslipSection, WithholdingFields } from '../models/payslip';
 
 /** ページの toNum → toStr('0,0'): 数に直し、小数は四捨五入して、3 桁ごとにカンマ。数でなければ字のまま */
@@ -33,7 +34,8 @@ const cell = (row: number, col: number) => `R${String(row).padStart(2, '0')}_C${
 function pairs(cells: PayslipCells, labelRow: number, valueRow: number, cols: number, format: (value: string, col: number) => string): PayslipItem[] {
   const items: PayslipItem[] = [];
   for (let c = 1; c <= cols; c++) {
-    const label = (cells[cell(labelRow, c)] ?? '').trim();
+    // 項目の名前は、半角カナ（ﾗｲﾌﾌﾟﾗﾝ手当）を全角にして出す（帳票の PDF は会社の字のまま）
+    const label = tidyText((cells[cell(labelRow, c)] ?? '').trim());
     const value = (cells[cell(valueRow, c)] ?? '').trim();
     if (label && value) items.push({ label, value: format(value, c) });
   }
@@ -47,8 +49,10 @@ export function kyuyoSections(cells: PayslipCells): PayslipSection[] {
   // 勤怠: R02 は字のまま。R03 は C01〜C06 が字のまま（時間）、C07〜C12 が数（ページと同じ）
   const work: PayslipItem[] = [];
   for (let c = 1; c <= 12; c++) {
-    const label = (cells[cell(1, c)] ?? '').trim();
-    const days = (cells[cell(2, c)] ?? '').trim();
+    const label = tidyText((cells[cell(1, c)] ?? '').trim());
+    // R02 は日数の行。数だけのときは「日」を付ける（帳票は升の見出しで分かるが、画面は 1 行に並べるので）
+    const rawDays = (cells[cell(2, c)] ?? '').trim();
+    const days = /^\d+(\.\d+)?$/.test(rawDays) ? `${rawDays}日` : rawDays;
     const raw = (cells[cell(3, c)] ?? '').trim();
     const time = raw && c >= 7 ? money(raw) : raw;
     const value = [days, time].filter(Boolean).join(' ／ ');
@@ -71,6 +75,33 @@ export function syoyoSections(cells: PayslipCells): PayslipSection[] {
     { title: '合計', items: pairs(cells, 5, 6, 12, asMoney) },
     { title: '年間の累計', items: pairs(cells, 7, 8, 4, asMoney) },
   ].filter((s) => s.items.length > 0);
+}
+
+/**
+ * 一覧の行の名前（「2026年11月 給与」→「11月 給与」）。年は上で選んでいるので外し、月の頭の 0 も外す。
+ * 選んだ年と違う年（12 月の明細が翌年に払われるときなど）は、年を残す
+ */
+export function listTitle(title: string, year: number): string {
+  return title
+    .replace(new RegExp(`^${year}年\\s*`), '')
+    .replace(/(^|年\s*)0(\d月)/, '$1$2')
+    .trim();
+}
+
+/**
+ * 住民税の通知書のファイルの名前（「14207_…_20260515_2026特徴税額通知(通知書).zip」）を、読める名前
+ * （「特別徴収税額通知（通知書）」）にする。年度は見出しに出すので外す。形が違うときは、拡張子だけ外す
+ */
+export function taxNoticeTitle(name: string): string {
+  const base = name.replace(/\.[a-z0-9]+$/i, '');
+  const tail = base.includes('_') ? base.slice(base.lastIndexOf('_') + 1) : base;
+  const title = tail
+    .replace(/^\d{4}(年度?)?\s*/, '')
+    .replace(/^特徴/, '特別徴収')
+    .replace(/\(/g, '（')
+    .replace(/\)/g, '）')
+    .trim();
+  return title || base;
 }
 
 /** 差引支給額（一覧や見出しで大きく出す）。なければ null */

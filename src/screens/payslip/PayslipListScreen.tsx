@@ -3,15 +3,18 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 
-import { Empty, Loaded, Row, Screen, Section } from '../../components/ui/kit';
+import { Badge, Empty, Loaded, Row, Screen, Section } from '../../components/ui/kit';
 import { dateLabel, SelectField } from '../../components/ui/pickers';
 import { useServerData } from '../../components/ui/useServerData';
 import { todayString } from '../../core/clock';
-import type { PayslipEntry } from '../../models/payslip';
+import type { PayslipEntry, PayslipKind } from '../../models/payslip';
+import { listTitle } from '../../payslip/payslipRules';
 import { isPayslipUnlocked, loadPayslipList, lockPayslips, notePayslipListOpened, payslipYears } from '../../payslip/payslipSource';
 import { useSession } from '../../session/SessionContext';
 import { PasswordSheet } from './PasswordSheet';
 import { usePrivacyScreen } from '../../components/ui/usePrivacyScreen';
+
+const KIND_BADGE: Record<PayslipKind, string> = { 給与: '給与', 賞与: '賞与', SAP: 'SAP賞与', 源泉: '源泉徴収票' };
 
 export function PayslipListScreen() {
   usePrivacyScreen('payslip-list');
@@ -58,8 +61,10 @@ export function PayslipListScreen() {
                 <Row
                   key={`${e.kind}-${e.payDateRaw}-${i}`}
                   first={i === 0}
-                  label={e.title || e.kind}
-                  detail={`支給日 ${dateLabel(e.payDate)}${e.title.includes(e.kind) ? '' : `・${e.kind}`}`}
+                  label={listTitle(e.title || e.kind, year)}
+                  detail={`支給日 ${dateLabel(e.payDate)}`}
+                  // 給与のほか（賞与・SAP・源泉徴収票）は、札で見分けられるようにする
+                  trailing={e.kind === '給与' ? undefined : <Badge text={KIND_BADGE[e.kind]} tone="plain" />}
                   onPress={() => open(e)}
                 />
               ))}

@@ -4,6 +4,7 @@ import { memo, useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { Button, CardList, Empty, Field, Loaded, Note, Row, Section } from '../../components/ui/kit';
+import { tidyText } from '../../core/text';
 import { SelectField, type Option } from '../../components/ui/pickers';
 import { failureOf, useServerData, useWithSession, type LoadFailure } from '../../components/ui/useServerData';
 import { useColors } from '../../core/theme';
@@ -132,7 +133,8 @@ const hitKey = (h: QualificationHit, i: number) => `${h.name}-${h.exam}-${h.year
 const renderHit = (h: QualificationHit, first: boolean) => <HitRow hit={h} first={first} />;
 
 const HitRow = memo(function HitRow({ hit: h, first }: { hit: QualificationHit; first: boolean }) {
-  return <Row first={first} label={h.name} detail={`${h.exam}\n${h.year}`} />;
+  // 年度は右に出して、行を 2 段にする（名前と資格名）。全角の英字（ＩＴ）は半角にして出す
+  return <Row first={first} label={h.name} detail={tidyText(h.exam)} value={h.year} />;
 });
 
 const styles = StyleSheet.create({

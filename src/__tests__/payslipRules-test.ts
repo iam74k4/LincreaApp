@@ -1,6 +1,7 @@
 import { secretsOf } from '../server/ezcraft/payslip/pageSecrets';
 import { taxNoticeYear } from '../server/ezcraft/payslip/juminzei';
-import { addComma, eraOf, kyuyoSections, money, netPay, syoyoSections, withholdingSections } from '../payslip/payslipRules';
+import { addComma, eraOf, kyuyoSections, listTitle, money, netPay, syoyoSections, taxNoticeTitle, withholdingSections } from '../payslip/payslipRules';
+import { tidyText } from '../core/text';
 
 jest.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 0 }));
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -48,8 +49,8 @@ describe('給与の明細の組', () => {
     const s = kyuyoSections(c);
     expect(s.map((x) => x.title)).toEqual(['勤怠', '支給', '控除', '合計', '年間の累計']);
     expect(s[0].items).toEqual([
-      { label: '出勤日数/時間', value: '20 ／ 160:00' },
-      { label: '有休残', value: '12' },
+      { label: '出勤日数/時間', value: '20日 ／ 160:00' },
+      { label: '有休残', value: '12日' },
       { label: '時間外60h超', value: '1,500' },
     ]);
     expect(s[1].items).toEqual([
@@ -117,5 +118,28 @@ describe('住民税の年度', () => {
   it('6 月より前は前の年', () => {
     expect(taxNoticeYear('2026-05-31')).toBe(2025);
     expect(taxNoticeYear('2026-06-01')).toBe(2026);
+  });
+});
+
+describe('画面に出す名前', () => {
+  it('一覧の行の名前: 選んだ年と月の頭の 0 を外す（違う年は残す）', () => {
+    expect(listTitle('2026年09月 給与', 2026)).toBe('9月 給与');
+    expect(listTitle('2026年12月 冬季賞与', 2026)).toBe('12月 冬季賞与');
+    expect(listTitle('2025年12月 給与', 2026)).toBe('2025年12月 給与');
+    expect(listTitle('源泉徴収票', 2026)).toBe('源泉徴収票');
+  });
+
+  it('住民税の通知書: ファイルの名前から、読める名前にする', () => {
+    expect(taxNoticeTitle('14207_000_20260515_2026特徴税額通知(通知書).zip')).toBe('特別徴収税額通知（通知書）');
+    expect(taxNoticeTitle('通知書.pdf')).toBe('通知書');
+  });
+
+  it('半角カナを全角に、全角の英数字を半角にする（○付き数字はそのまま）', () => {
+    expect(tidyText('ﾗｲﾌﾌﾟﾗﾝ手当')).toBe('ライフプラン手当');
+    expect(tidyText('ＩＴパスポート①')).toBe('ITパスポート①');
+  });
+
+  it('給与の項目の名前の半角カナは、全角にして出す', () => {
+    expect(kyuyoSections(cells({ 4: ['ﾗｲﾌﾌﾟﾗﾝ'], 5: ['100'] }))[0].items).toEqual([{ label: 'ライフプラン', value: '100' }]);
   });
 });
