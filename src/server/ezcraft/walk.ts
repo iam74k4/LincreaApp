@@ -160,9 +160,10 @@ export async function fetchRankingUpdated(options: Options = {}): Promise<string
 }
 
 /** 個人のランキング（ページの getRanking_kojin。順位は全員で付けてから、名前で絞る） */
-export async function fetchPersonRanking(name: string, options: Options = {}): Promise<WalkPersonRank[]> {
+/** 個人のランキング。username を渡すと、その人の行に mine を付ける（自分の順位を出すため） */
+export async function fetchPersonRanking(name: string, username = '', options: Options = {}): Promise<WalkPersonRank[]> {
   const filter = name.trim() ? sql` where emp_name like ${`%${likeText(name.trim())}%`}` : sql``;
-  const query = sql`select * from (select rank() OVER (ORDER BY walk_point DESC, total_steps DESC) as ranking, emp_name, walk_point, week1_goal, week2_goal, week3_goal, week4_goal, total_steps, base_name, team_name, post_count, lucky_count
+  const query = sql`select * from (select rank() OVER (ORDER BY walk_point DESC, total_steps DESC) as ranking, (case when t_emp.bs_no = ${bsNoOf(username)} then 1 else 0 end) as mine, emp_name, walk_point, week1_goal, week2_goal, week3_goal, week4_goal, total_steps, base_name, team_name, post_count, lucky_count
     from YIF_MS_walk_emp_2026 as t_emp
     inner join YIF_TB_walk_point_2026 as t_walk_point on t_emp.bs_no = t_walk_point.bs_no
     inner join (SELECT bs_no, MAX(CASE WHEN walk_week = 1 THEN steps_goal ELSE 0 END) AS week1_goal, MAX(CASE WHEN walk_week = 2 THEN steps_goal ELSE 0 END) AS week2_goal,
@@ -181,6 +182,7 @@ export async function fetchPersonRanking(name: string, options: Options = {}): P
     totalSteps: num(r.total_steps),
     base: textOf(r.base_name),
     team: textOf(r.team_name),
+    mine: username !== '' && num(r.mine) === 1,
   }));
 }
 

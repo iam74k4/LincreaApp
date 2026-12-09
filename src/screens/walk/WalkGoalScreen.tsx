@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
-import { Button, Field, Loaded, Row, Screen, Section } from '../../components/ui/kit';
+import { Button, Field, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
 import { notify, useWrite } from '../../components/ui/useWrite';
 import { useServerData } from '../../components/ui/useServerData';
 import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
@@ -20,10 +20,11 @@ const ZERO = '目標歩数0歩は登録できません';
 export function WalkGoalScreen() {
   const { session } = useSession();
   const data = useServerData((signal) => loadWalkGoals(session!, { signal }), [session]);
+  if (data.data) return <Goals goals={data.data} />;
   return (
     <Screen>
       <Loaded data={data.data} failure={data.failure} loading={data.loading} onRetry={data.reload}>
-        {(goals) => <Goals goals={goals} />}
+        {() => null}
       </Loaded>
     </Screen>
   );
@@ -37,6 +38,7 @@ function Goals({ goals }: { goals: WalkGoal[] }) {
     return g ? String(g.stepsGoal) : '';
   }));
   const [dirty, setDirty] = useState(false);
+  const [focused, setFocused] = useState<number | null>(null);
   useUnsavedGuard(dirty);
   const { busy, run } = useWrite();
   const anyOpen = WALK_WEEKS.some((w) => canChangeGoal(w, now));
@@ -55,7 +57,7 @@ function Goals({ goals }: { goals: WalkGoal[] }) {
   };
 
   return (
-    <>
+    <Screen footer={anyOpen ? <Button title="保存" onPress={save} busy={busy} disabled={!dirty} /> : null}>
       <Section title="1日の目標歩数" footer="それぞれの週の目標は、かっこの日の 23:59 まで変えられます。過ぎた週は変えられません。">
         {WALK_WEEKS.map((w, i) => {
           const label = `${shortDate(w.from)}〜${shortDate(w.to)}`;
@@ -68,23 +70,26 @@ function Goals({ goals }: { goals: WalkGoal[] }) {
               key={w.week}
               first={i === 0}
               label={`${label}（${shortDate(w.goalUntil)}まで）`}
-              value={values[i]}
+              value={focused === i || values[i] === '' ? values[i] : comma(stepsOfText(values[i], GOAL_MAX))}
               editable={!busy}
+              onFocus={() => setFocused(i)}
               keyboardType="number-pad"
-              placeholder="歩数"
+              placeholder="0"
+              unit="歩"
               maxLength={15}
               onChangeText={(text) => {
                 setValues((now) => now.map((v, k) => (k === i ? text.replace(/[^0-9]/g, '') : v)));
                 setDirty(true);
               }}
               onBlur={() => {
+                setFocused(null);
                 if (values[i] !== '' && stepsOfText(values[i], GOAL_MAX) === 0) Alert.alert('入力エラー', ZERO);
               }}
             />
           );
         })}
       </Section>
-      {anyOpen ? <Button title="保存" onPress={save} busy={busy} disabled={!dirty} /> : null}
+      {!anyOpen ? <Note text="今回の期間の目標は、どの週も変更の期限を過ぎました。" /> : null}
       <Section title="厚生労働省による基準目標歩数">
         <Row first label="1日" value={`${comma(STANDARD_GOAL)}歩`} />
       </Section>
@@ -93,6 +98,6 @@ function Goals({ goals }: { goals: WalkGoal[] }) {
           <Row key={b.range} first={i === 0} label={b.range} value={b.bonus} />
         ))}
       </Section>
-    </>
+    </Screen>
   );
 }

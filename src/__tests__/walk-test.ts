@@ -138,7 +138,14 @@ describe('読み書き（ページと同じ値）', () => {
     mockedGetData.mockResolvedValue({ rows: [{ ranking: 1, emp_name: '見本', walk_point: 10, total_steps: 5, base_name: '東京', team_name: null }] } as never);
     const rows = await fetchPersonRanking('50%');
     expect(mockedGetData.mock.calls[0][0].text).toContain("where emp_name like '%50\\\\%%'");
-    expect(rows).toEqual([{ rank: 1, name: '見本', point: 10, totalSteps: 5, base: '東京', team: '' }]);
+    expect(rows).toEqual([{ rank: 1, name: '見本', point: 10, totalSteps: 5, base: '東京', team: '', mine: false }]);
+  });
+
+  it('個人のランキング: ログインしている人の行に mine を付ける', async () => {
+    mockedGetData.mockResolvedValue({ rows: [{ ranking: 1, mine: 0, emp_name: 'A' }, { ranking: 2, mine: '1', emp_name: 'B' }] } as never);
+    const rows = await fetchPersonRanking('', 'bs77');
+    expect(mockedGetData.mock.calls[0][0].text).toContain("case when t_emp.bs_no = '77' then 1 else 0 end");
+    expect(rows.map((r) => r.mine)).toEqual([false, true]);
   });
 
   it('歩数: 7 日ぶんを 1 回の upsert で書く（日付は YYYY/MM/DD）', async () => {

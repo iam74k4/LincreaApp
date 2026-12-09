@@ -4,10 +4,10 @@
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Button, Loaded, Row, Screen, Section } from '../../components/ui/kit';
+import { Loaded, Row, Screen, Section } from '../../components/ui/kit';
 import { useReloadOnFocus, useServerData } from '../../components/ui/useServerData';
 import { todayString } from '../../core/clock';
-import { useColors } from '../../core/theme';
+import { useColors, type Colors } from '../../core/theme';
 import { useSession } from '../../session/SessionContext';
 import { comma, currentWalkWeek, daysOfWeek, progressOf, stepTotals, WALK_WEEKS } from '../../walk/walkRules';
 import { loadWalkCalendar } from '../../walk/walkSource';
@@ -18,6 +18,11 @@ const WEEKDAYS = ['月', '火', '水', '木', '金', '土', '日'];
 /** 'YYYY-MM-DD' → 'M/D' */
 export function shortDate(day: string): string {
   return `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
+}
+
+/** 曜日の色（日曜は赤、土曜は青。日付のシートと同じ） */
+export function weekdayColor(mondayFirstIndex: number, c: Colors): string {
+  return mondayFirstIndex === 6 ? c.danger : mondayFirstIndex === 5 ? c.accent : c.textSecondary;
 }
 
 export function WalkCalendarScreen() {
@@ -44,7 +49,9 @@ export function WalkCalendarScreen() {
                 <Row label="今週の目標（1日）" value={week ? `${comma(goal)}歩` : '—'} />
                 {week ? <ProgressBar percent={progressOf(totals.week, goal)} /> : null}
               </Section>
-              {WALK_WEEKS.map((w) => {
+              {/* 新しい週を上に（開いてすぐ今週が見える） */}
+              {[...WALK_WEEKS].reverse().map((w) => {
+                const weekGoal = goals.find((g) => g.week === w.week)?.stepsGoal ?? 0;
                 const days = daysOfWeek(w);
                 const open = week > 0 && w.week <= week;
                 const sum = days.reduce((s, d) => s + (byDate.get(d) ?? 0), 0);
@@ -54,11 +61,19 @@ export function WalkCalendarScreen() {
                       {days.map((d, i) => {
                         // まだ来ていない日は 0 歩でなく「—」（ページは 0 の行を返す）
                         const n = d > today ? null : (byDate.get(d) ?? null);
+                        const isToday = d === today;
+                        // 目標に届いた日は緑で出す
+                        const reached = n !== null && weekGoal > 0 && n >= weekGoal;
                         return (
-                          <View key={d} style={styles.cell} accessible accessibilityLabel={`${shortDate(d)}（${WEEKDAYS[i]}）${n === null ? '記録なし' : `${comma(n)}歩`}`}>
-                            <Text style={[styles.weekday, { color: i >= 5 ? c.danger : c.textSecondary }]}>{WEEKDAYS[i]}</Text>
-                            <Text style={[styles.date, { color: c.textSecondary }]}>{shortDate(d)}</Text>
-                            <Text style={[styles.steps, { color: n === null ? c.textSecondary : c.text }]} numberOfLines={1} adjustsFontSizeToFit>
+                          <View
+                            key={d}
+                            style={[styles.cell, isToday && { backgroundColor: c.pressed }]}
+                            accessible
+                            accessibilityLabel={`${shortDate(d)}（${WEEKDAYS[i]}）${isToday ? '、今日' : ''}、${n === null ? '記録なし' : `${comma(n)}歩`}${reached ? '、目標達成' : ''}`}
+                          >
+                            <Text style={[styles.weekday, { color: weekdayColor(i, c) }]}>{WEEKDAYS[i]}</Text>
+                            <Text style={[styles.date, { color: isToday ? c.text : c.textSecondary }, isToday && styles.today]}>{shortDate(d)}</Text>
+                            <Text style={[styles.steps, { color: n === null ? c.textSecondary : reached ? c.available.text : c.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                               {n === null ? '—' : comma(n)}
                             </Text>
                           </View>
@@ -74,7 +89,9 @@ export function WalkCalendarScreen() {
                   </Section>
                 );
               })}
-              <Button title="目標を設定する" kind="secondary" onPress={() => router.push('/walk/goal')} />
+              <Section footer="緑の数は、その週の目標に届いた日です。">
+                <Row first label="目標歩数の設定" onPress={() => router.push('/walk/goal')} />
+              </Section>
             </>
           );
         }}
@@ -86,8 +103,10 @@ export function WalkCalendarScreen() {
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', paddingHorizontal: 6, paddingVertical: 10 },
   // 5 桁の歩数が隣とくっつかないよう、少し空けて縮める
-  cell: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 2 },
+  cell: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 1, paddingVertical: 4, borderRadius: 8 },
+  today: { fontWeight: '700' },
   weekday: { fontSize: 12, fontWeight: '600' },
   date: { fontSize: 11, fontVariant: ['tabular-nums'] },
-  steps: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  // 縮める幅を決めるため、升の幅いっぱいに置く（5 桁が並んでも隣とくっつかない）
+  steps: { alignSelf: 'stretch', textAlign: 'center', fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

@@ -4,12 +4,12 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
-import { Button, Empty, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
+import { Button, Empty, Loaded, Row, Screen, Section } from '../../components/ui/kit';
 import { useReloadOnFocus, useServerData } from '../../components/ui/useServerData';
 import { todayString } from '../../core/clock';
 import { sizes, useColors } from '../../core/theme';
 import { useSession } from '../../session/SessionContext';
-import { arrivalText, comma, rankingClosed } from '../../walk/walkRules';
+import { arrivalText, comma, currentWalkWeek, rankingClosed } from '../../walk/walkRules';
 import { loadArrivalImage, loadWalkHome, NotAWalkerError } from '../../walk/walkSource';
 
 export function WalkHomeScreen() {
@@ -55,13 +55,13 @@ export function WalkHomeScreen() {
         {({ found: h }) => {
           if (!h) return <Empty text="ユーザーデータが見つかりませんでした。" />;
           const closed = rankingClosed(new Date(), h.admin);
+          const week = currentWalkWeek(todayString());
           return (
             <>
               <View style={[styles.head, { backgroundColor: c.card }]} accessible accessibilityLabel={`現在の WTT ポイント ${comma(Math.floor(h.point))}`}>
                 <Text style={[styles.headLabel, { color: c.textSecondary }]}>現在の WTT ポイント</Text>
                 <Text style={[styles.headValue, { color: c.text }]}>{comma(Math.floor(h.point))}</Text>
               </View>
-              <Note text="ここに出すのは基本ポイントだけです。ボーナスポイント（運・LINGAGE）は、ランキングで合算して出します。" />
               <Section>
                 <Row first label="1日の目標歩数" value={`${comma(h.dailyGoal)}歩`} />
                 <Row label="累計歩数" value={`${comma(h.totalSteps)}歩`} />
@@ -76,10 +76,16 @@ export function WalkHomeScreen() {
                   </View>
                 </View>
               ) : null}
-              <Button title="今日の歩数を登録する" onPress={() => router.push('/walk/steps')} />
-              <Button title="目標歩数を設定" kind="secondary" onPress={() => router.push('/walk/goal')} />
-              <Button title="ランキング" kind="secondary" disabled={closed} onPress={() => router.push('/walk/ranking')} />
-              {closed ? <Note text="最終発表は納会までのお楽しみ！！" /> : null}
+              {/* 押すと今週の入力が開く（期間の外は、歩数の記録を開く） */}
+              <Button
+                title={week ? '今週の歩数を入力' : '歩数の記録を見る'}
+                onPress={() => (week ? router.push({ pathname: '/walk/week', params: { week: String(week) } }) : router.push('/walk/steps'))}
+              />
+              <Section footer={closed ? '最終発表は納会までのお楽しみ！！' : 'ポイントは基本ポイントです。ボーナスポイント（運・LINGAGE）は、ランキングで合算して出します。'}>
+                <Row first label="歩数の記録" detail="週ごとの歩数と、ほかの週の入力" onPress={() => router.push('/walk/steps')} />
+                <Row label="目標歩数の設定" onPress={() => router.push('/walk/goal')} />
+                <Row label="ランキング" detail={closed ? '発表までお待ちください' : undefined} disabled={closed} onPress={closed ? undefined : () => router.push('/walk/ranking')} />
+              </Section>
             </>
           );
         }}

@@ -25,10 +25,12 @@ export function WalkWeekScreen({ week }: { week: WalkWeek }) {
   const { session } = useSession();
   const today = todayString();
   const data = useServerData((signal) => loadWalkCalendar(session!, today, { signal }), [session, week.week]);
+  // 読めたら、入力の画面（保存のボタンを下に固定するので、画面ごと Entry が持つ）
+  if (data.data) return <Entry week={week} today={today} steps={data.data.steps} goals={data.data.goals} />;
   return (
     <Screen>
       <Loaded data={data.data} failure={data.failure} loading={data.loading} onRetry={data.reload}>
-        {({ steps, goals }) => <Entry week={week} today={today} steps={steps} goals={goals} />}
+        {() => null}
       </Loaded>
     </Screen>
   );
@@ -51,6 +53,7 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
   const [healthNote, setHealthNote] = useState('');
   const { busy, run } = useWrite();
   const typing = useRef<number | null>(null);
+  const [focused, setFocused] = useState<number | null>(null);
   // 手で打った欄（端末の歩数で書き換えない。読み終わる前に打ち終えた欄も）
   const touched = useRef(new Set<number>());
   const valuesRef = useRef(values);
@@ -83,8 +86,8 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
       const source = healthSourceName();
       if (filled.length) {
         setDirty(true);
-        setHealthNote(`${source}の歩数を入れました（${filled.join('・')}）。「保存」で登録します`);
-      } else if (!found) setHealthNote(`${source}に、この週の歩数がありませんでした`);
+        setHealthNote(`${source}の歩数を入れました（${filled.join('・')}）。「保存」で登録します。`);
+      } else if (!found) setHealthNote(`${source}に、この週の歩数がありませんでした。`);
     })();
     return () => {
       canceled = true;
@@ -103,22 +106,35 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
     leave();
   };
 
-  return (
+  const footer = editable ? (
     <>
-      <Section title={`第${week.week}週 ${shortDate(week.from)}〜${shortDate(week.to)}`} footer={editable ? `${shortDate(week.entryUntil)} まで入力できます。` : '入力の期限を過ぎたので、見るだけです。'}>
+      <Button title="保存" onPress={save} busy={busy} disabled={!dirty} />
+      {!dirty ? <Text style={[styles.hint, { color: c.textSecondary }]}>歩数を変えると保存できます。</Text> : null}
+    </>
+  ) : null;
+
+  return (
+    <Screen footer={footer}>
+      <Section title={`第${week.week}週 ${shortDate(week.from)}〜${shortDate(week.to)}`} footer={editable ? `${shortDate(week.entryUntil)}まで入力できます。` : '入力の期限を過ぎたので、見るだけです。'}>
         {days.map((d, i) => (
           <Field
             key={d}
             first={i === 0}
             label={`${shortDate(d)}（${WEEKDAYS[i]}）`}
-            value={values[i]}
+            // 打っていない欄は 3 桁ごとにカンマ（打つときはカンマなしの数）
+            value={focused === i || values[i] === '' ? values[i] : comma(stepsOfText(values[i]))}
             editable={editable && !busy}
             keyboardType="number-pad"
             placeholder="0"
+            unit="歩"
             maxLength={7}
-            onFocus={() => (typing.current = i)}
+            onFocus={() => {
+              typing.current = i;
+              setFocused(i);
+            }}
             onBlur={() => {
               typing.current = null;
+              setFocused(null);
               // 数字だけにして、上限にそろえる（ページの数の欄と同じ）
               setValues((now) => now.map((v, k) => (k === i && v !== '' ? String(stepsOfText(v)) : v)));
             }}
@@ -136,9 +152,7 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
         <Row label="今週の目標（1日）" value={`${comma(goal)}歩`} />
         <ProgressBar percent={progressOf(total, goal)} />
       </Section>
-      {editable ? <Button title="保存" onPress={save} busy={busy} disabled={!dirty} /> : null}
-      {editable && !dirty ? <Text style={[styles.hint, { color: c.textSecondary }]}>歩数を変えると保存できます。</Text> : null}
-    </>
+    </Screen>
   );
 }
 

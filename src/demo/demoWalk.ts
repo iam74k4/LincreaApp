@@ -74,10 +74,10 @@ export function saveDemoWalkGoals(values: readonly { week: number; steps: number
 }
 
 export const DEMO_PERSON_RANKING: WalkPersonRank[] = [
-  { rank: 1, name: '見本 一郎', point: 2650, totalSteps: 312000, base: '東京', team: 'チーム A' },
-  { rank: 2, name: '見本 花子', point: 2588, totalSteps: 298500, base: '大阪', team: 'チーム B' },
-  { rank: 3, name: DEMO_PERSON, point: 2410, totalSteps: 251300, base: '東京', team: 'チーム A' },
-  { rank: 4, name: '見本 次郎', point: 2102, totalSteps: 233800, base: '名古屋', team: 'チーム C' },
+  { rank: 1, name: '見本 一郎', point: 2650, totalSteps: 312000, base: '東京', team: 'チーム A', mine: false },
+  { rank: 2, name: '見本 花子', point: 2588, totalSteps: 298500, base: '大阪', team: 'チーム B', mine: false },
+  { rank: 3, name: DEMO_PERSON, point: 2410, totalSteps: 251300, base: '東京', team: 'チーム A', mine: true },
+  { rank: 4, name: '見本 次郎', point: 2102, totalSteps: 233800, base: '名古屋', team: 'チーム C', mine: false },
 ];
 
 export const DEMO_TEAM_RANKING: WalkTeamRank[] = [

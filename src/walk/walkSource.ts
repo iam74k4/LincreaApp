@@ -84,7 +84,7 @@ export async function loadRankingUpdated(session: Session, options: Options = {}
 
 export async function loadPersonRanking(session: Session, name: string, options: Options = {}): Promise<WalkPersonRank[]> {
   if (session.demo) return DEMO_PERSON_RANKING.filter((r) => r.name.includes(name.trim()));
-  return fetchPersonRanking(name, options);
+  return fetchPersonRanking(name, session.username, options);
 }
 
 export async function loadTeamRanking(session: Session, team: string, options: Options = {}): Promise<WalkTeamRank[]> {

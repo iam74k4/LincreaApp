@@ -17,7 +17,7 @@ const TABS = [
   { key: 'team', label: '団体' },
 ] as const;
 
-type RankLine = { key: string; rank: number; label: string; value: string; detail: string };
+type RankLine = { key: string; rank: number; label: string; value: string; detail: string; mine?: boolean };
 
 export function WalkRankingScreen() {
   const { session } = useSession();
@@ -28,7 +28,7 @@ export function WalkRankingScreen() {
   const list = useServerData(
     async (signal) =>
       tab === 'person'
-        ? { tab, rows: (await loadPersonRanking(session!, query, { signal })).map((r): RankLine => ({ key: `${r.rank}-${r.name}`, rank: r.rank, label: r.name, value: `${comma(Math.ceil(r.point))}pt`, detail: [`${comma(r.totalSteps)}歩`, r.base, r.team].filter(Boolean).join('・') })) }
+        ? { tab, rows: (await loadPersonRanking(session!, query, { signal })).map((r): RankLine => ({ key: `${r.rank}-${r.name}`, rank: r.rank, label: r.mine ? `${r.name}（あなた）` : r.name, value: `${comma(Math.ceil(r.point))}pt`, detail: [`${comma(r.totalSteps)}歩`, r.base, r.team].filter(Boolean).join('・'), mine: r.mine })) }
         : { tab, rows: (await loadTeamRanking(session!, query, { signal })).map((r): RankLine => ({ key: `${r.rank}-${r.team}`, rank: r.rank, label: r.team, value: `平均 ${comma(Math.ceil(r.averagePoint))}pt`, detail: `合計 ${comma(r.totalSteps)}歩` })) },
     [session, tab, query],
   );
@@ -44,6 +44,8 @@ export function WalkRankingScreen() {
     setQuery('');
   }, []);
 
+  const mine = list.data?.tab === 'person' ? list.data.rows.find((r) => r.mine) : undefined;
+
   return (
     <CardList
       items={list.data?.rows ?? []}
@@ -57,6 +59,11 @@ export function WalkRankingScreen() {
           <Section>
             <NameFilter key={tab} label={tab === 'person' ? '氏名' : '団体名'} onQuery={setQuery} />
           </Section>
+          {mine ? (
+            <Section>
+              <Row first label="あなたの順位" value={`${mine.rank}位`} detail={mine.value} accessory={<RankMark rank={mine.rank} />} />
+            </Section>
+          ) : null}
           {updated.data?.date ? <Note text={`${updatedLabel(updated.data.date)}（毎週金曜日 9:00 更新）`} /> : null}
           <Loaded data={list.data} failure={list.failure} loading={list.loading} onRetry={list.reload}>
             {({ rows }) => (rows.length === 0 ? <Empty text={query ? '当てはまる人・団体はありません。' : 'まだランキングはありません。'} /> : null)}
@@ -74,7 +81,7 @@ function NameFilter({ label, onQuery }: { label: string; onQuery: (query: string
     const t = setTimeout(() => onQuery(text.trim()), 400);
     return () => clearTimeout(t);
   }, [text, onQuery]);
-  return <Field first label={label} value={text} onChangeText={setText} placeholder="絞り込む" maxLength={20} returnKeyType="search" clearButtonMode="while-editing" />;
+  return <Field first label={label} value={text} onChangeText={setText} placeholder="絞り込む" align="left" maxLength={20} returnKeyType="search" clearButtonMode="while-editing" />;
 }
 
 const rankKey = (r: RankLine) => r.key;

@@ -28,7 +28,16 @@ export type WalkGoal = { week: number; stepsGoal: number };
 export type WalkBonus = { min: number; max: number; bonus: number };
 
 /** 個人のランキングの行 */
-export type WalkPersonRank = { rank: number; name: string; point: number; totalSteps: number; base: string; team: string };
+export type WalkPersonRank = {
+  rank: number;
+  name: string;
+  point: number;
+  totalSteps: number;
+  base: string;
+  team: string;
+  /** ログインしている人の行か */
+  mine: boolean;
+};
 
 /** 団体のランキングの行 */
 export type WalkTeamRank = { rank: number; team: string; averagePoint: number; totalSteps: number };
