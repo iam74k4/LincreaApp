@@ -66,9 +66,12 @@ export async function saveSteps(session: Session, week: number, days: readonly s
   return saveWalkWeek(session.username, week, days, steps);
 }
 
-/** 4 週の目標を保存する（係数は、保存のときに表を読んで決める。ページと同じ） */
+/**
+ * 4 週の目標を保存する（係数は、保存のときに表を読んで決める。ページと同じ）。
+ * ページは表を読めないと係数 0 で書くが、ここでは書かずに失敗にする（読めなかっただけで、ポイントが 0 にならないように）
+ */
 export async function saveGoals(session: Session, steps: readonly number[]): Promise<void> {
-  const table = session.demo ? DEMO_BONUS_TABLE : await fetchWalkBonusTable().catch(() => []);
+  const table = session.demo ? DEMO_BONUS_TABLE : await fetchWalkBonusTable();
   const goals = steps.map((s, i) => ({ week: i + 1, steps: s, bonus: bonusFor(s, table) }));
   if (session.demo) return saveDemoWalkGoals(goals);
   return saveWalkGoals(session.username, goals);

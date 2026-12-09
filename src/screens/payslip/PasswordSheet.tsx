@@ -16,7 +16,7 @@ import {
 import { Button, Field, Note, Section } from '../../components/ui/kit';
 import { Sheet } from '../../components/ui/pickers';
 import { failureOf, useWithSession } from '../../components/ui/useServerData';
-import { checkPassword, hasWideChar, unlockPayslips } from '../../payslip/payslipSource';
+import { checkPassword, hasWideChar, payslipLockStamp, unlockPayslips } from '../../payslip/payslipSource';
 import { PASSWORD_KEYBOARD } from '../../platform/keyboard';
 import { useSession } from '../../session/SessionContext';
 
@@ -34,25 +34,27 @@ export function PasswordSheet({ visible, onClose, onUnlocked }: { visible: boole
 
   const check = async (value: string) => withSession(() => checkPassword(session!, value));
 
-  const done = () => {
-    unlockPayslips(session!);
+  /** stamp は確かめを始める前に取ったもの（確かめのあいだにログアウトしたら開けない） */
+  const done = (stamp: number) => {
+    unlockPayslips(session!, stamp);
     setPassword('');
     onUnlocked();
   };
 
-  const withBiometry = async () => {
+  const withBiometry = async (kind: Biometry | null = bio) => {
     if (busy) return;
+    const stamp = payslipLockStamp();
     const read = await readPayslipPassword(username);
     if (!read.ok) {
       if (read.reason === 'reset') {
         setBio(null);
-        Alert.alert(`${bio ?? '生体認証'} の登録が変わりました`, `パスワードを入れて開いてください。開けたら、また ${bio ?? '生体認証'} を使えるようにできます。`);
+        Alert.alert(`${kind ?? '生体認証'} の登録が変わりました`, `パスワードを入れて開いてください。開けたら、また ${kind ?? '生体認証'} を使えるようにできます。`);
       }
       return;
     }
     setBusy(true);
     try {
-      if (await check(read.password)) done();
+      if (await check(read.password)) done(stamp);
       else Alert.alert('開けませんでした', '覚えているパスワードが、いまのパスワードと違います。パスワードを入れてください。');
     } catch (e) {
       Alert.alert('開けませんでした', failureOf(e).message);
@@ -73,7 +75,7 @@ export function PasswordSheet({ visible, onClose, onUnlocked }: { visible: boole
       // 開いたときに一度だけ、Face ID で開く（ページの今のアプリと同じ）
       if (kind && !tried.current) {
         tried.current = true;
-        withBiometry();
+        withBiometry(kind);
       }
     });
     return () => {
@@ -90,6 +92,7 @@ export function PasswordSheet({ visible, onClose, onUnlocked }: { visible: boole
       Alert.alert('開けませんでした', 'パスワードに全角が含まれています。');
       return;
     }
+    const stamp = payslipLockStamp();
     setBusy(true);
     let ok = false;
     try {
@@ -105,7 +108,7 @@ export function PasswordSheet({ visible, onClose, onUnlocked }: { visible: boole
       Alert.alert('開けませんでした', 'パスワードが違います。');
       return;
     }
-    done();
+    done(stamp);
     // 開けたあとに、次から Face ID を使うか聞く（使っていれば、覚えているものを新しくする）
     await renewPayslipPassword(username, value);
     const offer = await payslipBiometryToOffer(username);
@@ -137,7 +140,7 @@ export function PasswordSheet({ visible, onClose, onUnlocked }: { visible: boole
         />
       </Section>
       <Button title="開く" onPress={typed} busy={busy} disabled={!password} />
-      {bio ? <Button title={`${bio} で開く`} kind="secondary" onPress={withBiometry} disabled={busy} /> : null}
+      {bio ? <Button title={`${bio} で開く`} kind="secondary" onPress={() => withBiometry()} disabled={busy} /> : null}
       <Note text="一度開けたら、明細の一覧を閉じるまでは聞きません。" />
       </View>
     </Sheet>

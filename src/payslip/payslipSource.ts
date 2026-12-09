@@ -82,9 +82,17 @@ export function hasWideChar(password: string): boolean {
 }
 
 let unlockedFor: string | null = null;
+/** 鍵をかけるたびに増える。確かめのあいだに鍵がかかったら（ログアウト・一覧を閉じた）、あとから開けない */
+let lockCount = 0;
 
-/** 閲覧パスワードを確かめた（一覧の画面を閉じるまで） */
-export function unlockPayslips(session: Session): void {
+/** 確かめを始める前に取る（unlockPayslips に渡す） */
+export function payslipLockStamp(): number {
+  return lockCount;
+}
+
+/** 閲覧パスワードを確かめた（一覧の画面を閉じるまで）。stamp を取ったあとに鍵がかかっていたら、開けない */
+export function unlockPayslips(session: Session, stamp: number): void {
+  if (stamp !== lockCount) return;
   unlockedFor = session.username;
 }
 
@@ -94,6 +102,7 @@ export function isPayslipUnlocked(session: Session): boolean {
 
 export function lockPayslips(): void {
   unlockedFor = null;
+  lockCount += 1;
 }
 
 /** 住民税の通知書（その年度の行がなければ null）。デモは見本の PDF */

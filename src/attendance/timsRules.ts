@@ -57,10 +57,6 @@ export function shiftMonth(month: string, n: number): string {
   return addMonths(`${month}-01`, n).slice(0, 7);
 }
 
-/** 'YYYY-MM' → 202612（ページの work_ym） */
-export function ymNumber(month: string): number {
-  return Number(month.replace('-', ''));
-}
 
 /** 'YYYY-MM-DD' → 'YYYY/MM/DD'（ページが書く形） */
 export function slash(day: string): string {

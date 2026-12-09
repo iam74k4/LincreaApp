@@ -56,7 +56,7 @@ export function MyAppsScreen() {
   // 起動してすぐは、前回の一覧（端末の控え。src/myApps/myAppsCache.ts）を出しておき、サーバーの返事が来たら入れ替える
   // （サーバーに聞き終わるまで、一覧が空のまま待たせない）。聞けなかったときは、控えの一覧は引っ込めて、失敗を出す
   const username = session?.username ?? '';
-  // 審査用のデモ: 一覧は見本（サーバーに聞かない・控えも使わない）。近道はメニューを通さずに見本のページを開く（src/demo/）
+  // 審査用のデモ: 一覧は見本（サーバーに聞かない・控えも使わない）。アプリと近道は、ふつうと同じ画面を開き、各機能が見本のデータを返す（src/demo/）
   const demo = isDemoSession(session);
   const fresh = useRef(false); // サーバーから読んだ一覧を出したか（出したあとは、控えで上書きしない）
   const fromCache = useRef(false); // いま出している一覧が、控えか
@@ -368,7 +368,7 @@ function createStyles(c: Colors) {
     listContent: {
       paddingBottom: 32,
     },
-    // 審査用のデモの知らせ（デモのページの上の知らせと同じ色）
+    // 審査用のデモの知らせ（気づくように、黄色の地）
     demoNote: {
       marginHorizontal: 16,
       marginTop: 12,

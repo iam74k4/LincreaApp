@@ -19,6 +19,7 @@ import type { Approver } from '../../models/employee';
 import { useSession } from '../../session/SessionContext';
 import { ApproverSheet } from './ApproverSheet';
 import { statusTone } from './AttendanceScreen';
+import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 
 const timeText = (m: number) => (m ? hhmm(m) : '');
 
@@ -114,7 +115,9 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
   const c = useColors();
   const { session } = useSession();
   const { busy, run } = useWrite();
-  const [d, setD] = useState<ApplyDraft>({ form, kind: kinds[0] ?? '', from: date, to: date, transferDate: '', tmFrom: 0, tmTo: 0, reason: '', remarks: '' });
+  const [initial] = useState<ApplyDraft>({ form, kind: kinds[0] ?? '', from: date, to: date, transferDate: '', tmFrom: 0, tmTo: 0, reason: '', remarks: '' });
+  const [d, setD] = useState<ApplyDraft>(initial);
+  const { leave } = useUnsavedGuard(JSON.stringify(d) !== JSON.stringify(initial));
   // 日付ごとの勤務体系（選んだ日のものだけを出す）
   const [types, setTypes] = useState<Record<string, string>>({});
   const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
@@ -185,9 +188,9 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
       if (!ok) return;
       setSheet(false);
       await notify('申請しました', '承認までお待ちください');
-      router.back();
+      leave();
     },
-    [run, form, session, me, d],
+    [run, form, session, me, d, leave],
   );
 
   const tmLabels = form === 'frmApply_chikokuSotai' ? [d.kind === '早退' ? '退勤' : '出勤'] : form === 'frmApply_zangyo' || form === 'frmApply_kyuzitu' ? ['開始', '終了'] : ['休暇 開始', '休暇 終了'];
@@ -277,7 +280,7 @@ export function ApplyDetailScreen({ applyNo }: { applyNo: number }) {
 function ApplyDetail({ me, detail }: { me: TimsPerson; detail: NonNullable<Awaited<ReturnType<typeof loadApply>>> }) {
   const c = useColors();
   const { session } = useSession();
-  const { busy, run } = useWrite();
+  const { busy, run, guard } = useWrite();
   const [comment, setComment] = useState('');
   const a = detail.apply;
   const { approve, reject, cancel } = detail.actions;
@@ -334,9 +337,9 @@ function ApplyDetail({ me, detail }: { me: TimsPerson; detail: NonNullable<Await
       ) : null}
       {approve || reject || cancel ? (
         <View style={styles.buttons}>
-          {cancel ? <Button title="取消" kind="destructive" onPress={() => act('取消')} disabled={busy} /> : null}
-          {reject ? <Button title="却下" kind="destructive" onPress={() => act('却下')} disabled={busy} /> : null}
-          {approve ? <Button title="承認" onPress={() => act('承認')} busy={busy} /> : null}
+          {cancel ? <Button title="取消" kind="destructive" onPress={guard(() => act('取消'))} disabled={busy} /> : null}
+          {reject ? <Button title="却下" kind="destructive" onPress={guard(() => act('却下'))} disabled={busy} /> : null}
+          {approve ? <Button title="承認" onPress={guard(() => act('承認'))} busy={busy} /> : null}
         </View>
       ) : null}
     </>

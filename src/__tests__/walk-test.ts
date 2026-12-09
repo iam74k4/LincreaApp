@@ -3,6 +3,7 @@
 import { getData } from '../api/ezcraft/session/client';
 import { inTransaction, type Writer } from '../api/ezcraft/session/write';
 import { bsNoOf, fetchPersonRanking, fetchWalkHome, saveWalkGoals, saveWalkWeek } from '../api/ezcraft/walk';
+import { saveGoals } from '../walk/walkSource';
 import {
   arrivalText,
   bonusFor,
@@ -18,6 +19,10 @@ import {
   WALK_WEEKS,
 } from '../walk/walkRules';
 
+jest.mock('@react-native-async-storage/async-storage', () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 jest.mock('../api/ezcraft/session/client', () => ({ getData: jest.fn(), runScreenUrl: jest.fn(() => '') }));
 jest.mock('../api/ezcraft/session/write', () => ({ inTransaction: jest.fn() }));
 
@@ -163,5 +168,13 @@ describe('読み書き（ページと同じ値）', () => {
     expect(update).toHaveBeenCalledWith('YIF_TB_walk_goal_2026', { bs_no: '77', walk_week: 1, steps_goal: 8000, steps_goal_bonus: 1 }, expect.anything());
     expect(update.mock.calls[0][2].text).toBe("where bs_no = '77' and walk_week = 1");
     expect(insert).toHaveBeenCalledWith('YIF_TB_walk_goal_2026', [{ bs_no: '77', walk_week: 2, steps_goal: 18000, steps_goal_bonus: 1.4 }]);
+  });
+});
+
+describe('目標の保存（係数の表を読めないとき）', () => {
+  test('係数 0 で書かずに、失敗にする', async () => {
+    mockedGetData.mockRejectedValue(new Error('通信できませんでした'));
+    await expect(saveGoals({ username: 'bs000001' }, [8000, 8000, 8000, 8000])).rejects.toThrow('通信できませんでした');
+    expect(mockedTransaction).not.toHaveBeenCalled();
   });
 });

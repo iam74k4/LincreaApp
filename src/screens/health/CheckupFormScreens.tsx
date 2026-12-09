@@ -64,7 +64,10 @@ function stamp(form: CheckupForm): string {
 function FormScreen({ state, footer, children }: { state: FormState; footer: ReactNode; children: ReactNode }) {
   return (
     <Screen refreshing={state.refreshing} onRefresh={state.refresh} footer={footer}>
-      {children}
+      {/* 引いて読み直したときの失敗（前の中身は出したまま、上に知らせる） */}
+      <Loaded data={state.data} failure={state.failure} loading={false} onRetry={state.reload}>
+        {() => children}
+      </Loaded>
     </Screen>
   );
 }
@@ -136,7 +139,7 @@ function Reservation({ form, state }: { form: CheckupForm; state: FormState }) {
     agencyKind: c.reserveAgencyKind,
     agencyName: c.reserveAgencyName,
   });
-  const { busy, run } = useWrite();
+  const { busy, run, guard } = useWrite();
   const locked = reservationLocked(c);
   const title = '健診予約';
 
@@ -168,11 +171,11 @@ function Reservation({ form, state }: { form: CheckupForm; state: FormState }) {
   };
 
   const footer = locked ? null : !c.reserved ? (
-    <Button title="予約登録" onPress={() => save('new')} busy={busy} />
+    <Button title="予約登録" onPress={guard(() => save('new'))} busy={busy} />
   ) : (
     <Buttons>
-      <Button title="予約取消" kind="destructive" onPress={cancel} disabled={busy} />
-      <Button title="予約更新" onPress={() => save('update')} busy={busy} />
+      <Button title="予約取消" kind="destructive" onPress={guard(cancel)} disabled={busy} />
+      <Button title="予約更新" onPress={guard(() => save('update'))} busy={busy} />
     </Buttons>
   );
 
@@ -247,7 +250,7 @@ export function ResultScreen({ year }: { year: string }) {
 function Result({ form, state }: { form: CheckupForm; state: FormState }) {
   const c = form.checkup;
   const [draft, setDraft] = useState<ResultDraft>(() => initialResult(form));
-  const { busy, run } = useWrite();
+  const { busy, run, guard } = useWrite();
   const actions = resultActions(c);
   const title = '受診結果登録';
   const today = state.today;
@@ -283,8 +286,8 @@ function Result({ form, state }: { form: CheckupForm; state: FormState }) {
   const footer =
     actions.save || actions.cancel ? (
       <Buttons>
-        {actions.cancel ? <Button title="受診取消" kind="destructive" onPress={cancel} disabled={busy} /> : null}
-        {actions.save ? <Button title={c.checkedUp ? '受診登録を更新' : '受診登録'} onPress={save} busy={busy} /> : null}
+        {actions.cancel ? <Button title="受診取消" kind="destructive" onPress={guard(cancel)} disabled={busy} /> : null}
+        {actions.save ? <Button title={c.checkedUp ? '受診登録を更新' : '受診登録'} onPress={guard(save)} busy={busy} /> : null}
       </Buttons>
     ) : null;
   const courseText = COURSES.find((x) => x.value === c.course)?.label ?? '';
@@ -358,7 +361,7 @@ function Spouse({ form, state }: { form: CheckupForm; state: FormState }) {
     agencyName: s.agencyName,
     name: s.name,
   });
-  const { busy, run } = useWrite();
+  const { busy, run, guard } = useWrite();
   const actions = spouseActions(form.checkup);
   const title = '配偶者受診結果登録';
   const today = state.today;
@@ -391,8 +394,8 @@ function Spouse({ form, state }: { form: CheckupForm; state: FormState }) {
   const footer =
     actions.save || actions.cancel ? (
       <Buttons>
-        {actions.cancel ? <Button title="取消" kind="destructive" onPress={cancel} disabled={busy} /> : null}
-        {actions.save ? <Button title="登録" onPress={save} busy={busy} /> : null}
+        {actions.cancel ? <Button title="取消" kind="destructive" onPress={guard(cancel)} disabled={busy} /> : null}
+        {actions.save ? <Button title="登録" onPress={guard(save)} busy={busy} /> : null}
       </Buttons>
     ) : null;
 

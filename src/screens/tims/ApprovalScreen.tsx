@@ -24,7 +24,7 @@ export function ApprovalScreen() {
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const { busy, run } = useWrite();
+  const { busy, run, guard } = useWrite();
   const state = useServerData(
     async (signal) => {
       const me = await loadTimsMe(session!, today, { signal });
@@ -33,6 +33,8 @@ export function ApprovalScreen() {
     [session, today, withApproved, query],
   );
   useReloadOnFocus(state.reload);
+  // 選んだもののうち、いま一覧に出ているもの（検索や読み直しで消えたものは数えない）
+  const visibleSelected = state.data ? state.data.items.filter((it) => selected.has(keyOf(it))).length : 0;
 
   const approveSelected = async (items: readonly PendingItem[]) => {
     const picked = items.filter((it) => selected.has(keyOf(it)));
@@ -54,7 +56,7 @@ export function ApprovalScreen() {
       refreshing={state.refreshing}
       onRefresh={state.refresh}
       footer={
-        !withApproved && selected.size > 0 && state.data ? <Button title={`選んだ ${selected.size} 件を承認する`} onPress={() => approveSelected(state.data!.items)} busy={busy} /> : null
+        !withApproved && visibleSelected > 0 && state.data ? <Button title={`選んだ ${visibleSelected} 件を承認する`} onPress={guard(() => approveSelected(state.data!.items))} busy={busy} /> : null
       }
     >
       <Section>

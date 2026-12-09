@@ -7,14 +7,17 @@ import { useAttendanceReminders } from '../../attendance/attendanceReminder';
 
 export default function AppLayout() {
   // 勤怠登録の通知（src/attendance/attendanceReminder.ts）: アプリを開くたびに予約し直し、通知を押して開いたら勤務表を開く
-  // （いま勤務表を見ているなら、もう1枚は重ねない）
+  // （いま勤務表かその先の画面にいるなら、もう1枚は重ねずに勤務表へ戻る）
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
   useEffect(() => {
     pathnameRef.current = pathname;
   }, [pathname]);
   const openTimesheet = useCallback(() => {
-    if (pathnameRef.current !== '/tims') router.push('/tims');
+    const now = pathnameRef.current;
+    if (now === '/tims') return;
+    if (now.startsWith('/tims/')) router.dismissTo('/tims');
+    else router.push('/tims');
   }, []);
   useAttendanceReminders(openTimesheet);
   return (

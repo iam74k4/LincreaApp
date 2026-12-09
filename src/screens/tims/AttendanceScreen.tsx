@@ -57,7 +57,8 @@ export function AttendanceScreen({ month: initialMonth, empNo, applyNo }: { mont
       ]);
       // 自分の勤務表なら、勤怠登録の通知に日ごとの状態を知らせる（src/attendance/attendanceReminder.ts）
       // u: 未登録の勤務日、o: 休日、r: 登録した日、-: 分からない（退職後など）
-      if (target === me.empNo) noteAttendanceDays(month, data.days.map((d) => (d.registered ? 'r' : d.label.includes('未登録') ? 'u' : d.offDay || d.spOffDay ? 'o' : '-')).join(''));
+      // 審査用のデモは、通知を予約しない（見本の未登録の日で、審査の端末に通知が届かないように）
+      if (target === me.empNo && !session!.demo) noteAttendanceDays(month, data.days.map((d) => (d.registered ? 'r' : d.label.includes('未登録') ? 'u' : d.offDay || d.spOffDay ? 'o' : '-')).join(''));
       return { me, data, monthApply };
     },
     [session, month, today, empNo, applyNo],
@@ -98,7 +99,7 @@ function MonthBody({
 }) {
   const c = useColors();
   const { session } = useSession();
-  const { busy, run } = useWrite();
+  const { busy, run, guard } = useWrite();
   const [sheet, setSheet] = useState(false);
   const [comment, setComment] = useState('');
   const isSelf = data.person.empNo === me.empNo;
@@ -199,8 +200,8 @@ function MonthBody({
             />
           </View>
           <View style={styles.buttons}>
-            <Button title="却下" kind="destructive" onPress={() => decide(true)} disabled={busy} />
-            <Button title="承認" onPress={() => decide(false)} busy={busy} />
+            <Button title="却下" kind="destructive" onPress={guard(() => decide(true))} disabled={busy} />
+            <Button title="承認" onPress={guard(() => decide(false))} busy={busy} />
           </View>
         </Section>
       ) : null}

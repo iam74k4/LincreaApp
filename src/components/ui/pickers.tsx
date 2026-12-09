@@ -349,14 +349,19 @@ export function normalizeTime(text: string): string | null {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-/** 時刻の欄。打ったあと 'HH:MM' に直す（読めなければ前の値に戻す） */
+/**
+ * 時刻の欄。打つたびに、読める時刻なら渡す（打ち終える前に「登録」を押しても、打った値で保存する）。
+ * 打ち終えたら 'HH:MM' に直す（読めなければ前の値に戻す）
+ */
 export function TimeField({ label, value, onChange, first, disabled }: { label: string; value: string; onChange: (time: string) => void; first?: boolean; disabled?: boolean }) {
   const c = useColors();
   const [text, setText] = useState(value);
   const [shown, setShown] = useState(value);
+  // 打っている途中で渡した値（戻ってきても、打っている字を書き換えない）
+  const [typed, setTyped] = useState<string | null>(null);
   if (shown !== value) {
     setShown(value);
-    setText(value);
+    if (value !== typed) setText(value);
   }
   return (
     <View style={[styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
@@ -364,8 +369,16 @@ export function TimeField({ label, value, onChange, first, disabled }: { label: 
       <TextInput
         value={text}
         editable={!disabled}
-        onChangeText={setText}
+        onChangeText={(next) => {
+          setText(next);
+          const t = normalizeTime(next);
+          if (t !== null && t !== value) {
+            setTyped(t);
+            onChange(t);
+          }
+        }}
         onEndEditing={() => {
+          setTyped(null);
           const t = normalizeTime(text);
           if (t === null) setText(value);
           else {

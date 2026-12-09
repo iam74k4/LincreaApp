@@ -103,8 +103,8 @@ export async function fetchWalkSteps(username: string, options: Options = {}): P
 }
 
 /** その人の目標の行（週の順） */
-export async function fetchWalkGoals(username: string, screen: 'calendar' | 'goal' | 'entry', options: Options = {}): Promise<WalkGoal[]> {
-  const run = screen === 'calendar' ? WALK_CALENDAR : screen === 'goal' ? WALK_GOAL : WALK_ENTRY;
+export async function fetchWalkGoals(username: string, screen: 'calendar' | 'goal', options: Options = {}): Promise<WalkGoal[]> {
+  const run = screen === 'calendar' ? WALK_CALENDAR : WALK_GOAL;
   const { rows } = await getData(sql`SELECT walk_week, steps_goal FROM YIF_TB_walk_goal_2026 WHERE bs_no = ${bsNoOf(username)} ORDER BY walk_week ASC`, {
     screen: run,
     ...options,

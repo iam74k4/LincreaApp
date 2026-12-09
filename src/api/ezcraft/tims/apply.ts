@@ -148,7 +148,7 @@ export async function fetchOverlaps(
     const f = input.tmFrom;
     const t = input.tmTo;
     query = sql`${query} union select * from t_work_apply where emp_no = ${empNo} and apply_tp like '%時間単位%' and apply_status not in ('却下', '取消')
-      and dt_from = ${slash(days[0])} and (tm_from >= ${f} and tm_from < ${t} or tm_to > ${f} and tm_to <= ${t})`;
+      and dt_from = ${slash(days[0])} and tm_from < ${t} and tm_to > ${f}`;
   }
   const { rows } = await getData(query, { screen, ...options });
   return rows.flatMap((r) => toWorkApply(r) ?? []);

@@ -46,5 +46,23 @@ export function useWrite() {
     },
     [withSession],
   );
-  return { busy, run };
+  const flowing = useRef(false);
+  /**
+   * 押し手の流れ（確かめ → 書く → 知らせる）を、終わるまで一度だけにする。
+   * run だけでは、確かめのダイアログを出しているあいだの二度押しを止められない（ダイアログが2つ重なり、同じ書き込みが2回になる）
+   */
+  const guard = useCallback(
+    <A extends unknown[]>(flow: (...args: A) => unknown) =>
+      async (...args: A): Promise<void> => {
+        if (flowing.current || running.current) return;
+        flowing.current = true;
+        try {
+          await flow(...args);
+        } finally {
+          flowing.current = false;
+        }
+      },
+    [],
+  );
+  return { busy, run, guard };
 }

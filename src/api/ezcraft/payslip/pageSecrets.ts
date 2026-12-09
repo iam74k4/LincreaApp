@@ -10,7 +10,7 @@ import * as SecureStore from 'expo-secure-store';
 import { SERVER_URL } from '../../../core/config';
 import { serverFetch as fetch, SessionExpiredError, textWithin } from '../../http';
 import { landedOnLogin, recallPageSeed } from '../server';
-import { runScreenUrl, type RunScreen } from '../session/client';
+import { runScreenUrl, ServerError, type RunScreen } from '../session/client';
 
 /** 閲覧パスワードを確かめる口（ページの Req.getUrlData に渡す URL の前半と appid） */
 export type PasswordCheck = { url: string; appid: string };
@@ -63,7 +63,7 @@ async function fetchScreenScript(screen: RunScreen, signal?: AbortSignal): Promi
   const pageUrl = runScreenUrl(screen);
   const page = await fetch(pageUrl, { credentials: 'include', signal });
   if (landedOnLogin(page)) throw new SessionExpiredError();
-  if (!page.ok) throw new PageSecretsUnavailableError();
+  if (!page.ok) throw new ServerError(`HTTP ${page.status}`);
   const id = (await textWithin(page)).match(/<input type="hidden" id="formId" value="([\w-]+)"/)?.[1];
   if (!id) throw new PageSecretsUnavailableError();
   const query = `appid=${encodeURIComponent(screen.app)}&formid=${encodeURIComponent(screen.form)}&id=${encodeURIComponent(id)}&_=${Date.now()}`;
@@ -73,7 +73,7 @@ async function fetchScreenScript(screen: RunScreen, signal?: AbortSignal): Promi
     signal,
   });
   if (landedOnLogin(res)) throw new SessionExpiredError();
-  if (!res.ok) throw new PageSecretsUnavailableError();
+  if (!res.ok) throw new ServerError(`HTTP ${res.status}`);
   return textWithin(res);
 }
 

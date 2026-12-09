@@ -51,6 +51,8 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
   const [healthNote, setHealthNote] = useState('');
   const { busy, run } = useWrite();
   const typing = useRef<number | null>(null);
+  // 手で打った欄（端末の歩数で書き換えない。読み終わる前に打ち終えた欄も）
+  const touched = useRef(new Set<number>());
   const valuesRef = useRef(values);
   useEffect(() => {
     valuesRef.current = values;
@@ -72,7 +74,7 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
         const n = read[k];
         if (n === null) return;
         if (n > 0) found = true;
-        if (typing.current === i) return;
+        if (typing.current === i || touched.current.has(i)) return;
         if (n > stepsOfText(next[i])) {
           next[i] = String(n);
           filled.push(shortDate(d));
@@ -133,6 +135,7 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
               setValues((now) => now.map((v, k) => (k === i && v !== '' ? String(stepsOfText(v)) : v)));
             }}
             onChangeText={(text) => {
+              touched.current.add(i);
               setValues((now) => now.map((v, k) => (k === i ? text.replace(/[^0-9]/g, '') : v)));
               setDirty(true);
             }}

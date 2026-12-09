@@ -121,7 +121,10 @@ export type SubmitResult = { applyNo: number };
  * 確かめ・申請の行・代休の付与の更新・承認依頼のメールを 1 つのトランザクションで行う
  */
 export async function submitApply(session: Session, person: TimsPerson, draft: ApplyDraft, first: Approver, second: Approver | null, now: Date = new Date()): Promise<SubmitResult> {
-  if (session.demo) return demo.submitDemoApply(person, draft, first, second, now);
+  if (session.demo) {
+    checkDraft(draft);
+    return demo.submitDemoApply(person, draft, first, second, now);
+  }
   const stamp = nowStamp(now);
   const today = todayString(now);
   return inTransaction(TIMS_APPLY, TABLES, async (w) => {
@@ -168,20 +171,28 @@ async function applyUrl(kind: string, query: string, read: ReadOptions): Promise
   return timsUrl(form, query);
 }
 
+/** 入力だけで分かる確かめ（サーバーに聞かない。デモもここは通す） */
+function checkDraft(draft: ApplyDraft): void {
+  const f = fieldsOf(draft.form, draft.kind);
+  if (!draft.from) throw new ApplyError('日付を入れてください');
+  if (!draft.reason.trim()) throw new ApplyError('理由を入れてください');
+  if (draft.reason.length > 255 || draft.remarks.length > 255) throw new ApplyError('理由と備考は 255 文字までです');
+  if (f.to && !draft.to) throw new ApplyError('終わりの日を入れてください');
+  if ((f.tmFrom && !draft.tmFrom) || (f.tmTo && !draft.tmTo)) throw new ApplyError('時刻を入れてください');
+  if (f.transfer && !draft.transferDate) throw new ApplyError('休日出勤日を入れてください');
+  if (f.to && draft.to < draft.from) throw new ApplyError('日付が不正です');
+  // 開始と終了が同じ（0 分）の申請も止める
+  if (f.tmFrom && f.tmTo && draft.tmFrom >= draft.tmTo) throw new ApplyError('時刻が不正です');
+}
+
 /** 申請の前の確かめ（ページの各画面の processData）。書く列（種類ごとの列）と、代休で使う付与の日 */
 async function checkNewApply(person: TimsPerson, draft: ApplyDraft, read: ReadOptions): Promise<{ row: WriteRow; compGrant: string | null }> {
   const { form, from } = draft;
   const f = fieldsOf(form, draft.kind);
   const empNo = person.empNo;
   if (!person.email) throw new ApplyError('社員情報に不備があるため、申請できません');
-  if (!from) throw new ApplyError('日付を入れてください');
-  if (!draft.reason.trim()) throw new ApplyError('理由を入れてください');
-  if (draft.reason.length > 255 || draft.remarks.length > 255) throw new ApplyError('理由と備考は 255 文字までです');
-  if (f.to && !draft.to) throw new ApplyError('終わりの日を入れてください');
-  if ((f.tmFrom && !draft.tmFrom) || (f.tmTo && !draft.tmTo)) throw new ApplyError('時刻を入れてください');
-  if (f.transfer && !draft.transferDate) throw new ApplyError('休日出勤日を入れてください');
-  if (f.to && draft.to < from) throw new ApplyError('日付が不正です');
-  if (f.tmTo && draft.tmFrom > draft.tmTo) throw new ApplyError('時刻が不正です');
+  checkDraft(draft);
+
 
   const days = f.to ? daysOfRange(from, draft.to) : [from];
   const types = await workTypes(person, form === 'frmApply_hurikyu' ? [...days, draft.transferDate] : days, read);

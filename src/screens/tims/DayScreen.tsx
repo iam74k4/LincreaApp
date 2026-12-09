@@ -1,6 +1,5 @@
 // 日の登録（ページの frmAttendanceDtl「勤怠実績登録」）: 出勤・退勤・休憩・休暇・工数（プロジェクトと作業内訳）・備考。
 // 確かめの文と書く値は今のページと同じ（src/attendance/timsRules.ts の validateDay、timsSource.ts の saveDay）。
-import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
@@ -8,13 +7,14 @@ import { deleteDay, findProject, loadCopy, loadDay, loadTimsMe, loadWorkContents
 import { draftWorkMinutes, fixedContentOf, hhmm, hm, minutesOf, packBreaks, validateDay, type DayDraft } from '../../attendance/timsRules';
 import { Button, Field, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
 import { dateLabel, SearchField, SelectField, TimeField, type Found } from '../../components/ui/pickers';
-import { useServerData, useWithSession } from '../../components/ui/useServerData';
+import { type LoadFailure, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
 import { assignmentOn } from '../../employee/assignment';
 import { useColors } from '../../core/theme';
 import type { ProjectLine } from '../../models/attendance';
 import { useSession } from '../../session/SessionContext';
+import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 
 const MAX_LINES = 6;
 const EMPTY_LINE: ProjectLine = { projectNo: '', projectName: '', contentId: '', contentName: '', telework: false, minutes: 0, remark: '' };
@@ -36,7 +36,7 @@ export function DayScreen({ date, empNo }: { date: string; empNo?: string }) {
   );
   if (state.data) {
     const { form, contents } = state.data;
-    return <DayEditor key={JSON.stringify(form.draft) + form.exists} form={form} contents={contents} refreshing={state.refreshing} onRefresh={state.refresh} />;
+    return <DayEditor key={JSON.stringify(form.draft) + form.exists} form={form} contents={contents} refreshing={state.refreshing} onRefresh={state.refresh} failure={state.failure} onRetry={state.reload} />;
   }
   return (
     <Screen>
@@ -47,12 +47,29 @@ export function DayScreen({ date, empNo }: { date: string; empNo?: string }) {
   );
 }
 
-function DayEditor({ form, contents, refreshing, onRefresh }: { form: DayForm; contents: { id: string; major: string; mid: string; name: string }[]; refreshing: boolean; onRefresh: () => void }) {
+function DayEditor({
+  form,
+  contents,
+  refreshing,
+  onRefresh,
+  failure,
+  onRetry,
+}: {
+  form: DayForm;
+  contents: { id: string; major: string; mid: string; name: string }[];
+  refreshing: boolean;
+  onRefresh: () => void;
+  /** 引いて読み直したときの失敗（前の中身は出したまま、上に知らせる） */
+  failure: LoadFailure | null;
+  onRetry: () => void;
+}) {
   const c = useColors();
   const { session } = useSession();
   const withSession = useWithSession();
-  const { busy, run } = useWrite();
-  const [d, setD] = useState<DayDraft>(() => ({ ...form.draft, lines: form.draft.lines.length > 0 ? form.draft.lines : [{ ...EMPTY_LINE }] }));
+  const { busy, run, guard } = useWrite();
+  const [initial] = useState<DayDraft>(() => ({ ...form.draft, lines: form.draft.lines.length > 0 ? form.draft.lines : [{ ...EMPTY_LINE }] }));
+  const [d, setD] = useState<DayDraft>(initial);
+  const { leave } = useUnsavedGuard(JSON.stringify(d) !== JSON.stringify(initial));
   const ro = form.readOnly;
   const set = (patch: Partial<DayDraft>) => setD((x) => ({ ...x, ...patch }));
   const fullDay = d.leave1 !== '' && !d.leave1TimeUnit;
@@ -107,7 +124,7 @@ function DayEditor({ form, contents, refreshing, onRefresh }: { form: DayForm; c
     const ok = await run('勤怠実績登録', () => saveDay(session!, form, draft));
     if (!ok) return;
     await notify('勤怠実績登録', '登録しました');
-    router.back();
+    leave();
   };
 
   const remove = async () => {
@@ -115,7 +132,7 @@ function DayEditor({ form, contents, refreshing, onRefresh }: { form: DayForm; c
     const ok = await run('勤怠実績登録', () => deleteDay(session!, form));
     if (!ok) return;
     await notify('勤怠実績登録', '削除しました');
-    router.back();
+    leave();
   };
 
   const copy = async () => {
@@ -129,15 +146,18 @@ function DayEditor({ form, contents, refreshing, onRefresh }: { form: DayForm; c
 
   const footer = ro ? null : (
     <View style={styles.footer}>
-      {form.exists ? <Button title="削除" kind="destructive" onPress={remove} disabled={busy} /> : null}
+      {form.exists ? <Button title="削除" kind="destructive" onPress={guard(remove)} disabled={busy} /> : null}
       <View style={styles.grow}>
-        <Button title="登録する" onPress={save} busy={busy} />
+        <Button title="登録する" onPress={guard(save)} busy={busy} />
       </View>
     </View>
   );
 
   return (
     <Screen refreshing={refreshing} onRefresh={onRefresh} footer={footer}>
+      <Loaded data={form} failure={failure} loading={false} onRetry={onRetry}>
+        {() => null}
+      </Loaded>
       <Section title={dateLabel(form.date)}>
         <Row first label="勤務体系" value={form.workType} />
         {form.lateLabels.map((l) => (
@@ -231,7 +251,7 @@ function DayEditor({ form, contents, refreshing, onRefresh }: { form: DayForm; c
         <Field first label="備考" value={d.remarks} onChangeText={(t) => set({ remarks: t })} editable={!ro} maxLength={255} multiline />
       </Section>
 
-      {!ro && form.copyFrom ? <Button title={`${dateLabel(form.copyFrom)} から写す`} kind="secondary" onPress={copy} disabled={busy} /> : null}
+      {!ro && form.copyFrom ? <Button title={`${dateLabel(form.copyFrom)} から写す`} kind="secondary" onPress={guard(copy)} disabled={busy} /> : null}
     </Screen>
   );
 }
