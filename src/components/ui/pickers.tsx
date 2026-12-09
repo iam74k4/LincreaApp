@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import * as Haptics from 'expo-haptics';
 import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassView } from 'expo-glass-effect';
 
@@ -138,10 +138,11 @@ export function Sheet({
       onRequestClose={onClose}
       onDismiss={MODAL_REPORTS_DISMISS ? () => closedRef.current?.() : undefined}
     >
-      <View style={[styles.sheet, { backgroundColor: c.background }]}>
+      {/* 上の余白は、シートが状態バーに重なるときだけ付く（Android 15 からは端まで描くので重なる。iPhone のシートは重ならず 0） */}
+      <SafeAreaView edges={['top']} style={[styles.sheet, { backgroundColor: c.background }]}>
         {head}
         <OnGlass>{children}</OnGlass>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
@@ -236,27 +237,33 @@ export function Calendar({ value, onPick, min, max }: { value: string; onPick: (
           </Text>
         ))}
       </View>
+      {/* 7 日ずつの行に分ける（幅の % で折り返すと、Android は丸めで 7 つめが次の行へ落ちる） */}
       <View style={styles.grid}>
-        {cells.map((d, i) => {
-          if (!d) return <View key={`e${i}`} style={styles.cell} />;
-          const out = (min && d < min) || (max && d > max);
-          const selected = d === value;
-          return (
-            <Pressable
-              key={d}
-              onPress={() => onPick(d)}
-              disabled={Boolean(out)}
-              accessibilityRole="button"
-              accessibilityLabel={dateLabel(d)}
-              accessibilityState={{ selected, disabled: Boolean(out) }}
-              style={styles.cell}
-            >
-              <View style={[styles.day, selected && { backgroundColor: c.accent }, !selected && d === today && { borderWidth: 1, borderColor: c.accent }]}>
-                <Text style={[styles.dayText, { color: selected ? c.onAccent : out ? c.separator : i % 7 === 0 ? c.danger : i % 7 === 6 ? c.accent : c.text }]}>{Number(d.slice(8))}</Text>
-              </View>
-            </Pressable>
-          );
-        })}
+        {Array.from({ length: Math.ceil(cells.length / 7) }, (_, r) => (
+          <View key={r} style={styles.gridRow}>
+            {cells.slice(r * 7, r * 7 + 7).map((d, j) => {
+              const i = r * 7 + j;
+              if (!d) return <View key={`e${i}`} style={styles.cell} />;
+              const out = (min && d < min) || (max && d > max);
+              const selected = d === value;
+              return (
+                <Pressable
+                  key={d}
+                  onPress={() => onPick(d)}
+                  disabled={Boolean(out)}
+                  accessibilityRole="button"
+                  accessibilityLabel={dateLabel(d)}
+                  accessibilityState={{ selected, disabled: Boolean(out) }}
+                  style={styles.cell}
+                >
+                  <View style={[styles.day, selected && { backgroundColor: c.accent }, !selected && d === today && { borderWidth: 1, borderColor: c.accent }]}>
+                    <Text style={[styles.dayText, { color: selected ? c.onAccent : out ? c.separator : i % 7 === 0 ? c.danger : i % 7 === 6 ? c.accent : c.text }]}>{Number(d.slice(8))}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -448,6 +455,8 @@ function Wheel({ values, value, onPick, name }: { values: { label: string; value
   const at = useRef(startIndex);
   const [scrollY] = useState(() => new Animated.Value(startIndex * DIAL_ROW));
   const rows = useMemo(() => Array.from({ length: copies * n }, (_, i) => values[i % n]), [copies, n, values]);
+  // 止まる位置は、行ごとの位置で渡す（snapToInterval は Android で画素に丸めた幅を足していくので、遠い行ほどずれる）
+  const stops = useMemo(() => rows.map((_, i) => i * DIAL_ROW), [rows]);
 
   // 真ん中に来た値が変わったら、選んだことにして、小さく震える
   useEffect(() => {
@@ -465,7 +474,10 @@ function Wheel({ values, value, onPick, name }: { values: { label: string; value
     const i = Math.round(y / DIAL_ROW);
     const k = ((i % n) + n) % n;
     const centered = mid * n + k;
+    // 真ん中の写しへ戻す。Android は 1 行（44）がちょうどの画素にならず、遠い行ほど止まる所が半行ずれるので、
+    // 同じ行でも、ずれていれば行にぴったり合わせ直す
     if (centered !== i) ref.current?.scrollTo({ y: centered * DIAL_ROW, animated: false });
+    else if (Math.abs(y - i * DIAL_ROW) > 0.5) ref.current?.scrollTo({ y: i * DIAL_ROW, animated: true });
     at.current = centered;
   };
   const step = (d: number) => {
@@ -490,7 +502,7 @@ function Wheel({ values, value, onPick, name }: { values: { label: string; value
       <Animated.ScrollView
         ref={ref}
         showsVerticalScrollIndicator={false}
-        snapToInterval={DIAL_ROW}
+        snapToOffsets={stops}
         decelerationRate="fast"
         contentOffset={{ x: 0, y: startIndex * DIAL_ROW }}
         onLayout={() => ref.current?.scrollTo({ y: at.current * DIAL_ROW, animated: false })}
@@ -626,8 +638,9 @@ const styles = StyleSheet.create({
   calTitle: { fontSize: 18, fontWeight: '600' },
   week: { flexDirection: 'row', marginTop: 8 },
   weekDay: { flex: 1, textAlign: 'center', fontSize: 13, fontWeight: '600' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 },
-  cell: { width: `${100 / 7}%`, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
+  grid: { marginTop: 4 },
+  gridRow: { flexDirection: 'row' },
+  cell: { flex: 1, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
   day: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   dayText: { fontSize: 17 },
   clear: { alignItems: 'center', padding: 20 },

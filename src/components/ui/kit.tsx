@@ -468,7 +468,8 @@ const styles = StyleSheet.create({
   buttonText: { fontSize: 17, fontWeight: '600' },
   glassText: { paddingHorizontal: 20 },
   dim: { opacity: 0.55 },
-  fieldLabel: { fontSize: 17, width: 96 },
+  // 幅は 96 から。字の幅は端末で違う（Android は広く、12/10（木）が 96 で折れる）ので、見出しの長さまで伸ばす
+  fieldLabel: { fontSize: 17, minWidth: 96, maxWidth: '60%', marginRight: 8 },
   fieldInput: { flex: 1, fontSize: 17, paddingVertical: 4 },
   fieldRight: { textAlign: 'right' },
   fieldNumber: { fontVariant: ['tabular-nums'] },

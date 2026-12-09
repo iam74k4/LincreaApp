@@ -2,6 +2,7 @@
 // 第1承認者は承認ルートの 1 次を入れておく。第2承認者は勤務表の申請だけルートの 2 次を入れておく（空なら第1承認者だけで終わる）。
 import { useCallback, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { defaultApprovers, type Candidate } from '../../attendance/approverRules';
 import { loadApproverCandidates } from '../../attendance/timsSource';
@@ -31,9 +32,10 @@ export function ApproverSheet(props: Props) {
   return (
     <Modal visible={props.visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={props.onClose}>
       {/* シートの中のボタンは、浮かせるボタン（ガラス） */}
-      <View style={[styles.fill, { backgroundColor: c.background }]}>
+      {/* 状態バーに重なるとき（Android 15 から）だけ、上をあける */}
+      <SafeAreaView edges={['top']} style={[styles.fill, { backgroundColor: c.background }]}>
         <OnGlass>{props.visible ? <ApproverForm {...props} /> : null}</OnGlass>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
