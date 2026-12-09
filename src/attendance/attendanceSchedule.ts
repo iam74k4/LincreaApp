@@ -2,7 +2,7 @@
 // 端末の部品を使わない計算だけを置く（テストできるように）。
 
 /**
- * 月（'2026-11'）ごとの、日ごとの状態。1日1文字で、1日から順に並べる（勤務表のページが知らせる。src/webview/page/timsSkin.ts の reportDays）
+ * 月（'2026-11'）ごとの、日ごとの状態。1日1文字で、1日から順に並べる（勤務表の画面が知らせる。src/screens/tims/AttendanceScreen.tsx）
  *   u: 未登録の勤務日  o: 休日  r: 登録した日（休暇も）  -: 分からない
  */
 export type AttendanceDays = Record<string, string>;
@@ -22,11 +22,7 @@ function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-/** その月の日数（'2026-02' → 28） */
-export function daysInMonth(month: string): number {
-  const [year, m] = month.split('-').map(Number);
-  return new Date(year, m, 0).getDate();
-}
+export { daysInMonth } from '../core/calendar';
 
 function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -93,6 +89,11 @@ function holidaysOf(year: number): Set<string> {
   }
   holidayCache.set(year, all);
   return all;
+}
+
+/** 日本の祝日・振替休日・国民の休日か（勤怠の休日の判定に使う。会社の休日は s_holiday の表で別に見る） */
+export function isNationalHoliday(date: Date): boolean {
+  return holidaysOf(date.getFullYear()).has(`${date.getMonth() + 1}-${date.getDate()}`);
 }
 
 /**

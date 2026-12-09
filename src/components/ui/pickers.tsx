@@ -1,0 +1,658 @@
+// 選ぶ部品: 日付（月のカレンダー）・選択肢の一覧・時刻（HH:MM）・文字で探して選ぶ一覧。依存を足さずに、RN の部品だけで作る。
+// 日付は 'YYYY-MM-DD'、時刻は 'HH:MM' の文字でやりとりする（空は ''）。
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import * as Haptics from 'expo-haptics';
+import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { GlassView } from 'expo-glass-effect';
+
+import { useGlass } from '../GlassButton';
+import { Button, OnGlass } from './kit';
+import { Icon } from '../../platform/icons';
+import { MODAL_REPORTS_DISMISS } from '../../platform/modal';
+import { sizes, useColors } from '../../core/theme';
+
+const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
+
+/** 'YYYY-MM-DD' を「2026/12/09(水)」にする */
+export function dateLabel(date: string): string {
+  if (!date) return '';
+  const [y, m, d] = date.split('-').map(Number);
+  const w = new Date(y, m - 1, d).getDay();
+  return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}(${WEEK[w]})`;
+}
+
+function iso(y: number, m0: number, d: number): string {
+  const dt = new Date(y, m0, d);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+/** 見出しと、押すとシートを開く欄（カードの1行） */
+export function PickerRow({ label, value, placeholder, onPress, first, disabled }: { label: string; value: string; placeholder: string; onPress: () => void; first?: boolean; disabled?: boolean }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}、${value || placeholder}`}
+      style={({ pressed }) => [styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }, pressed && { backgroundColor: c.pressed }]}
+    >
+      <Text style={[styles.label, { color: c.text }]}>{label}</Text>
+      <Text style={[styles.value, { color: value ? c.text : c.textSecondary }]} numberOfLines={1}>
+        {value || placeholder}
+      </Text>
+      {!disabled ? <Icon name="chevron-down" size={13} weight="semibold" tintColor={c.textSecondary} /> : null}
+    </Pressable>
+  );
+}
+
+export function Sheet({
+  visible,
+  title,
+  onClose,
+  onClosed,
+  compact,
+  children,
+}: {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  /** 閉じ終えた（確かめ〔Alert〕を出してよい。src/platform/modal.ts） */
+  onClosed?: () => void;
+  /** 中身の高さだけの、下からのシートにする（日付・時刻。後ろの画面が見えたまま選べる。後ろを押すと閉じる） */
+  compact?: boolean;
+  children: ReactNode;
+}) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const glass = useGlass();
+  // 小さいシートは、後ろを暗くしながら（フェード）、中身を下から出す
+  const [rise] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!compact || !visible) return;
+    rise.setValue(0);
+    Animated.timing(rise, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [compact, visible, rise]);
+  const closedRef = useRef(onClosed);
+  useEffect(() => {
+    closedRef.current = onClosed;
+  }, [onClosed]);
+  const wasVisible = useRef(visible);
+  // 閉じ終えた知らせが届かない端末では、隠したときに知らせる
+  useEffect(() => {
+    if (wasVisible.current && !visible && !MODAL_REPORTS_DISMISS) closedRef.current?.();
+    wasVisible.current = visible;
+  }, [visible]);
+  const head = (
+    <View style={styles.sheetHead}>
+      <Text style={[styles.sheetTitle, { color: c.text }]} accessibilityRole="header">
+        {title}
+      </Text>
+      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="閉じる" hitSlop={12}>
+        <Icon name="close" size={17} weight="semibold" tintColor={c.text} />
+      </Pressable>
+    </View>
+  );
+  if (compact) {
+    return (
+      <Modal
+        visible={visible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={onClose}
+        onDismiss={MODAL_REPORTS_DISMISS ? () => closedRef.current?.() : undefined}
+      >
+        <View style={styles.compactBack}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="閉じる" accessibilityRole="button" />
+          {/* iOS 26 の小さいシートと同じく、下と左右を少しあけて浮かせる。ガラスが使えれば地を Liquid Glass に */}
+          <Animated.View
+            accessibilityViewIsModal
+            style={[styles.compactWrap, { marginBottom: Math.max(8, insets.bottom - 20) }, { transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [400, 0] }) }] }]}
+          >
+            {glass ? (
+              <GlassView glassEffectStyle="regular" style={styles.compactCard}>
+                {head}
+                <OnGlass>{children}</OnGlass>
+              </GlassView>
+            ) : (
+              // ダークでは地と同じ黒なので、細い線で縁を見せる
+              <View style={[styles.compactCard, styles.compactPlain, { backgroundColor: c.background, borderColor: c.separator }]}>
+                {head}
+                <OnGlass>{children}</OnGlass>
+              </View>
+            )}
+          </Animated.View>
+        </View>
+      </Modal>
+    );
+  }
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+      onDismiss={MODAL_REPORTS_DISMISS ? () => closedRef.current?.() : undefined}
+    >
+      {/* 上の余白は、シートが状態バーに重なるときだけ付く（Android 15 からは端まで描くので重なる。iPhone のシートは重ならず 0） */}
+      <SafeAreaView edges={['top']} style={[styles.sheet, { backgroundColor: c.background }]}>
+        {head}
+        <OnGlass>{children}</OnGlass>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+/** 日付の欄。押すと月のカレンダーが開く */
+export function DateField({
+  label,
+  value,
+  onChange,
+  first,
+  min,
+  max,
+  allowClear,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (date: string) => void;
+  first?: boolean;
+  min?: string;
+  max?: string;
+  allowClear?: boolean;
+  disabled?: boolean;
+}) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <PickerRow label={label} value={dateLabel(value)} placeholder="選ぶ" onPress={() => setOpen(true)} first={first} disabled={disabled} />
+      <Sheet compact visible={open} title={label} onClose={() => setOpen(false)}>
+        <Calendar
+          value={value}
+          min={min}
+          max={max}
+          onPick={(d) => {
+            onChange(d);
+            setOpen(false);
+          }}
+        />
+        {allowClear && value ? (
+          <Pressable
+            onPress={() => {
+              onChange('');
+              setOpen(false);
+            }}
+            accessibilityRole="button"
+            style={styles.clear}
+          >
+            <Text style={[styles.clearText, { color: c.danger }]}>日付を消す</Text>
+          </Pressable>
+        ) : null}
+      </Sheet>
+    </>
+  );
+}
+
+/** 月のカレンダー（前の月・次の月へ送れる） */
+export function Calendar({ value, onPick, min, max }: { value: string; onPick: (date: string) => void; min?: string; max?: string }) {
+  const c = useColors();
+  const start = value || iso(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+  const [year, setYear] = useState(Number(start.slice(0, 4)));
+  const [month0, setMonth0] = useState(Number(start.slice(5, 7)) - 1);
+  const today = iso(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+  const cells = useMemo(() => {
+    const first = new Date(year, month0, 1).getDay();
+    const days = new Date(year, month0 + 1, 0).getDate();
+    const list: (string | null)[] = Array.from({ length: first }, () => null);
+    for (let d = 1; d <= days; d++) list.push(iso(year, month0, d));
+    while (list.length % 7) list.push(null);
+    return list;
+  }, [year, month0]);
+  const move = (delta: number) => {
+    const d = new Date(year, month0 + delta, 1);
+    setYear(d.getFullYear());
+    setMonth0(d.getMonth());
+  };
+  return (
+    <View style={styles.calendar}>
+      <View style={styles.calHead}>
+        <Pressable onPress={() => move(-1)} accessibilityRole="button" accessibilityLabel="前の月" hitSlop={12}>
+          <Icon name="back" size={18} weight="semibold" tintColor={c.accent} />
+        </Pressable>
+        <Text style={[styles.calTitle, { color: c.text }]}>{`${year}年${month0 + 1}月`}</Text>
+        <Pressable onPress={() => move(1)} accessibilityRole="button" accessibilityLabel="次の月" hitSlop={12}>
+          <Icon name="chevron-forward" size={18} weight="semibold" tintColor={c.accent} />
+        </Pressable>
+      </View>
+      <View style={styles.week}>
+        {WEEK.map((w, i) => (
+          <Text key={w} style={[styles.weekDay, { color: i === 0 ? c.danger : i === 6 ? c.accent : c.textSecondary }]}>
+            {w}
+          </Text>
+        ))}
+      </View>
+      {/* 7 日ずつの行に分ける（幅の % で折り返すと、Android は丸めで 7 つめが次の行へ落ちる） */}
+      <View style={styles.grid}>
+        {Array.from({ length: Math.ceil(cells.length / 7) }, (_, r) => (
+          <View key={r} style={styles.gridRow}>
+            {cells.slice(r * 7, r * 7 + 7).map((d, j) => {
+              const i = r * 7 + j;
+              if (!d) return <View key={`e${i}`} style={styles.cell} />;
+              const out = (min && d < min) || (max && d > max);
+              const selected = d === value;
+              return (
+                <Pressable
+                  key={d}
+                  onPress={() => onPick(d)}
+                  disabled={Boolean(out)}
+                  accessibilityRole="button"
+                  accessibilityLabel={dateLabel(d)}
+                  accessibilityState={{ selected, disabled: Boolean(out) }}
+                  style={styles.cell}
+                >
+                  <View style={[styles.day, selected && { backgroundColor: c.accent }, !selected && d === today && { borderWidth: 1, borderColor: c.accent }]}>
+                    <Text style={[styles.dayText, { color: selected ? c.onAccent : out ? c.separator : i % 7 === 0 ? c.danger : i % 7 === 6 ? c.accent : c.text }]}>{Number(d.slice(8))}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export type Option<V extends string> = { value: V; label: string; detail?: string };
+
+/** 選択肢の欄。押すと一覧が開く */
+export function SelectField<V extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  first,
+  placeholder = '選ぶ',
+  disabled,
+}: {
+  label: string;
+  value: V | '';
+  options: readonly Option<V>[];
+  onChange: (value: V) => void;
+  first?: boolean;
+  placeholder?: string;
+  disabled?: boolean;
+}) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const current = options.find((o) => o.value === value);
+  return (
+    <>
+      <PickerRow label={label} value={current?.label ?? ''} placeholder={placeholder} onPress={() => setOpen(true)} first={first} disabled={disabled} />
+      <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
+        <ScrollView contentContainerStyle={styles.options}>
+          <View style={[styles.card, { backgroundColor: c.card }]}>
+            {options.map((o, i) => (
+              <Pressable
+                key={o.value}
+                onPress={() => {
+                  onChange(o.value);
+                  setOpen(false);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: o.value === value }}
+                accessibilityLabel={[o.label, o.detail].filter(Boolean).join('、')}
+                style={({ pressed }) => [styles.option, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }, pressed && { backgroundColor: c.pressed }]}
+              >
+                <View style={styles.optionText}>
+                  <Text style={[styles.optionLabel, { color: c.text }]}>{o.label}</Text>
+                  {o.detail ? <Text style={[styles.optionDetail, { color: c.textSecondary }]}>{o.detail}</Text> : null}
+                </View>
+                {o.value === value ? <Icon name="check" size={16} weight="semibold" tintColor={c.accent} /> : null}
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
+      </Sheet>
+    </>
+  );
+}
+
+/** 探して選ぶ一覧の1件 */
+export type Found<T> = { key: string; label: string; detail?: string; value: T };
+
+/**
+ * 文字で探して選ぶ欄（プロジェクト・承認者など）。押すとシートが開き、打った文字で search を呼ぶ（空の文字でも呼ぶ）。
+ * search の失敗は、シートの中に文を出す
+ */
+export function SearchField<T>({
+  label,
+  value,
+  search,
+  onPick,
+  first,
+  placeholder = '選ぶ',
+  hint = '名前で探す',
+  disabled,
+}: {
+  label: string;
+  value: string;
+  search: (text: string, signal: AbortSignal) => Promise<Found<T>[]>;
+  onPick: (value: T) => void;
+  first?: boolean;
+  placeholder?: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [state, setState] = useState<{ items: Found<T>[]; error: string; loading: boolean }>({ items: [], error: '', loading: false });
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setState((s) => ({ ...s, loading: true, error: '' }));
+      search(text, controller.signal).then(
+        (items) => !controller.signal.aborted && setState({ items, error: '', loading: false }),
+        (e: unknown) => !controller.signal.aborted && setState({ items: [], error: e instanceof Error ? e.message : String(e), loading: false }),
+      );
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, text, search]);
+  return (
+    <>
+      <PickerRow label={label} value={value} placeholder={placeholder} onPress={() => setOpen(true)} first={first} disabled={disabled} />
+      <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
+        <View style={styles.searchBox}>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder={hint}
+            placeholderTextColor={c.textSecondary}
+            autoCorrect={false}
+            autoCapitalize="none"
+            clearButtonMode="while-editing"
+            returnKeyType="search"
+            accessibilityLabel={hint}
+            style={[styles.searchInput, { backgroundColor: c.card, color: c.text }]}
+          />
+        </View>
+        <ScrollView contentContainerStyle={styles.options} keyboardShouldPersistTaps="handled">
+          {state.loading ? <ActivityIndicator style={styles.searchSpinner} /> : null}
+          {state.error ? <Text style={[styles.searchNote, { color: c.danger }]}>{state.error}</Text> : null}
+          {!state.loading && !state.error && state.items.length === 0 ? <Text style={[styles.searchNote, { color: c.textSecondary }]}>見つかりません</Text> : null}
+          {state.items.length > 0 ? (
+            <View style={[styles.card, { backgroundColor: c.card }]}>
+              {state.items.map((o, i) => (
+                <Pressable
+                  key={o.key}
+                  onPress={() => {
+                    onPick(o.value);
+                    setOpen(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={[o.label, o.detail].filter(Boolean).join('、')}
+                  style={({ pressed }) => [styles.option, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }, pressed && { backgroundColor: c.pressed }]}
+                >
+                  <View style={styles.optionText}>
+                    <Text style={[styles.optionLabel, { color: c.text }]}>{o.label}</Text>
+                    {o.detail ? <Text style={[styles.optionDetail, { color: c.textSecondary }]}>{o.detail}</Text> : null}
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </ScrollView>
+      </Sheet>
+    </>
+  );
+}
+
+/** 分 → 'HH:MM' */
+function hhmmOf(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/** 'HH:MM' → 分（空・読めないときは null） */
+function minutesIn(text: string): number | null {
+  const m = text.trim().match(/^(\d{1,2}):(\d{2})$/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+/** いまの時刻を 5 分に丸めた分（終わりの時刻を空から開いたときの始めの値。いま帰る） */
+export function nowMinutes(now: Date = new Date()): number {
+  return Math.min(23 * 60 + 55, now.getHours() * 60 + Math.round(now.getMinutes() / 5) * 5);
+}
+
+const DIAL_ROW = 44;
+/** 時刻・時間の上限（24:00） */
+const DIAL_MAX = 24 * 60;
+const DIAL_SHOWN = 5;
+
+/**
+ * 回して選ぶ列（ダイヤル）。端で止まらず、ぐるぐる回る（59 の下に 00。iPhone の時刻の選び方と同じ）。
+ * 同じ並びを何回も続けて置き、止まったら真ん中の並びの同じ値へ、見た目を変えずに移る。
+ * 真ん中に来た値が変わるたびに、小さく震えて知らせる
+ */
+function Wheel({ values, value, onPick, name }: { values: { label: string; value: number }[]; value: number; onPick: (v: number) => void; name: string }) {
+  const c = useColors();
+  const n = values.length;
+  const copies = Math.max(5, Math.ceil(12000 / (n * DIAL_ROW))) | 1;
+  const mid = Math.floor(copies / 2);
+  // 始めの位置は、開いたときの値で一度だけ決める（回すたびに value が変わっても、位置を動かし直さない）
+  const [startIndex] = useState(() => mid * n + Math.max(0, values.findIndex((v) => v.value === value)));
+  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const at = useRef(startIndex);
+  const [scrollY] = useState(() => new Animated.Value(startIndex * DIAL_ROW));
+  const rows = useMemo(() => Array.from({ length: copies * n }, (_, i) => values[i % n]), [copies, n, values]);
+  // 止まる位置は、行ごとの位置で渡す（snapToInterval は Android で画素に丸めた幅を足していくので、遠い行ほどずれる）
+  const stops = useMemo(() => rows.map((_, i) => i * DIAL_ROW), [rows]);
+
+  // 真ん中に来た値が変わったら、選んだことにして、小さく震える
+  useEffect(() => {
+    const id = scrollY.addListener(({ value: y }) => {
+      const i = Math.round(y / DIAL_ROW);
+      if (i === at.current || i < 0 || i >= rows.length) return;
+      at.current = i;
+      void Haptics.selectionAsync().catch(() => undefined);
+      onPick(rows[i].value);
+    });
+    return () => scrollY.removeListener(id);
+  }, [scrollY, rows, onPick]);
+
+  const settle = (y: number) => {
+    const i = Math.round(y / DIAL_ROW);
+    const k = ((i % n) + n) % n;
+    const centered = mid * n + k;
+    // 真ん中の写しへ戻す。Android は 1 行（44）がちょうどの画素にならず、遠い行ほど止まる所が半行ずれるので、
+    // 同じ行でも、ずれていれば行にぴったり合わせ直す
+    if (centered !== i) ref.current?.scrollTo({ y: centered * DIAL_ROW, animated: false });
+    else if (Math.abs(y - i * DIAL_ROW) > 0.5) ref.current?.scrollTo({ y: i * DIAL_ROW, animated: true });
+    at.current = centered;
+  };
+  const step = (d: number) => {
+    const k = (((at.current + d) % n) + n) % n;
+    const i = mid * n + k;
+    at.current = i;
+    ref.current?.scrollTo({ y: i * DIAL_ROW, animated: true });
+    onPick(values[k].value);
+  };
+
+  return (
+    <View
+      style={styles.wheel}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={name}
+      accessibilityValue={{ text: values.find((v) => v.value === value)?.label }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+    >
+      <View pointerEvents="none" style={[styles.wheelBand, { backgroundColor: c.card }]} />
+      <Animated.ScrollView
+        ref={ref}
+        showsVerticalScrollIndicator={false}
+        snapToOffsets={stops}
+        decelerationRate="fast"
+        contentOffset={{ x: 0, y: startIndex * DIAL_ROW }}
+        onLayout={() => ref.current?.scrollTo({ y: at.current * DIAL_ROW, animated: false })}
+        contentContainerStyle={{ paddingVertical: ((DIAL_SHOWN - 1) / 2) * DIAL_ROW }}
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+        onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
+        onScrollEndDrag={(e) => {
+          // はじかずに指を離したとき（惰性がない）は、ここで止まる
+          if (!e.nativeEvent.velocity?.y) settle(e.nativeEvent.contentOffset.y);
+        }}
+      >
+        {rows.map((v, i) => {
+          const range = [(i - 2) * DIAL_ROW, i * DIAL_ROW, (i + 2) * DIAL_ROW];
+          return (
+            <Animated.View
+              key={i}
+              style={[
+                styles.wheelItem,
+                {
+                  opacity: scrollY.interpolate({ inputRange: range, outputRange: [0.3, 1, 0.3], extrapolate: 'clamp' }),
+                  transform: [
+                    { perspective: 600 },
+                    { rotateX: scrollY.interpolate({ inputRange: range, outputRange: ['-50deg', '0deg', '50deg'], extrapolate: 'clamp' }) },
+                  ],
+                },
+              ]}
+            >
+              <Text style={[styles.wheelText, { color: c.text }]}>{v.label}</Text>
+            </Animated.View>
+          );
+        })}
+      </Animated.ScrollView>
+    </View>
+  );
+}
+
+/**
+ * 時刻・時間の欄。押すと、キーボードではなく、時と分を回して選ぶシートを出す（前の版の勤怠のダイヤルと同じ）。
+ * 空の欄を開いたときは startAt（分）から始める。時は 0〜24。ページと同じく 24:00 が上限（ページの chkTime は、越えると
+ * 「入力時刻の上限は24:00です。」と出して 24:00 に直す）なので、24 時を選んだら分は 00 にする。
+ * duration は時刻ではなく長さ（工数の時間: 「2 時間 30 分」と読む）
+ */
+export function TimeField({
+  label,
+  value,
+  onChange,
+  first,
+  disabled,
+  startAt = 9 * 60,
+  duration,
+}: {
+  label: string;
+  value: string;
+  onChange: (time: string) => void;
+  first?: boolean;
+  disabled?: boolean;
+  startAt?: number;
+  duration?: boolean;
+}) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState(0);
+  const begin = () => {
+    const cur = minutesIn(value);
+    setPicked(Math.min(DIAL_MAX, cur ?? Math.max(0, startAt)));
+    setOpen(true);
+  };
+  const h = Math.floor(picked / 60);
+  const m = picked % 60;
+  const hours = useMemo(() => Array.from({ length: 25 }, (_, i) => ({ label: duration ? String(i) : String(i).padStart(2, '0'), value: i })), [duration]);
+  const minutes = useMemo(() => Array.from({ length: 60 }, (_, i) => ({ label: String(i).padStart(2, '0'), value: i })), []);
+  const shown = duration && value ? `${Number(value.slice(0, value.indexOf(':')))}:${value.slice(-2)}` : value;
+  return (
+    <>
+      <PickerRow label={label} value={shown} placeholder="--:--" onPress={begin} first={first} disabled={disabled} />
+      <Sheet compact visible={open} title={label} onClose={() => setOpen(false)}>
+        {open ? (
+          <View style={styles.dial}>
+            <Wheel name={duration ? '時間' : '時'} values={hours} value={h} onPick={(v) => setPicked((p) => v * 60 + (p % 60))} />
+            <Text style={[styles.dialSep, { color: c.text }]}>{duration ? '時間' : ':'}</Text>
+            <Wheel name="分" values={minutes} value={m} onPick={(v) => setPicked((p) => Math.floor(p / 60) * 60 + v)} />
+            {duration ? <Text style={[styles.dialSep, { color: c.text }]}>分</Text> : null}
+          </View>
+        ) : null}
+        <View style={styles.dialFoot}>
+          <Button
+            title="決定"
+            onPress={() => {
+              setOpen(false);
+              const t = hhmmOf(Math.min(DIAL_MAX, picked));
+              if (t !== value) onChange(t);
+            }}
+          />
+          {value ? (
+            <Pressable
+              onPress={() => {
+                setOpen(false);
+                onChange('');
+              }}
+              accessibilityRole="button"
+              style={styles.clear}
+            >
+              <Text style={[styles.clearText, { color: c.danger }]}>{duration ? '時間を消す' : '時刻を消す'}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </Sheet>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { minHeight: 50, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  label: { fontSize: 17, width: 110 },
+  value: { flex: 1, fontSize: 17, textAlign: 'right' },
+  dial: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginTop: 24 },
+  dialSep: { fontSize: 22, fontWeight: '600', marginHorizontal: 8 },
+  dialFoot: { padding: 16, gap: 4 },
+  wheel: { flex: 1, height: DIAL_ROW * DIAL_SHOWN, justifyContent: 'center' },
+  wheelBand: { position: 'absolute', left: 0, right: 0, top: ((DIAL_SHOWN - 1) / 2) * DIAL_ROW, height: DIAL_ROW, borderRadius: 10 },
+  wheelItem: { height: DIAL_ROW, alignItems: 'center', justifyContent: 'center' },
+  wheelText: { fontSize: 24, fontVariant: ['tabular-nums'] },
+  sheet: { flex: 1 },
+  compactBack: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  compactWrap: { marginHorizontal: 8 },
+  compactCard: { borderRadius: 36, overflow: 'hidden', paddingBottom: 16 },
+  compactPlain: { borderWidth: StyleSheet.hairlineWidth },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 20 },
+  sheetTitle: { fontSize: 20, fontWeight: '700' },
+  calendar: { paddingHorizontal: 12 },
+  calHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 8 },
+  calTitle: { fontSize: 18, fontWeight: '600' },
+  week: { flexDirection: 'row', marginTop: 8 },
+  weekDay: { flex: 1, textAlign: 'center', fontSize: 13, fontWeight: '600' },
+  grid: { marginTop: 4 },
+  gridRow: { flexDirection: 'row' },
+  cell: { flex: 1, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
+  day: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  dayText: { fontSize: 17 },
+  clear: { alignItems: 'center', padding: 20 },
+  clearText: { fontSize: 17, fontWeight: '600' },
+  options: { padding: 16, paddingBottom: 40 },
+  card: { borderRadius: sizes.cardRadius, overflow: 'hidden' },
+  option: { minHeight: 50, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  optionText: { flex: 1, gap: 2 },
+  optionLabel: { fontSize: 17 },
+  optionDetail: { fontSize: 13 },
+  searchBox: { paddingHorizontal: 16, paddingBottom: 4 },
+  searchInput: { fontSize: 17, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  searchSpinner: { marginVertical: 16 },
+  searchNote: { fontSize: 15, textAlign: 'center', paddingVertical: 16 },
+});

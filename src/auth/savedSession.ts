@@ -6,8 +6,8 @@
 // 次の起動では、サーバーのログインがまだ有効か確かめてから、この控えで画面を戻す。
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { landedOnLogin, rememberCsrf } from '../api/ezcraft/server';
-import { NetworkError, serverFetch, textWithin } from '../api/http';
+import { landedOnLogin, rememberCsrf } from '../server/ezcraft/serverRules';
+import { NetworkError, serverFetch, textWithin } from '../server/http';
 import { SERVER_URL } from '../core/config';
 import { cognitoPoolOf, logout, type CognitoPool, type Session } from './login';
 

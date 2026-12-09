@@ -10,7 +10,6 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 import { AppState } from 'react-native';
 
 import { DEMO_SESSION, isDemoSession, rememberDemo, wasDemo } from '../demo/demoAccount';
-import { resetDemo } from '../demo/demoStore';
 import { forgetCachedApps } from '../myApps/myAppsCache';
 import { attendanceRemindersFor, forgetAttendanceReminders } from '../attendance/attendanceReminder';
 import { forgetServerLogin, type Session } from '../auth/login';
@@ -18,13 +17,8 @@ import { forgetCognitoTokens, loadCognitoStorage } from '../auth/cognitoStorage'
 import { faceIdFailureMessage, loginWithFaceId } from '../auth/faceId';
 import { forgetPayslipPassword } from '../auth/payslipPassword';
 import { clearSavedSession, restoreSession, saveSession } from '../auth/savedSession';
+import { lockPayslips } from '../payslip/payslipSource';
 import { discardOld } from '../platform/files';
-import { forgetAllLaunches } from '../shortcuts/launch';
-import { stopApplyQueue } from '../shortcuts/openShortcut';
-import { forgetAllAppData } from '../webview/appDataCache';
-import { resetSaves, restoreSaves } from '../webview/backgroundSaves';
-import { forgetAllHandoffs } from '../webview/handoff';
-import { forgetAllInitApps, forgetInitAppTexts } from '../webview/initAppCache';
 
 /**
  * 入り直した結果:
@@ -61,7 +55,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     sessionRef.current = session;
   }, [session]);
 
-  // 受け取った明細などのファイルを、残しすぎない（起動したとき・アプリが裏に回ったときに、古いものを消す。src/platform/files.ts）
+  // 受け取った住民税の通知書などのファイルを、残しすぎない（起動したとき・アプリが裏に回ったときに、古いものを消す。src/platform/files.ts）
   useEffect(() => {
     discardOld();
     const sub = AppState.addEventListener('change', (state) => {
@@ -95,8 +89,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // 確かめたときに着いたログイン画面から、Cognito の設定を読めていれば、それを使う（ログイン画面を読み直さない）
         const faceId = await loginWithFaceId(result.pool, result.saved?.username ?? null);
         if (faceId.ok) {
-          forgetAllAppData();
-          forgetInitAppTexts();
           restored = faceId.session;
           attendanceRemindersFor(faceId.session.username);
           saveSession(faceId.session);
@@ -112,10 +104,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = useCallback((next: Session) => {
-    forgetAllAppData(); // 前にログインしていた人の控え（近道のため）は使わない
-    forgetInitAppTexts(); // 画面の定義の控えにも、前のログインの記録が入っている
     attendanceRemindersFor(next.username); // 前の人の勤怠の通知が残っていたら消す
-    restoreSaves(next.username); // ログインが切れる前の、まだ見ていない保存の結果を出す（同じ人なら）
     setSession(next);
     // 審査用のデモは、ユーザー名を控えない（次の起動でサーバーに確かめに行かないように。デモの印だけを覚える）
     if (isDemoSession(next)) rememberDemo(true);
@@ -128,23 +117,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback((options?: { byUser?: boolean }) => {
     forgetCognitoTokens(); // メモリに置いていたトークンも消す
     forgetServerLogin(); // なりすまし防止の合言葉も
-    forgetAllAppData();
-    forgetAllInitApps(); // 画面の定義の控えと、裏で読む画面の覚え書き
-    forgetAllHandoffs(); // 画面から画面へ渡していた、開いた元のデータ（ログインした人の情報が入る）
-    forgetAllLaunches(); // 近道で次の画面に引き継いでいた、押す段と入れておく値
-    stopApplyQueue(); // まとめて申請の残り
-    discardOld(true); // 受け取った明細などのファイルも残さない
-    // 裏で続けていた保存の知らせも消す。ログインが切れて戻るときは、まだ見ていない結果（保存の失敗など）を預かっておき、
-    // 同じ人がログインし直したら出す（気づかないうちに消えると、退勤が未登録のままなのに気づけない）
-    resetSaves(options?.byUser ? null : (sessionRef.current?.username ?? null));
+    lockPayslips(); // 閲覧パスワードで開いた明細も、閉じる
+    discardOld(true); // 受け取った住民税の通知書などのファイルも残さない
     forgetAttendanceReminders(); // 勤怠登録の通知の予約と、覚えていた勤務表の状態も消す
     forgetCachedApps(); // マイアプリの一覧の控えも
     // 使う人がログアウトしたときは、明細のパスワード（イントラのパスワード）も消す。ログアウトが、覚えさせたパスワードを消す方法になる。
     // ログインが切れて戻るときは消さない。ログインの Face ID の鍵は、どちらでも残す（次から Face ID でログインできるように。docs/device-testing.md）
     // 審査用のデモからのログアウトでは消さない（デモは明細のパスワードを覚えない。消すと、この端末で前にログインしていた人のものが消える）
     if (options?.byUser && !isDemoSession(sessionRef.current)) forgetPayslipPassword();
-    rememberDemo(false); // 審査用のデモの印と、デモで登録した見本も消す
-    resetDemo();
+    rememberDemo(false); // 審査用のデモの印も消す
     setSession(null);
     clearSavedSession();
   }, []);
@@ -161,9 +142,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (!result.ok) {
             return result.reason === 'offline' ? { status: 'offline' } : { status: 'failed', message: faceIdFailureMessage(result) };
           }
-          // 同じ人でも、画面の定義の控えには前のログインの記録が入っているので、読み直してもらう
-          forgetAllAppData();
-          forgetInitAppTexts();
           return { status: 'ok' };
         })
         .finally(() => {

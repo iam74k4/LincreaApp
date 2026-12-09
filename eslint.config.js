@@ -5,7 +5,7 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*'],
+    ignores: ['dist/*', 'private/*'],
   },
   {
     // ページに入れるスクリプトは、テンプレート文字列（`...`）の中に書いてある。そこで \s のように \ を1つだけ書くと、

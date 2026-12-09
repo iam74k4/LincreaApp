@@ -12,6 +12,12 @@ import { sizes, useColors } from '../core/theme';
  */
 const GLASS = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
+/** いまガラスを使うか（使える端末で、「透明度を下げる」がオフのとき）。ボタンのほか、下の帯やシートの地も、これで決める */
+export function useGlass(): boolean {
+  const reduce = useReduceTransparency();
+  return GLASS && !reduce;
+}
+
 /** 「透明度を下げる」の設定を見る（オンのときはガラスにしない） */
 function useReduceTransparency(): boolean {
   const [reduce, setReduce] = useState(false);
@@ -33,13 +39,15 @@ type Props = {
   accessibilityLabel: string;
   busy?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** ガラスに透かす色。null は色のないガラス（ガラスでないときは、カードの色で塗る）。省くと差し色 */
+  tint?: string | null;
   children: ReactNode;
 };
 
-export function GlassButton({ onPress, disabled, accessibilityLabel, busy, style, children }: Props) {
+export function GlassButton({ onPress, disabled, accessibilityLabel, busy, style, tint, children }: Props) {
   const c = useColors();
-  const reduce = useReduceTransparency();
-  const glass = GLASS && !reduce;
+  const glass = useGlass();
+  const color = tint === undefined ? c.accent : tint;
   return (
     <Pressable
       onPress={onPress}
@@ -51,11 +59,11 @@ export function GlassButton({ onPress, disabled, accessibilityLabel, busy, style
     >
       {({ pressed }) =>
         glass ? (
-          <GlassView glassEffectStyle="regular" tintColor={c.accent} isInteractive style={styles.body}>
+          <GlassView glassEffectStyle="regular" tintColor={color ?? undefined} isInteractive={!disabled} style={[styles.body, disabled && styles.off]}>
             {children}
           </GlassView>
         ) : (
-          <View style={[styles.body, { backgroundColor: c.accent }, (pressed || disabled) && styles.dim]}>{children}</View>
+          <View style={[styles.body, { backgroundColor: color ?? c.card }, (pressed || disabled) && styles.dim]}>{children}</View>
         )
       }
     </Pressable>
@@ -72,5 +80,9 @@ const styles = StyleSheet.create({
   },
   dim: {
     opacity: 0.8,
+  },
+  // 押せないガラスは、薄くする（ガラスは押しても暗くならないので、押せるものと見分ける）
+  off: {
+    opacity: 0.45,
   },
 });

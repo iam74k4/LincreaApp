@@ -42,8 +42,6 @@ runs:
       run: npx expo lint
     - shell: bash
       run: npm test -- --ci
-    - shell: bash
-      run: npm run check:pages
 
     # 使う Xcode を決める。リポジトリの変数 XCODE_APP（Settings → Secrets and variables → Actions → Variables。
     # 例 /Applications/Xcode_26.2.app）があれば、それを使う。なければ、実行環境の決まりの Xcode（GitHub が環境を新しくすると変わる）。

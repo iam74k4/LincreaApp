@@ -1,9 +1,9 @@
-// マイアプリの一覧（src/api/ezcraft/myApps.ts）: なりすまし防止の合言葉（CSRF トークン）を覚えて、/main/ を読み直さないこと。
+// マイアプリの一覧（src/server/ezcraft/myApps.ts）: なりすまし防止の合言葉（CSRF トークン）を覚えて、/main/ を読み直さないこと。
 import { fetch as expoFetch } from 'expo/fetch';
 
-import { forgetCsrf, rememberCsrf } from '../api/ezcraft/server';
-import { NetworkError, TimeoutError } from '../api/http';
-import { fetchMyApps } from '../api/ezcraft/myApps';
+import { forgetCsrf, rememberCsrf } from '../server/ezcraft/serverRules';
+import { NetworkError, TimeoutError } from '../server/http';
+import { fetchMyApps } from '../server/ezcraft/myApps';
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 const mockedFetch = expoFetch as jest.MockedFunction<typeof expoFetch>;

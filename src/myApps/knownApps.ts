@@ -13,7 +13,12 @@ export type KnownApp = {
   icon: IconName;
   /** 一覧に並べる順（小さいほど上。よく使うものを上に） */
   order: number;
+  /** アプリの画面（RN）。ないアプリ（管理者向けなど）は、マイアプリで「Web で使ってください」と知らせる */
+  route?: NativeRoute;
 };
+
+/** RN で作り替えたアプリの最初の画面 */
+export type NativeRoute = '/tims' | '/health' | '/qualifications' | '/payslip' | '/tax-notice' | '/walk';
 
 export const KNOWN_APPS: Record<string, KnownApp> = {
   L_Tims: {
@@ -21,36 +26,42 @@ export const KNOWN_APPS: Record<string, KnownApp> = {
     subtitle: '勤務表・各種申請',
     icon: 'clock-person',
     order: 1,
+    route: '/tims',
   },
   L_Payslip: {
     name: '給与・賞与明細',
     subtitle: '毎月の明細を見る',
     icon: 'yen',
     order: 2,
+    route: '/payslip',
   },
   L_Payslip_Juminzei: {
     name: '住民税の通知書',
     subtitle: '特別徴収税額の通知書を取得',
     icon: 'bank',
     order: 4,
+    route: '/tax-notice',
   },
   L_HealthCare: {
     name: '健康診断',
     subtitle: '予約と結果',
     icon: 'heart',
     order: 3,
+    route: '/health',
   },
   L_ITEE: {
     name: '資格取得者の検索',
     subtitle: '情報処理技術者試験',
     icon: 'graduation',
     order: 5,
+    route: '/qualifications',
   },
   YIF_walk_the_talk: {
     name: 'Walk the Talk',
     subtitle: '歩数とポイント',
     icon: 'walk',
     order: 6,
+    route: '/walk',
   },
 };
 

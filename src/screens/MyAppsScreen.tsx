@@ -13,24 +13,19 @@ import {
 } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
 
-import { describeError, NetworkError, SessionExpiredError } from '../api/http';
+import { describeError, NetworkError, SessionExpiredError } from '../server/http';
 import { fetchMyApps } from '../myApps/myAppsSource';
 import type { MyApp } from '../models/myApp';
 import { logout } from '../auth/login';
 import { versionLabel } from '../core/appVersion';
-import { AppDataPrefetch } from '../components/AppDataPrefetch';
 import { MyAppRow } from '../components/MyAppRow';
 import { Icon } from '../platform/icons';
-import { appOrder, displayName } from '../myApps/knownApps';
+import { appOrder, displayName, knownApp } from '../myApps/knownApps';
 import { useSession } from '../session/SessionContext';
 import { isDemoSession } from '../demo/demoAccount';
-import { DEMO_APPS } from '../demo/demoStore';
+import { DEMO_APPS } from '../demo/demoApps';
 import { SHORTCUTS, type Shortcut } from '../shortcuts/shortcuts';
-import { appDataKey, recallAppData, useAppDataVersion } from '../webview/appDataCache';
-import { savesSnapshot } from '../webview/backgroundSaves';
-import { prefetchInitApps, stopPrefetchInitApps } from '../webview/initAppCache';
 import { loadCachedApps, saveCachedApps } from '../myApps/myAppsCache';
-import { openShortcutDirect, openShortcutThroughMenu } from '../shortcuts/openShortcut';
 import { sizes, useColors, type Colors } from '../core/theme';
 
 /** アプリがこの数より多いときだけ、検索バーを出す */
@@ -61,7 +56,7 @@ export function MyAppsScreen() {
   // 起動してすぐは、前回の一覧（端末の控え。src/myApps/myAppsCache.ts）を出しておき、サーバーの返事が来たら入れ替える
   // （サーバーに聞き終わるまで、一覧が空のまま待たせない）。聞けなかったときは、控えの一覧は引っ込めて、失敗を出す
   const username = session?.username ?? '';
-  // 審査用のデモ: 一覧は見本（サーバーに聞かない・控えも使わない）。近道はメニューを通さずに見本のページを開く（src/demo/）
+  // 審査用のデモ: 一覧は見本（サーバーに聞かない・控えも使わない）。アプリと近道は、ふつうと同じ画面を開き、各機能が見本のデータを返す（src/demo/）
   const demo = isDemoSession(session);
   const fresh = useRef(false); // サーバーから読んだ一覧を出したか（出したあとは、控えで上書きしない）
   const fromCache = useRef(false); // いま出している一覧が、控えか
@@ -137,27 +132,18 @@ export function MyAppsScreen() {
 
   // この画面が前に出るたびに読み直す。
   //   - 最初に開いたとき
-  //   - アプリ（WebView）から戻ってきたとき
+  //   - アプリの画面から戻ってきたとき
   //   - ホーム画面などから、このアプリに戻ってきたとき（この画面が出ている間だけ見張る）
   // Web で追加・変更されたアプリが、開き直さなくても反映される。
-  const [focused, setFocused] = useState(true);
-  const [prefetchFailed, setPrefetchFailed] = useState(false); // 近道の下準備がうまくいかなかった（下の ④）
-  const [pending, setPending] = useState<Shortcut | null>(null); // 下準備を待っている近道
-  const pendingRef = useRef<Shortcut | null>(null);
   useFocusEffect(
     useCallback(() => {
       focusedRef.current = true;
-      setFocused(true);
-      setPrefetchFailed(false); // 前にうまくいかなかった下準備も、画面に戻ってきたらもう一度
       fetchAndShow();
       const subscription = AppState.addEventListener('change', (state) => {
         if (state === 'active') fetchAndShow();
       });
       return () => {
         focusedRef.current = false;
-        setFocused(false);
-        pendingRef.current = null;
-        setPending(null);
         subscription.remove();
       };
     }, [fetchAndShow]),
@@ -188,78 +174,14 @@ export function MyAppsScreen() {
     () => (query.trim() ? [] : SHORTCUTS.filter((s) => apps?.some((app) => app.logicName === s.app && app.isAvailable))),
     [apps, query],
   );
-  // 近道の下準備: メニューの App.data の控えがなければ、マイアプリを見ているあいだに裏で作る（AppDataPrefetch）。
-  // 控えがあれば、近道はメニューを開かずに行き先を直接開く（メニューの1画面〜2画面ぶん速い）
-  const appDataVersion = useAppDataVersion();
-  const menu = shortcuts[0] ?? null; // 近道はどれも同じメニュー（TiMS のトップ）から
-  const menuReady = useMemo(
-    () => (menu ? recallAppData(appDataKey(menu.app, menu.form)) !== null : false),
-    // 控えが変わったら（appDataVersion）測り直す。控えは古くなると（1時間・日付が変わる）使えなくなるが、そのときは
-    // 知らせが来ないので、マイアプリが前に出るたびにも（focused）測り直す
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [menu, appDataVersion, focused],
-  );
-  const prefetching = !demo && menu !== null && focused && !menuReady && !prefetchFailed;
-  // よく使う画面の定義（initApp）を、マイアプリを見ているあいだに裏で読んでおく（src/webview/initAppCache.ts）。
-  //   - 一覧の読み込みと取り合わないよう、少し待ってから
-  //   - 近道の下準備（AppDataPrefetch）が終わってから。下準備のページもメニューの定義を読んで控えに入れるので、
-  //     同時に始めると、同じ定義を2回読む
-  //   - マイアプリから離れたら、やめる（開いた画面が自分で読む定義と、通信を取り合わないように）
-  useFocusEffect(
-    useCallback(() => {
-      if (prefetching || demo) return;
-      const timer = setTimeout(() => {
-        prefetchInitApps();
-      }, 1500);
-      return () => {
-        clearTimeout(timer);
-        stopPrefetchInitApps();
-      };
-    }, [prefetching, demo]),
-  );
 
   // 続けて押しても（二度押し）、画面は1枚だけ開く
   const lastOpenAt = useRef(0);
 
   const openShortcut = (shortcut: Shortcut) => {
-    if (isDoubleTap(lastOpenAt) || pendingRef.current) return;
-    if (demo) {
-      router.push({ pathname: '/run/[app]/[form]', params: { app: shortcut.app, form: shortcut.direct.form, title: shortcut.title } });
-      return;
-    }
-    const appData = recallAppData(appDataKey(shortcut.app, shortcut.form));
-    if (appData) {
-      openDirect(shortcut, appData);
-      return;
-    }
-    if (prefetching) {
-      // 下準備がもうすぐ終わるので、待ってから直接開く（終わったら onPrefetched。待ちすぎたらメニュー経由で）
-      pendingRef.current = shortcut;
-      setPending(shortcut);
-      setTimeout(() => {
-        if (pendingRef.current !== shortcut) return;
-        pendingRef.current = null;
-        setPending(null);
-        setPrefetchFailed(true);
-        openThroughMenu(shortcut);
-      }, 12000);
-      return;
-    }
-    openThroughMenu(shortcut);
+    if (isDoubleTap(lastOpenAt)) return;
+    router.push(shortcut.route);
   };
-  const onPrefetched = (ok: boolean) => {
-    if (!ok) setPrefetchFailed(true);
-    const waiting = pendingRef.current;
-    if (!waiting) return;
-    pendingRef.current = null;
-    setPending(null);
-    const appData = recallAppData(appDataKey(waiting.app, waiting.form));
-    if (appData) openDirect(waiting, appData);
-    else openThroughMenu(waiting);
-  };
-  // 行き先の画面を直接開く / 控えがないときはメニューを裏で開いて進む（src/shortcuts/openShortcut.ts）
-  const openDirect = (shortcut: Shortcut, appData: string) => openShortcutDirect(shortcut, appData);
-  const openThroughMenu = (shortcut: Shortcut) => openShortcutThroughMenu(shortcut);
 
   // ⑤ 行を押したら、そのアプリを開く
   const openApp = (app: MyApp) => {
@@ -268,20 +190,16 @@ export function MyAppsScreen() {
       Alert.alert('起動できません', 'このアプリは稼働していないため起動できません。');
       return;
     }
-    router.push({
-      pathname: '/run/[app]/[form]',
-      params: { app: app.logicName, form: app.formName, title: displayName(app).name },
-    });
+    const route = knownApp(app.logicName)?.route;
+    if (!route) {
+      // 社員が使うアプリは、すべてこのアプリの画面にした。ほか（管理者が PC で使うものなど）は、EZCraft の Web で使う
+      Alert.alert(displayName(app).name, 'このアプリは、パソコンの EZCraft（Web）で使ってください。');
+      return;
+    }
+    router.push(route);
   };
 
   const confirmLogout = () => {
-    // 保存（登録・削除など）を裏で続けているあいだは、ログアウトしない。画面ごとページが消えて保存が途中で切れ、
-    // 書きかけがサーバーに残って、次の保存が待たされるため（src/webview/backgroundSaves.ts）
-    const running = savesSnapshot().current;
-    if (running) {
-      Alert.alert('保存しています', `${running.title}の保存が終わってから、ログアウトしてください。`);
-      return;
-    }
     const who = session?.username ? `${session.username} から` : '';
     Alert.alert('ログアウト', `${who}ログアウトしますか？`, [
       { text: 'キャンセル', style: 'cancel' },
@@ -318,9 +236,6 @@ export function MyAppsScreen() {
           ),
         }}
       />
-      {prefetching && menu && (
-        <AppDataPrefetch app={menu.app} form={menu.form} ready={menu.ready} onDone={onPrefetched} />
-      )}
       {/* 大きな見出しが縮む動きのために、一覧はこの画面のいちばん外側に置く */}
       <FlatList
         style={styles.list}
@@ -329,11 +244,7 @@ export function MyAppsScreen() {
         renderItem={({ item, index }) => (
           <MyAppRow app={item} onPress={() => openApp(item)} first={index === 0} last={index === visibleApps.length - 1} />
         )}
-        ItemSeparatorComponent={() => (
-          <View style={styles.separatorRow}>
-            <View style={styles.separator} />
-          </View>
-        )}
+        ItemSeparatorComponent={RowSeparator}
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
           apps ? (
@@ -370,11 +281,7 @@ export function MyAppsScreen() {
                       accessibilityHint={shortcut.subtitle}
                     >
                       <View style={styles.shortcutIcon}>
-                        {pending?.key === shortcut.key ? (
-                          <ActivityIndicator size="small" color={c.iconGlyph} />
-                        ) : (
-                          <Icon name={shortcut.icon} size={24} weight="medium" tintColor={c.iconGlyph} />
-                        )}
+                        <Icon name={shortcut.icon} size={24} weight="medium" tintColor={c.iconGlyph} />
                       </View>
                       {/* 大きい文字の設定でも、名前を「残業…」と切らない。入りきらないときだけ、この欄の文字を縮める */}
                       <Text style={styles.shortcutTitle} numberOfLines={1} adjustsFontSizeToFit>
@@ -410,6 +317,24 @@ export function MyAppsScreen() {
 }
 
 // ---- この画面の中だけで使う小さな部品 ----
+
+/** 行の間の線。カードの地の上に、アイコンの右（文字の頭）から引く（描くたびに作り直さない部品にする） */
+function RowSeparator() {
+  const c = useColors();
+  return (
+    <View style={[separatorStyles.row, { backgroundColor: c.card }]}>
+      <View style={[separatorStyles.line, { backgroundColor: c.separator }]} />
+    </View>
+  );
+}
+
+const separatorStyles = StyleSheet.create({
+  row: { marginHorizontal: 16 },
+  line: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 60, // 16（左の余白）+ 30（アイコン）+ 14（すきま）
+  },
+});
 
 function EmptyState({
   styles,
@@ -457,7 +382,7 @@ function createStyles(c: Colors) {
     listContent: {
       paddingBottom: 32,
     },
-    // 審査用のデモの知らせ（デモのページの上の知らせと同じ色）
+    // 審査用のデモの知らせ（気づくように、黄色の地）
     demoNote: {
       marginHorizontal: 16,
       marginTop: 12,
@@ -513,16 +438,6 @@ function createStyles(c: Colors) {
     shortcutTitle: {
       fontSize: 12,
       color: c.text,
-    },
-    // 行の間の線。カードの地の上に、アイコンの右（文字の頭）から引く
-    separatorRow: {
-      marginHorizontal: 16,
-      backgroundColor: c.card,
-    },
-    separator: {
-      height: StyleSheet.hairlineWidth,
-      marginLeft: 60, // 16（左の余白）+ 30（アイコン）+ 14（すきま）
-      backgroundColor: c.separator,
     },
     empty: {
       marginTop: 64,

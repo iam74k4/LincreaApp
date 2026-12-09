@@ -4,9 +4,10 @@
 //   7 app/          ルート（画面を出すだけ）
 //   6 screens/      画面
 //   5 components/   画面の部品
-//   4 myApps/ shortcuts/ attendance/ session/ demo/   機能（相手の API に依存しない）
-//   3 auth/ webview/                             ログインの流れ / EZCraft のページとの連携
-//   2 api/                                       外部 API（http.ts は共通。相手ごとに api/<相手>/）
+//   4 myApps/ shortcuts/ attendance/ session/ demo/ employee/ health/ payslip/ walk/ qualifications/ apply/ approval/
+//                                                機能（相手の API に依存しない）
+//   3 auth/                                      ログインの流れ
+//   2 server/                                    サーバーとのやり取り（http.ts は共通。相手ごとに server/<相手>/。表と列の名前・SQL はここだけ）
 //   1 models/ platform/ core/ shims/             相手に依存しない型 / 端末ごとの部品 / 設定・時計・テーマ
 import { readdirSync, readFileSync } from 'fs';
 import { dirname, join, relative, resolve } from 'path';
@@ -24,9 +25,15 @@ const LAYERS: Record<string, number> = {
   attendance: 4,
   session: 4,
   demo: 4,
+  employee: 4,
+  health: 4,
+  payslip: 4,
+  walk: 4,
+  qualifications: 4,
+  apply: 4,
+  approval: 4,
   auth: 3,
-  webview: 3,
-  api: 2,
+  server: 2,
   models: 1,
   platform: 1,
   core: 1,
@@ -94,15 +101,15 @@ test('下の層から、上の層を使わない', () => {
   expect(upward).toEqual([]);
 });
 
-/** 外部 API の相手ごとのフォルダ（src/api/<相手>/ の中）のファイルか */
+/** 外部 API の相手ごとのフォルダ（src/server/<相手>/ の中）のファイルか */
 const isProviderFile = (p: string) => {
-  const r = relative(join(SRC, 'api'), p);
+  const r = relative(join(SRC, 'server'), p);
   return !r.startsWith('..') && r.includes('/');
 };
-/** 相手ごとのフォルダを直接使ってよいファイル: 外部 API そのもの・ログインの流れ・EZCraft のページとの連携・機能の「取り先」（*Source.ts） */
-const mayUseProvider = (p: string) => ['api', 'auth', 'webview'].includes(layerOf(p)) || /Source\.tsx?$/.test(p);
+/** 相手ごとのフォルダを直接使ってよいファイル: 外部 API そのもの・ログインの流れ・機能の「取り先」（*Source.ts） */
+const mayUseProvider = (p: string) => ['server', 'auth'].includes(layerOf(p)) || /Source\.tsx?$/.test(p);
 
-test('外部 API の相手ごとのフォルダ（src/api/<相手>/）は、決まったところからしか使わない（画面・機能は *Source.ts を通す）', () => {
+test('外部 API の相手ごとのフォルダ（src/server/<相手>/）は、決まったところからしか使わない（画面・機能は *Source.ts を通す）', () => {
   const direct = imports
     .filter((i) => i.target && isProviderFile(i.target) && !mayUseProvider(i.from))
     .map((i) => `${rel(i.from)} -> ${rel(i.target!)}`);
@@ -111,16 +118,6 @@ test('外部 API の相手ごとのフォルダ（src/api/<相手>/）は、決�
 
 test('画面の側（app・screens・components）には、*Source.ts を置かない（取り先は機能のフォルダで決める）', () => {
   expect(files.filter((f) => UI.has(layerOf(f)) && /Source\.tsx?$/.test(f)).map(rel)).toEqual([]);
-});
-
-test('ページに入れるスクリプト（src/webview/page/）は、React・React Native・Expo を使わない（ページの中で動く文字を作るだけ）', () => {
-  const page = join(SRC, 'webview', 'page');
-  const runtime = imports
-    .filter((i) => i.from.startsWith(page) && !i.typeOnly)
-    // 外の部品（パッケージ）と、page/ の外のファイル（AsyncStorage などを読み込むことがある）。page/ の外は型だけ使ってよい
-    .filter((i) => !i.target || !i.target.startsWith(page))
-    .map((i) => `${rel(i.from)} -> ${i.spec}`);
-  expect(runtime).toEqual([]);
 });
 
 test('実行時に読み込み合う（循環する）ファイルがない（型だけの import は数えない）', () => {
@@ -144,4 +141,12 @@ test('実行時に読み込み合う（循環する）ファイルがない（�
   };
   for (const f of files) if (!state.has(f)) visit(f);
   expect(cycles).toEqual([]);
+});
+
+test('表と列の名前は server/ の外に出さない（書く行の型 WriteRow を使わない・t_ で始まる表の名前を書かない）', () => {
+  const outside = files.filter((f) => layerOf(f) !== 'server');
+  const rowType = imports.filter((i) => layerOf(i.from) !== 'server' && /\bWriteRow\b/.test(readFileSync(i.from, 'utf8'))).map((i) => rel(i.from));
+  const tableNames = outside.filter((f) => /['"`]t_[a-z][a-z0-9_]*['"`]/.test(readFileSync(f, 'utf8'))).map(rel);
+  expect([...new Set(rowType)]).toEqual([]);
+  expect(tableNames).toEqual([]);
 });

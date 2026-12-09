@@ -6,7 +6,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-import { NetworkError } from '../api/http';
+import { NetworkError } from '../server/http';
 import { loginWithRefreshToken, RefreshExpiredError } from '../auth/login';
 import { biometry, disableFaceId, enableFaceId, faceIdFailureMessage, faceIdUser, loginWithFaceId, renewFaceIdToken } from '../auth/faceId';
 
