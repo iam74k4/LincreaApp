@@ -191,6 +191,17 @@ EZCraft の内部の口 ── DB（結合とトランザクションはサー�
 - `react-native-webview` と `patches/react-native-webview+14.0.1.patch`、使わなくなった依存（`react-native-teleport` など）を消す。
 - AGENTS.md・`docs/distribution.md`（審査のデモの説明）・`docs/device-testing.md` を新しい画面に合わせる。
 
+結果（2026-12-09）:
+
+- WebView の部品・デモのページ・スキン・保存の駐車・裏の保存の時間（`modules/background-time`）・ページのスクリプトの確かめと、
+  それだけを試していたテスト（42 本）を消した。`react-native-webview`・`react-native-teleport`・`jsdom`・`tsx` と、WebView の直し（patch）も外した。
+- マイアプリは、RN の画面のあるアプリだけを開く。画面のないアプリ（管理者向けなど）は「パソコンの EZCraft（Web）で使ってください」と出す。
+  近道は RN の画面へ直に進む（`src/shortcuts/shortcuts.ts`）。勤怠登録の通知を押すと、勤務表を開く。
+- デモは、各機能の `*Source.ts` が `src/demo/` の見本を返す形にそろえた（`DEMO_APPS` は `src/demo/demoApps.ts`）。
+- 住民税の通知書のファイルは、OS のプレビューと共有に渡す（`FileScreen` は消した）。
+- 給与明細・住民税・健康診断の画面は、RN の画面でもアプリの切り替え画面に写さない（`usePrivacyScreen`）。
+- 使われなくなった関数（休日出勤の確かめの二重・メールの読み出し・休暇の残りの読み出しなど）を消した。
+
 ## 弱いところと受け止め方
 
 | 弱いところ | 受け止め方 |

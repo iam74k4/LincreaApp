@@ -24,6 +24,7 @@ import {
 } from '../../health/healthSource';
 import type { AgencyKind, CheckupForm } from '../../models/health';
 import { useSession } from '../../session/SessionContext';
+import { usePrivacyScreen } from '../../components/usePrivacyScreen';
 
 /** 画面のもとの行を読み、所属か健診の行がなければ、その旨を出す */
 function useCheckupForm(year: string, kind: FormKind) {
@@ -122,6 +123,7 @@ function Buttons({ children }: { children: ReactNode }) {
 // ─── 予約登録 ───────────────────────────────────────────
 
 export function ReservationScreen({ year }: { year: string }) {
+  usePrivacyScreen('health-reserve');
   const state = useCheckupForm(year, 'reserve');
   return <FormFrame state={state} ready={(form) => <Reservation key={stamp(form)} form={form} state={state} />} />;
 }
@@ -237,6 +239,7 @@ function initialResult(form: CheckupForm): ResultDraft {
 }
 
 export function ResultScreen({ year }: { year: string }) {
+  usePrivacyScreen('health-result');
   const state = useCheckupForm(year, 'result');
   return <FormFrame state={state} ready={(form) => <Result key={stamp(form)} form={form} state={state} />} />;
 }
@@ -342,6 +345,7 @@ function Result({ form, state }: { form: CheckupForm; state: FormState }) {
 // ─── 配偶者受診登録 ─────────────────────────────────────
 
 export function SpouseScreen({ year }: { year: string }) {
+  usePrivacyScreen('health-spouse');
   const state = useCheckupForm(year, 'spouse');
   return <FormFrame state={state} ready={(form) => <Spouse key={stamp(form)} form={form} state={state} />} />;
 }

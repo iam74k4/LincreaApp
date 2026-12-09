@@ -18,12 +18,11 @@ npx expo start              # start the dev server
 npx expo lint               # lint
 npx tsc --noEmit            # typecheck
 npm test                    # unit tests (jest-expo; files in src/__tests__/ named *-test.ts)
-npm run check:pages         # check the scripts injected into EZCraft pages
 npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Run lint, typecheck, `npm test` and `npm run check:pages` before declaring any task done.
+Run lint, typecheck and `npm test` before declaring any task done.
 
 ## Navigation & Routing
 
@@ -33,16 +32,16 @@ Run lint, typecheck, `npm test` and `npm run check:pages` before declaring any t
 
 ## Architecture (layers under `src/`)
 
-A folder may import from its own layer and from lower layers, never from a higher one. `src/__tests__/architecture-test.ts` enforces this (and fails on a file placed outside these folders, on runtime import cycles, on a provider folder under `src/api/` imported from anywhere but `api/`, `auth/`, `webview/` or a feature's `*Source.ts`, and on runtime imports inside `src/webview/page/` of packages or of files outside `page/`).
+A folder may import from its own layer and from lower layers, never from a higher one. `src/__tests__/architecture-test.ts` enforces this (and fails on a file placed outside these folders, on runtime import cycles, and on a provider folder under `src/api/` imported from anywhere but `api/`, `auth/` or a feature's `*Source.ts`).
 
 | Layer | Folders | What lives there |
 | --- | --- | --- |
 | 7 | `app/` | Expo Router routes only. A route wires a screen: it reads params, sets navigator options and passes callbacks; the screen UI lives in `screens/` or `components/`. |
-| 6 | `screens/` | Screens (`LoginScreen`, `MyAppsScreen`). |
-| 5 | `components/` | UI parts. A large part gets its own folder with its hooks (`components/EzcraftWebView/`). |
-| 4 | `myApps/` `shortcuts/` `attendance/` `session/` `demo/` `employee/` | Features. Provider-independent: they work with `models/` types. The only file in a feature that may import a provider folder is its `*Source.ts`. `demo/` is the App Review demo mode (sample data, never touches the server; see below). |
-| 3 | `auth/` `webview/` | The login flow and credential storage / the EZCraft page integration. `webview/page/` builds the scripts and CSS injected into pages (pure string builders, checked by `npm run check:pages`); the rest of `webview/` is the app side (messages from pages, caches, background saves). |
-| 2 | `api/` | External APIs. `api/http.ts` is the transport shared by every API (timeouts, network errors, error text). Each provider has its own folder: `api/ezcraft/`. `api/ezcraft/session/` calls EZCraft's internal endpoints with the login session, the way its pages do (no WebView): `sql` builds the query with escaped values, `pack` wraps the body like the pages, `client` sends it (`getData`). Use-case functions next to it (`api/ezcraft/holidays.ts`) hold the SQL and turn rows into `models/` types. Never log SQL, rows or the passphrase. Plan: `docs/native-architecture.md`. |
+| 6 | `screens/` | Screens (`LoginScreen`, `MyAppsScreen`, and one folder per app: `tims/` `payslip/` `health/` `qualifications/` `walk/`). |
+| 5 | `components/` | UI parts. Shared screen parts and hooks live in `components/ui/` (`kit.tsx`, `pickers.tsx`, `useServerData.ts`, `useWrite.ts`). |
+| 4 | `myApps/` `shortcuts/` `attendance/` `apply/` `approval/` `payslip/` `health/` `qualifications/` `walk/` `session/` `demo/` `employee/` | Features. Provider-independent: they work with `models/` types. The only file in a feature that may import a provider folder is its `*Source.ts`. `demo/` is the App Review demo mode (sample data, never touches the server; see below). |
+| 3 | `auth/` | The login flow and credential storage. |
+| 2 | `api/` | External APIs. `api/http.ts` is the transport shared by every API (timeouts, network errors, error text). Each provider has its own folder: `api/ezcraft/`. `api/ezcraft/session/` calls EZCraft's internal endpoints with the login session, the way its pages do: `sql` builds the query with escaped values, `pack` wraps the body like the pages, `client` sends it (`getData`). Use-case functions next to it (`api/ezcraft/holidays.ts`) hold the SQL and turn rows into `models/` types. Never log SQL, rows or the passphrase. Plan: `docs/native-architecture.md`. |
 | 1 | `models/` `platform/` `core/` `shims/` | Provider-independent data types / per-device adapters / config, clock, theme / Metro shims. |
 
 Adding an external API (e.g. a new REST API next to EZCraft):
@@ -54,7 +53,7 @@ Adding an external API (e.g. a new REST API next to EZCraft):
 
 ## Demo mode (App Review)
 
-TestFlight external testing and App Store review need a way into the app, and no EZCraft account can be given to Apple. Signing in with `DEMO_USERNAME` / `DEMO_PASSWORD` (`src/demo/demoAccount.ts`) opens a demo session (`session.demo`): My Apps lists `DEMO_APPS`, and `RunApp` shows `components/DemoAppView.tsx` (pages built from `src/demo/` with in-memory sample data) instead of `EzcraftWebView`. A demo session never calls the server (no login, list, page load or logout request). When adding a screen or feature that talks to the server, make it skip or fake the call for a demo session, and add the matching demo page if reviewers should see it. Credentials and review notes: `docs/distribution.md`.
+TestFlight external testing and App Store review need a way into the app, and no EZCraft account can be given to Apple. Signing in with `DEMO_USERNAME` / `DEMO_PASSWORD` (`src/demo/demoAccount.ts`) opens a demo session (`session.demo`): My Apps lists `DEMO_APPS` (`src/demo/demoApps.ts`), and each feature's `*Source.ts` returns in-memory sample data from `src/demo/` instead of calling `api/` (writes change only that sample data). A demo session never calls the server (no login, list, read, write or logout request). When adding a screen or feature that talks to the server, make its `*Source.ts` return sample data for a demo session, and add the app to `DEMO_APPS` if reviewers should see it. Credentials and review notes: `docs/distribution.md`.
 
 ## Building and distributing (TestFlight via GitHub Actions — no EAS)
 
@@ -74,6 +73,5 @@ Android (not on Google Play yet): `.github/workflows/android.yml` on an ubuntu r
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
 - Every dependency runs during the signed release builds next to the App Store Connect key (iOS) and the Android upload key, so add one only when an Expo module or a few lines of our own code cannot do the job.
 - A package patched in `patches/` is pinned to the exact patched version in `package.json` (no `~`/`^`). When upgrading it, re-create the patch or drop it if upstream fixed the issue.
-- Our own native code lives only in local Expo modules under `modules/` (`health`: daily steps from HealthKit on iOS and Health Connect on Android, the same functions on both; `background-time`: iOS background time during saves; `ezcraft-cipher`: the PBKDF2, raw DEFLATE and CryptoJS-style AES that wrap bodies for EZCraft's internal endpoints, the same functions on both), each called through one wrapper in `src/platform/` that returns a no-op/`null` when the module is missing (Expo Go, or a device without it). Config plugins of our own live in `plugins/` and are listed in `app.json`.
-- `patches/react-native-webview+14.0.1.patch` makes Android match iOS: `injectedJavaScriptBeforeContentLoaded` runs as a document-start script (`WebViewCompat.addDocumentStartJavaScript`), before the page's own scripts; and a main-frame message reports the page URL as `nativeEvent.url` (upstream reports only the origin, which would make `trustedSenderApp` reject every per-app message). Frames, and every message on old WebViews that fall back to `addJavascriptInterface`, report the origin only (never trusted as an app). Re-check both when upgrading react-native-webview.
-- One codebase for iOS and Android: do not write `{ ios, android }` names or `Platform.OS` branches in screens or data files. A per-device difference lives in exactly one small module that the rest of the code calls by a device-independent name — icons in `src/platform/icons.tsx`, WebView load-error numbers in `src/webview/loadErrors.ts`, the in-app PDF switch `PDF_IN_APP` and `mimeFor` in `src/platform/files.ts`, biometric names, strength and whether saving also asks for biometrics (`saveAsksBiometrics`) in `src/auth/faceId.ts`, Liquid Glass in `src/components/GlassButton.tsx`, save parking `CAN_PARK` in `src/components/SavePark.tsx`, steps and the step source's name (`healthSourceName`, given by the native module) in `src/platform/health.ts`, background time in `src/platform/backgroundTime.ts`, app-switcher privacy in `src/platform/privacyScreen.ts`, the keyboards for ID and password fields (`ID_KEYBOARD`, `PASSWORD_KEYBOARD`) in `src/platform/keyboard.ts`, the build number shown in the version label in `src/core/appVersion.ts`. Prefer asking whether a capability exists (the module returns `null` / `false`) over asking which device it is.
+- Our own native code lives only in local Expo modules under `modules/` (`health`: daily steps from HealthKit on iOS and Health Connect on Android, the same functions on both; `ezcraft-cipher`: the PBKDF2, raw DEFLATE and CryptoJS-style AES that wrap bodies for EZCraft's internal endpoints, the same functions on both), each called through one wrapper in `src/platform/` that returns a no-op/`null` when the module is missing (Expo Go, or a device without it). Config plugins of our own live in `plugins/` and are listed in `app.json`.
+- One codebase for iOS and Android: do not write `{ ios, android }` names or `Platform.OS` branches in screens or data files. A per-device difference lives in exactly one small module that the rest of the code calls by a device-independent name — icons in `src/platform/icons.tsx`, `mimeFor` in `src/platform/files.ts`, biometric names, strength and whether saving also asks for biometrics (`saveAsksBiometrics`) in `src/auth/faceId.ts`, Liquid Glass in `src/components/GlassButton.tsx`, steps and the step source's name (`healthSourceName`, given by the native module) in `src/platform/health.ts`, app-switcher privacy in `src/platform/privacyScreen.ts`, the keyboards for ID and password fields (`ID_KEYBOARD`, `PASSWORD_KEYBOARD`) in `src/platform/keyboard.ts`, the build number shown in the version label in `src/core/appVersion.ts`. Prefer asking whether a capability exists (the module returns `null` / `false`) over asking which device it is.

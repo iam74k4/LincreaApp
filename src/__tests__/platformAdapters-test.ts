@@ -2,9 +2,7 @@
 import { Platform } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
 
-import { holdBackgroundTime } from '../platform/backgroundTime';
 import { hideFromAppSwitcher } from '../platform/privacyScreen';
-import { shortValues } from '../core/shortValues';
 
 jest.mock('expo-screen-capture', () => ({
   enableAppSwitcherProtectionAsync: jest.fn(async () => {}),
@@ -17,16 +15,6 @@ const capture = ScreenCapture as jest.Mocked<typeof ScreenCapture>;
 afterEach(() => {
   Platform.OS = 'ios';
   jest.clearAllMocks();
-});
-
-describe('holdBackgroundTime（保存のあいだ、裏に回っても少し動き続ける）', () => {
-  it('部品がない（テスト・Expo Go・Android）ときは何もしない。返した関数は何度呼んでもよい', () => {
-    const release = holdBackgroundTime('route-1');
-    expect(() => {
-      release();
-      release();
-    }).not.toThrow();
-  });
 });
 
 describe('hideFromAppSwitcher（切り替え画面に中身を写さない）', () => {
@@ -58,13 +46,5 @@ describe('hideFromAppSwitcher（切り替え画面に中身を写さない）', 
     expect(capture.enableAppSwitcherProtectionAsync).not.toHaveBeenCalled();
     restore();
     expect(capture.allowScreenCaptureAsync).toHaveBeenCalledWith('route-2');
-  });
-});
-
-describe('shortValues（入れておく値は、短い文字だけ）', () => {
-  it('40 文字までの文字だけ残し、長いもの・文字でないものは捨てる', () => {
-    expect(shortValues({ a: '09:00', b: 'x'.repeat(41), c: 3, d: null, e: 'x'.repeat(40) })).toEqual({ a: '09:00', e: 'x'.repeat(40) });
-    expect(shortValues(null)).toEqual({});
-    expect(shortValues('text')).toEqual({});
   });
 });

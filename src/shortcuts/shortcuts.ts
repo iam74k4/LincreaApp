@@ -1,11 +1,7 @@
-// マイアプリの上に出す近道。よく使う画面へ、アプリのメニューを飛ばして直接行く。
-//
-// EZCraft の画面は「開いた元の画面」からデータ（App.data。ログインした人など）を受け取って動く。
-//   - メニューの App.data の控えがあれば（src/webview/appDataCache.ts）、行き先の画面を直接開く（速い）
-//   - なければ、メニューの画面を裏で開き、準備ができたらメニューのボタンを順に押して、
-//     開いた画面をメニューと入れ替えて出す（src/components/EzcraftWebView/EzcraftWebView.tsx）。このとき控えができる
-// マイアプリを開いたときに、裏でメニューを読んで控えを作っておく（src/components/AppDataPrefetch.tsx）。
+// マイアプリの上に出す近道。よく使う画面へ、アプリの最初の画面を飛ばして直接行く。
 // 使えるアプリ（マイアプリにあって稼働中のもの）の近道だけを出す。
+import type { Href } from 'expo-router';
+
 import type { IconName } from '../platform/icons';
 
 export type Shortcut = {
@@ -16,18 +12,11 @@ export type Shortcut = {
   short?: string;
   subtitle: string;
   icon: IconName;
-  /** メニューの画面（アプリケーション ID とフォーム ID） */
+  /** この近道を出すのに要るアプリ（アプリケーション ID） */
   app: string;
-  form: string;
-  /** 準備ができたしるし。メニューの画面が App.data にこのデータ（ログインした人など）を読み込んだら、押し始める */
-  ready: string;
-  /** 順に押すボタンの部品 ID（押すたびに次の画面が開く。最後に開いた画面を出す） */
-  steps: string[];
-  /** 直接開くときの行き先の画面と、メニューが渡すのと同じ引数（steps の最後で開く画面） */
-  direct: { form: string; params: Record<string, unknown> };
+  /** 開く画面 */
+  route: Href;
 };
-
-const TIMS = { app: 'L_Tims', form: 'frmLTiMSTop', ready: 'LOGIN_USER' };
 
 export const SHORTCUTS: Shortcut[] = [
   {
@@ -35,9 +24,8 @@ export const SHORTCUTS: Shortcut[] = [
     title: '勤務表',
     subtitle: '毎日の登録',
     icon: 'calendar-clock',
-    ...TIMS,
-    steps: ['frmLTiMSTop_btnAttendance'],
-    direct: { form: 'frmAttendance', params: {} },
+    app: 'L_Tims',
+    route: '/tims',
   },
   {
     key: 'tims-overtime',
@@ -45,9 +33,8 @@ export const SHORTCUTS: Shortcut[] = [
     subtitle: '今日の残業を申請',
     // 勤怠 TiMS（時計と人）と見分けがつくよう、残業はタイマー
     icon: 'timer',
-    ...TIMS,
-    steps: ['frmLTiMSTop_btnApply', 'frmApply_zangyo'],
-    direct: { form: 'frmApply_zangyo', params: { mode: 'new' } },
+    app: 'L_Tims',
+    route: { pathname: '/tims/apply/new', params: { form: 'frmApply_zangyo' } },
   },
   {
     key: 'tims-paid-leave',
@@ -56,18 +43,15 @@ export const SHORTCUTS: Shortcut[] = [
     short: '有給申請',
     subtitle: '申請と残り日数',
     icon: 'sun-beach',
-    ...TIMS,
-    steps: ['frmLTiMSTop_btnApply', 'frmApply_yukyu'],
-    direct: { form: 'frmApply_yukyu', params: { mode: 'new' } },
+    app: 'L_Tims',
+    route: { pathname: '/tims/apply/new', params: { form: 'frmApply_yukyu' } },
   },
   {
     key: 'tims-apply',
-    // 開く画面の題名（src/webview/page/timsSkin.ts の titles.frmApply）と同じ名前
     title: '申請',
     subtitle: 'ほかの申請・状況',
     icon: 'document-add',
-    ...TIMS,
-    steps: ['frmLTiMSTop_btnApply'],
-    direct: { form: 'frmApply', params: {} },
+    app: 'L_Tims',
+    route: '/tims/apply',
   },
 ];

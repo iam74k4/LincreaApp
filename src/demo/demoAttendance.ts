@@ -18,7 +18,6 @@ import {
   type DayDraft,
 } from '../attendance/timsRules';
 import type { AttendanceMonth, DayRecord, LeaveBalance, MonthSummary, ProjectLine, TimsPerson, WorkApply } from '../models/attendance';
-import { DEMO_PERSON, DEMO_USERNAME } from './demoAccount';
 import { DEMO_EMPLOYEE } from './demoEmployee';
 
 export const DEMO_TIMS_PERSON: TimsPerson = {
@@ -225,4 +224,3 @@ export async function applyDemoMonth(month: string): Promise<{ applyNo: number; 
   return { applyNo: 20000001, mailed: true };
 }
 
-export const DEMO_ME = { empNo: DEMO_USERNAME, name: DEMO_PERSON };

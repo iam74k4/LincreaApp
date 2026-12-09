@@ -111,12 +111,6 @@ export async function loadWorkType(session: Session, person: TimsPerson, date: s
   return (await workTypes(person, [date], {}, noFurikyu)).get(date) ?? '';
 }
 
-/** 休日出勤日（代休の元）に、休日に働いた行があるか */
-export async function checkHolidayWork(session: Session, empNo: string, date: string): Promise<boolean> {
-  if (session.demo) return true;
-  return hasHolidayWork(empNo, date);
-}
-
 // ---------------------------------------------------------------- 新規
 
 /** 申請の結果（承認者へのメールは書き込みと一緒に送る） */

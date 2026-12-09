@@ -45,9 +45,6 @@ runs:
     - if: inputs.checks == 'true'
       shell: bash
       run: npm test -- --ci
-    - if: inputs.checks == 'true'
-      shell: bash
-      run: npm run check:pages
 
     # versionCode は、作った時の「1970 年からの分」（例 29412345）。いつも前より大きくなり、Google Play の上限（2,100,000,000）にも届かない。
     # iOS のビルド番号の形（261121.1830）を整数にすると上限を超えるので、使わない。

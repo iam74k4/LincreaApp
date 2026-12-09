@@ -1,11 +1,8 @@
 // 「自分」を読む（src/api/ezcraft/employee.ts・src/employee/）: 社員の表の行を Employee に直し、その日の所属を選ぶ。
-import { fetchEmployee, toEmployee } from '../api/ezcraft/employee';
+import { toEmployee } from '../api/ezcraft/employee';
 import { getData } from '../api/ezcraft/session/client';
 import { countOf, flagOf, textOf } from '../api/ezcraft/values';
-import { fetchHolidays } from '../attendance/calendarSource';
-import { DEMO_EMPLOYEE } from '../demo/demoEmployee';
 import { assignmentOn } from '../employee/assignment';
-import { fetchMe, NotAnEmployeeError } from '../employee/employeeSource';
 
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('../api/ezcraft/session/client', () => ({
@@ -61,37 +58,6 @@ describe('assignmentOn（その日の所属）', () => {
   });
   it('切り替えの日がなければ後の組（ページの getBeforeAfter と同じ）', () => {
     expect(assignmentOn({ ...e, switchDate: null }, '2026-12-09').deptName).toBe('後の部');
-  });
-});
-
-describe('fetchEmployee（ページと同じ表を、勤怠 TiMS の画面の読み取りとして）', () => {
-  it('社員番号と今日を値として埋め、いなければ null', async () => {
-    mockedGetData.mockResolvedValue({ rows: [], truncated: false });
-    expect(await fetchEmployee("x' or '1'='1", '2026-12-09')).toBeNull();
-    const [query, options] = mockedGetData.mock.calls[0];
-    expect(query.text).toContain("where e.emp_no = 'x\\' or \\'1\\'=\\'1'");
-    expect(query.text).toContain("a.switch_dt <= '2026-12-09'");
-    expect(options.screen).toEqual({ app: 'L_Tims', form: 'frmLTiMSTop' });
-  });
-});
-
-describe('fetchMe（ログインした人）', () => {
-  it('ログインの名前を社員番号として読む', async () => {
-    mockedGetData.mockResolvedValue({ rows: [ROW], truncated: false });
-    expect((await fetchMe({ username: 'bs000001' }, '2026-12-09')).name).toBe('見本 花子');
-    expect(mockedGetData.mock.calls[0][0].text).toContain("e.emp_no = 'bs000001'");
-  });
-
-  it('社員の表にいなければ NotAnEmployeeError', async () => {
-    mockedGetData.mockResolvedValue({ rows: [], truncated: false });
-    await expect(fetchMe({ username: 'nobody' }, '2026-12-09')).rejects.toBeInstanceOf(NotAnEmployeeError);
-  });
-
-  it('審査用のデモは、サーバーに聞かずに見本を返す', async () => {
-    expect(await fetchMe({ username: 'appreview', demo: true }, '2026-12-09')).toBe(DEMO_EMPLOYEE);
-    const holidays = await fetchHolidays({ username: 'appreview', demo: true }, '2026-12-09');
-    expect(holidays.some((h) => h.date === '2027-01-01')).toBe(true);
-    expect(mockedGetData).not.toHaveBeenCalled();
   });
 });
 

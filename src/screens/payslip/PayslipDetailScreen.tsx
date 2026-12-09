@@ -12,8 +12,10 @@ import type { PayslipEntry } from '../../models/payslip';
 import { netPay } from '../../payslip/payslipRules';
 import { isPayslipUnlocked, loadPayslipDetail, notePayslipOpened } from '../../payslip/payslipSource';
 import { useSession } from '../../session/SessionContext';
+import { usePrivacyScreen } from '../../components/usePrivacyScreen';
 
 export function PayslipDetailScreen({ entry }: { entry: PayslipEntry }) {
+  usePrivacyScreen('payslip-detail');
   const { session } = useSession();
   const unlocked = session ? isPayslipUnlocked(session) : false;
   if (!unlocked) {

@@ -1,6 +1,6 @@
 // 審査用のデモで見せる給与・賞与の明細と住民税の通知書（サーバーには聞かない。src/demo/demoAccount.ts）。
 // 升目の並びは本物の明細と同じ（src/payslip/payslipRules.ts）。値は見本。
-import type { PayslipCells, PayslipEntry, PayslipHeader } from '../models/payslip';
+import type { PayslipCells, PayslipEntry, PayslipHeader, TaxNoticeFile } from '../models/payslip';
 import { DEMO_PERSON } from './demoAccount';
 
 /** 今日までに支給日の来た見本（給与は毎月 25 日、賞与は 6 月と 12 月の 1 日）。year の分だけ、新しい順 */
@@ -56,4 +56,37 @@ export function demoSyoyoCells(): PayslipCells {
   row(c, 5, ['総支給額', '控除合計額', '', '差引支給額']);
   row(c, 6, ['600000', '129400', '', '470600']);
   return c;
+}
+
+/**
+ * 見本の住民税の通知書（1 ページの PDF。字は英数だけ）。端末のプレビューで開ける形を、審査で見せるため。
+ * year は年度（src/payslip/payslipRules.ts の taxNoticeYear）
+ */
+export function demoTaxNotice(year: number): TaxNoticeFile[] {
+  const lines = [
+    `Resident tax notice FY${year} (DEMO SAMPLE)`,
+    'Special collection: deducted from monthly salary',
+    `June ${year}: 15,800 yen`,
+    `July ${year} - May ${year + 1}: 15,200 yen each`,
+    'Annual total: 183,000 yen',
+    'This is sample data for the demo account.',
+  ];
+  const text = lines.map((l, i) => `BT /F1 ${i === 0 ? 16 : 12} Tf 56 ${780 - i * 28} Td (${l}) Tj ET`).join('\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((body, i) => {
+    const at = pdf.length;
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return [{ name: `住民税の通知書_${year}年度（見本）.pdf`, mimeType: 'application/pdf', base64: btoa(pdf) }];
 }

@@ -2,7 +2,7 @@
 // 端末の部品を使わない計算だけを置く（テストできるように）。
 
 /**
- * 月（'2026-11'）ごとの、日ごとの状態。1日1文字で、1日から順に並べる（勤務表のページが知らせる。src/webview/page/timsSkin.ts の reportDays）
+ * 月（'2026-11'）ごとの、日ごとの状態。1日1文字で、1日から順に並べる（勤務表の画面が知らせる。src/screens/tims/AttendanceScreen.tsx）
  *   u: 未登録の勤務日  o: 休日  r: 登録した日（休暇も）  -: 分からない
  */
 export type AttendanceDays = Record<string, string>;

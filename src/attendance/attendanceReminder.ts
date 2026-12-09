@@ -1,8 +1,8 @@
 // 勤怠登録の通知: 未登録の勤務日が3日以上あったら、水曜の 12:00 に「勤怠登録の最新化をお願いします」と知らせる。
 //
 // サーバーから送る通知ではなく、この端末の中で予約しておく通知（会社のサイトのパスワードを、ほかのサーバーに預けないため）。
-//   1. 勤務表のページが、見ている月の日ごとの状態（未登録・休日・登録した日）を知らせてくる（src/webview/page/timsSkin.ts の reportDays）。
-//      登録して一覧が読み直されたときも知らせてくる
+//   1. 勤務表の画面が、見ている月の日ごとの状態（未登録・休日・登録した日）を知らせてくる（src/screens/tims/AttendanceScreen.tsx）。
+//      登録して読み直したときも知らせてくる
 //   2. それを覚えておき（端末の中。ログアウトで消す）、これからの水曜 12:00 ごとに、未登録の勤務日がいくつになるかを見込む
 //      （src/attendance/attendanceSchedule.ts）。3日以上になる水曜に、通知を予約する（先の4週ぶん。前の予約は入れ替える）
 //   3. 押したら、勤務表を開く
@@ -15,7 +15,7 @@ import * as Notifications from 'expo-notifications';
 
 import { daysInMonth, keepRecentMonths, planReminders, type AttendanceDays, type Reminder } from './attendanceSchedule';
 
-/** 通知を押したら開く近道（src/shortcuts/shortcuts.ts の勤務表） */
+/** 通知に付ける印（押したら勤務表を開く） */
 export const REMINDER_SHORTCUT = 'tims-attendance';
 
 const STORE_KEY = 'myapp.attendanceDays';
@@ -56,7 +56,7 @@ async function load(): Promise<AttendanceDays> {
   return loaded;
 }
 
-/** 見ている月の日ごとの状態を受け取る（勤務表の画面 src/screens/tims/AttendanceScreen.tsx と、Web 版の src/webview/bridge.ts の attendanceDays） */
+/** 見ている月の日ごとの状態を受け取る（勤務表の画面 src/screens/tims/AttendanceScreen.tsx） */
 export function noteAttendanceDays(month: string, days: string): void {
   if (days.length !== daysInMonth(month)) return;
   run(async () => {

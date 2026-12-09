@@ -17,7 +17,7 @@ import {
   payslipCipher,
 } from '../api/ezcraft/payslip/payslip';
 import type { Session } from '../auth/login';
-import { DEMO_PAYSLIP_HEADER, demoKyuyoCells, demoPayslipList, demoSyoyoCells } from '../demo/demoPayslip';
+import { DEMO_PAYSLIP_HEADER, demoKyuyoCells, demoPayslipList, demoSyoyoCells, demoTaxNotice } from '../demo/demoPayslip';
 import type { PayslipDetail, PayslipEntry, TaxNoticeFile } from '../models/payslip';
 import { sectionsOf, withholdingSections } from './payslipRules';
 
@@ -96,8 +96,8 @@ export function lockPayslips(): void {
   unlockedFor = null;
 }
 
-/** 住民税の通知書（その年度の行がなければ null）。デモは「見つからない」 */
+/** 住民税の通知書（その年度の行がなければ null）。デモは見本の PDF */
 export async function loadTaxNotice(session: Session, year: number, options: Options = {}): Promise<TaxNoticeFile[] | null> {
-  if (session.demo) return null;
+  if (session.demo) return demoTaxNotice(year);
   return fetchTaxNotice(session.username, year, options);
 }

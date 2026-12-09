@@ -56,14 +56,6 @@ export async function fetchTimsPerson(empNo: string, today: string, screen: RunS
   };
 }
 
-/** 社員のメールアドレス（承認依頼・結果のお知らせの宛先）。空の人は返さない */
-export async function fetchEmails(empNos: readonly string[], screen: RunScreen, options: ReadOptions = {}): Promise<Map<string, string>> {
-  const ids = [...new Set(empNos.filter(Boolean))];
-  if (ids.length === 0) return new Map();
-  const { rows } = await getData(sql`select emp_no, email from TMS_Emp where emp_no in (${ids})`, { screen, ...options });
-  return new Map(rows.flatMap((r) => (textOf(r.email) ? [[textOf(r.emp_no), textOf(r.email)] as [string, string]] : [])));
-}
-
 let holidayCache: { at: number; days: Set<string> } | null = null;
 
 /** 会社の休日（s_holiday）。1 時間だけ覚えておく */

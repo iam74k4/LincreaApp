@@ -474,11 +474,6 @@ export async function computeLeaveBalance(person: TimsPerson, kind: string, base
   return { kind, ...leaveTally(baseDate, inputs.grants, inputs.uses, inputs.applies, ranges.apply) };
 }
 
-export async function loadLeaveBalance(session: Session, person: TimsPerson, kind: string, baseDate: string, options: { signal?: AbortSignal } = {}): Promise<LeaveBalance> {
-  if (session.demo) return demo.demoLeave(kind);
-  return computeLeaveBalance(person, kind, baseDate, options);
-}
-
 /**
  * 月の集計を書き直す（ページの attdMonUpsert）。同じトランザクションの中で日の行を読み直して数える。
  * 36 協定の時間も一緒に書く（ページは勤務表を見るたびに書く。ここでは見るだけでは書かない）

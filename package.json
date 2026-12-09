@@ -25,21 +25,16 @@
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1",
-    "react-native-screens": "4.30.1",
-    "react-native-teleport": "1.2.5",
-    "react-native-webview": "14.0.1"
+    "react-native-screens": "4.30.1"
   },
   "devDependencies": {
     "@types/jest": "30.0.0",
-    "@types/jsdom": "^21.1.7",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.16",
-    "jsdom": "^26.1.0",
     "patch-package": "^8.0.1",
-    "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -50,7 +45,6 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "lint": "expo lint",
-    "check:pages": "tsx scripts/check-page-scripts.ts",
     "test": "jest",
     "postinstall": "patch-package"
   },

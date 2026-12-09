@@ -42,15 +42,6 @@ export async function pageSecrets(screen: RunScreen, withCheck: boolean, signal?
   return found;
 }
 
-/** 覚えた値を忘れる（鍵が合わなかったとき・ログアウト） */
-export async function forgetPageSecrets(screen?: RunScreen): Promise<void> {
-  const names = screen ? [keyOf(screen)] : [...memory.keys()];
-  for (const n of names) {
-    memory.delete(n);
-    await SecureStore.deleteItemAsync(n, STORE).catch(() => undefined);
-  }
-}
-
 async function readStored(name: string, version: string): Promise<PageSecrets | null> {
   if (!version) return null;
   try {

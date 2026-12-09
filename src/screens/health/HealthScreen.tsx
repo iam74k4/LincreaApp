@@ -9,8 +9,10 @@ import { todayString } from '../../core/clock';
 import { loadHealthHome, loadMarried } from '../../health/healthSource';
 import { useSession } from '../../session/SessionContext';
 import { dateLabel } from '../../components/ui/pickers';
+import { usePrivacyScreen } from '../../components/usePrivacyScreen';
 
 export function HealthScreen() {
+  usePrivacyScreen('health');
   const { session } = useSession();
   const today = todayString();
   const home = useServerData((signal) => loadHealthHome(session!, today, { signal }), [session, today]);

@@ -11,8 +11,10 @@ import type { PayslipEntry } from '../../models/payslip';
 import { isPayslipUnlocked, loadPayslipList, lockPayslips, notePayslipListOpened, payslipYears } from '../../payslip/payslipSource';
 import { useSession } from '../../session/SessionContext';
 import { PasswordSheet } from './PasswordSheet';
+import { usePrivacyScreen } from '../../components/usePrivacyScreen';
 
 export function PayslipListScreen() {
+  usePrivacyScreen('payslip-list');
   const { session } = useSession();
   const today = todayString();
   const years = payslipYears(today);

@@ -12,12 +12,8 @@ export const ITEE_MAIN: RunScreen = { app: 'L_ITEE', form: 'LIT_main' };
 export const TIMS_ATTENDANCE: RunScreen = { app: 'L_Tims', form: 'frmAttendance' };
 export const TIMS_DAY: RunScreen = { app: 'L_Tims', form: 'frmAttendanceDtl' };
 export const TIMS_PROJECT: RunScreen = { app: 'L_Tims', form: 'frmSelProj' };
-/** 勤怠 TiMS の勤怠申請（入口）と、申請の種類ごとの画面（frmApply_zangyo など） */
+/** 勤怠 TiMS の勤怠申請 */
 export const TIMS_APPLY: RunScreen = { app: 'L_Tims', form: 'frmApply' };
-export function timsApplyForm(formId: string): RunScreen {
-  if (!/^frmApply_\w+$/.test(formId)) throw new Error('申請の画面の ID が正しくありません');
-  return { app: 'L_Tims', form: formId };
-}
 /** 給与・賞与明細（一覧・明細・源泉徴収票・見た記録） */
 export const PAYSLIP_MAIN: RunScreen = { app: 'L_Payslip', form: 'LP_main' };
 /** 住民税の通知書 */

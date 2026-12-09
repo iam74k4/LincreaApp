@@ -10,8 +10,10 @@ import type { TaxNoticeFile } from '../../models/payslip';
 import { loadTaxNotice, taxNoticeYear } from '../../payslip/payslipSource';
 import { fileName, mimeFor, openFile, saveIncoming } from '../../platform/files';
 import { useSession } from '../../session/SessionContext';
+import { usePrivacyScreen } from '../../components/usePrivacyScreen';
 
 export function TaxNoticeScreen() {
+  usePrivacyScreen('tax-notice');
   const { session } = useSession();
   const year = taxNoticeYear(todayString());
   // 通知書がない（null）と、読み込み中（data が null）を分けるため、包んで持つ

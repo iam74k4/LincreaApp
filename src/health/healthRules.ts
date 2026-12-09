@@ -25,10 +25,6 @@ export function fixedAgencyName(kind: AgencyKind): string | null {
   return kind === '1' ? '東中野保健センター' : kind === '2' ? '西新橋保健センター' : null;
 }
 
-export function courseLabel(course: CourseCode): string {
-  return COURSES.find((c) => c.value === course)?.label ?? '';
-}
-
 /**
  * 期間 ID（ページの MC_Common.getTerm_id(3, 日付)）: 年度の初めの年の下 2 桁と、上期 1・下期 2 をつないだもの。
  * 年度は 4 月から（組織の設定 fiscalStartMon がなく、EZCraft の決まりの 4 月）。例: 2026-12-09 → '262'

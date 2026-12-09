@@ -11,7 +11,7 @@ LINCREA は TestFlight で配る。develop にプルリクエストをマージ�
                                                     │
                   GitHub Actions「TestFlight に出す」の release（.github/workflows/testflight.yml。macOS 26・Xcode 26）
                                                     │ 0. いまの develop の先頭か確かめる（古い実行のやり直しでは送らない）
-                                                    │ 1. チェック（型・lint・テスト・ページのスクリプト）
+                                                    │ 1. チェック（型・lint・テスト）
                                                     │ 2. ビルド番号とコミットを決める（作った日時。例 261121.1830・1a2b3c4）
                                                     │ 3. ios フォルダを作る（npx expo prebuild）→ CocoaPods
                                                     │ 4. Xcode で作る（署名は Xcode が API キーで自動で用意。キーは Environment「testflight」）
@@ -85,11 +85,11 @@ LINCREA は TestFlight で配る。develop にプルリクエストをマージ�
 ログインがないと「中を確かめられない」（Guideline 2.1(a) Information Needed）で断られる（2026-11-24 に一度断られた）。
 
 - ユーザー名 `appreview`、パスワード `LincreaDemo2026`（src/demo/demoAccount.ts。リポジトリは公開なので誰でも分かるが、見本のデータしか出ない）
-- デモで見られるもの: マイアプリの一覧と「よく使う」、勤怠 TiMS（お知らせ・勤務表・1日の登録・残業と有給の申請・申請の状況と取り下げ）、
-  給与・賞与明細（明細のパスワードは `1234`）、住民税の通知書、健康診断（予約と結果）、資格取得者の検索、
-  Walk the Talk（ヘルスケアから歩数を読んで登録）
+- デモで見られるもの: マイアプリの一覧と「よく使う」、勤怠 TiMS（勤務表・1日の登録・勤務表申請・各種申請と取り下げ・承認待ち・休暇の残り）、
+  給与・賞与明細（デモでは明細のパスワードを聞かない）、住民税の通知書、健康診断（予約・受診・配偶者の受診）、資格取得者の検索、
+  Walk the Talk（歩数入力を開くと、ヘルスケアの歩数が今日までの欄に入る。目標歩数・ランキング）
 - 登録・申請は、アプリのメモリの中の見本に入るだけ（アプリを閉じるか、ログアウトすると初めに戻る）。Face ID でのログインは、デモでは使わない
-- 画面の上に「デモ: 見本のデータです」と出る
+- マイアプリの上に「デモ: 見本のデータです」と出る（デモは、各機能の `*Source.ts` が src/demo/ の見本を返す。サーバーには一度も問い合わせない）
 
 **App Store Connect に入れる**: TestFlight →「テスト情報」→「ベータ版 App Review 情報」→「サインインが必要」にチェック →
 「ユーザ名」と「パスワード」に上のものを入れ、「メモ」に次を貼って「保存」。断られていたら、そのメッセージに返信する（英語でよい）。
@@ -102,12 +102,12 @@ no company server is contacted and nothing is saved.
 
 Things to try after signing in:
 - My Apps: the list of portal apps and the shortcuts at the top
-- Attendance (勤怠 TiMS): timesheet, register a day (勤怠実績登録),
-  overtime / paid leave requests and their status (cancel a pending request)
-- Payslips (給与・賞与明細): password for opening payslips is 1234
-- Health check (健康診断): book a checkup and see last year's results
-- Walk the Talk: open a day and tap "ヘルスケアから読み込む" to read that day's
-  step count from HealthKit (read only; the app never writes to HealthKit)
+- Attendance (勤怠 TiMS): timesheet, register a day, overtime / paid leave
+  requests and their status (cancel a pending request), approvals, leave balance
+- Payslips (給与・賞与明細): payslips open without a password in demo mode
+- Health check (健康診断): book a checkup and enter results
+- Walk the Talk: open a week in 歩数の記録; steps up to today are filled in
+  from HealthKit (read only; the app never writes to HealthKit)
 - Face ID sign-in is available for real accounts only
 ```
 
