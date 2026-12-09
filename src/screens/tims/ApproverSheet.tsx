@@ -5,7 +5,7 @@ import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { defaultApprovers, type Candidate } from '../../attendance/approverRules';
 import { loadApproverCandidates } from '../../attendance/timsSource';
-import { Button, Note, Section } from '../../components/ui/kit';
+import { Button, Note, OnGlass, Section } from '../../components/ui/kit';
 import { SearchField, type Found } from '../../components/ui/pickers';
 import { useWithSession } from '../../components/ui/useServerData';
 import { notify } from '../../components/ui/useWrite';
@@ -30,7 +30,10 @@ export function ApproverSheet(props: Props) {
   const c = useColors();
   return (
     <Modal visible={props.visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={props.onClose}>
-      <View style={[styles.fill, { backgroundColor: c.background }]}>{props.visible ? <ApproverForm {...props} /> : null}</View>
+      {/* シートの中のボタンは、浮かせるボタン（ガラス） */}
+      <View style={[styles.fill, { backgroundColor: c.background }]}>
+        <OnGlass>{props.visible ? <ApproverForm {...props} /> : null}</OnGlass>
+      </View>
     </Modal>
   );
 }

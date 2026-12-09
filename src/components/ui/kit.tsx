@@ -1,6 +1,6 @@
 // 作り替えた画面で使う、共通の見た目の部品（地・カードの組・行・ボタン・入力欄・タブ・しるし）。
 // 色は src/core/theme.ts、大きさは sizes。iOS の「設定」アプリのような、地の上に白いカードを並べる形にそろえる。
-import { useCallback, type ReactElement, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useState, type ReactElement, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -18,10 +18,45 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { GlassButton, useGlass } from '../GlassButton';
 import { UnavailableView } from '../UnavailableView';
 import { Icon } from '../../platform/icons';
 import { sizes, useColors } from '../../core/theme';
 import type { LoadFailure } from './useServerData';
+
+/**
+ * この中の Button は、浮かせる操作の部品（下に固定したボタン・シートの中のボタン）として描く:
+ * ガラスが使える端末では Liquid Glass のボタンにする（src/components/GlassButton.tsx。使えなければ、いままでのボタン）
+ */
+const Floating = createContext(false);
+
+export function OnGlass({ children }: { children: ReactNode }) {
+  return <Floating.Provider value>{children}</Floating.Provider>;
+}
+
+/**
+ * 画面の下に固定するもの。ガラスが使えるときは、帯を透明にして一覧の上に浮かせる（一覧はボタンの下まで流れる）。
+ * 使えないときは、いままでどおり地の色の帯に線を引いて、一覧の下に置く。onHeight は、一覧の下にあける高さ
+ */
+function FixedFooter({ children, onHeight }: { children: ReactNode; onHeight: (height: number) => void }) {
+  const c = useColors();
+  const glass = useGlass();
+  return (
+    <View
+      onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
+      style={[styles.footer, glass ? styles.footerFloat : { backgroundColor: c.background, borderTopColor: c.separator, borderTopWidth: StyleSheet.hairlineWidth }]}
+    >
+      <OnGlass>{children}</OnGlass>
+    </View>
+  );
+}
+
+/** 浮かせた帯のぶん、一覧の下をあける（浮かせないときは 0） */
+function useFooterSpace(footer: ReactNode): [number, (height: number) => void] {
+  const glass = useGlass();
+  const [height, setHeight] = useState(0);
+  return [glass && footer ? height : 0, setHeight];
+}
 
 /** 画面の地（縦に流れる）。refreshing と onRefresh を渡すと、下に引いて読み直せる */
 export function Screen({
@@ -37,11 +72,13 @@ export function Screen({
   footer?: ReactNode;
 }) {
   const c = useColors();
+  const [space, setFooterHeight] = useFooterSpace(footer);
   return (
     <View style={[styles.fill, { backgroundColor: c.background }]}>
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, space > 0 && { paddingBottom: space + 16 }]}
+        scrollIndicatorInsets={space > 0 ? { bottom: space } : undefined}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -49,7 +86,7 @@ export function Screen({
       >
         {children}
       </ScrollView>
-      {footer ? <View style={[styles.footer, { backgroundColor: c.background, borderTopColor: c.separator }]}>{footer}</View> : null}
+      {footer ? <FixedFooter onHeight={setFooterHeight}>{footer}</FixedFooter> : null}
     </View>
   );
 }
@@ -83,6 +120,7 @@ export function CardList<T>({
   footer?: ReactNode;
 }) {
   const c = useColors();
+  const [space, setFooterHeight] = useFooterSpace(footer);
   const last = items.length - 1;
   const renderCell = useCallback(
     ({ item, index }: ListRenderItemInfo<T>) => (
@@ -109,13 +147,14 @@ export function CardList<T>({
             )}
           </>
         }
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, space > 0 && { paddingBottom: space + 16 }]}
+        scrollIndicatorInsets={space > 0 ? { bottom: space } : undefined}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} /> : undefined}
       />
-      {footer ? <View style={[styles.footer, { backgroundColor: c.background, borderTopColor: c.separator }]}>{footer}</View> : null}
+      {footer ? <FixedFooter onHeight={setFooterHeight}>{footer}</FixedFooter> : null}
     </View>
   );
 }
@@ -250,8 +289,18 @@ export function Button({
   busy?: boolean;
 }) {
   const c = useColors();
+  const floating = useContext(Floating);
+  const glass = useGlass();
   const background = kind === 'primary' ? c.accent : c.card;
   const color = kind === 'primary' ? c.onAccent : kind === 'destructive' ? c.danger : c.accent;
+  // 浮かせるボタンは Liquid Glass（主なボタンは差し色を透かす。ほかは色のないガラスに、差し色・赤の字）
+  if (floating && glass) {
+    return (
+      <GlassButton onPress={onPress} disabled={disabled || busy} busy={busy} accessibilityLabel={title} tint={kind === 'primary' ? c.accent : null}>
+        {busy ? <ActivityIndicator color={color} /> : <Text style={[styles.buttonText, styles.glassText, { color }]}>{title}</Text>}
+      </GlassButton>
+    );
+  }
   return (
     <Pressable
       onPress={onPress}
@@ -403,7 +452,8 @@ export function Note({ text }: { text: string }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { padding: 16, paddingBottom: 40, gap: 20 },
-  footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 28, borderTopWidth: StyleSheet.hairlineWidth },
+  footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 28 },
+  footerFloat: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   spinner: { marginTop: 48 },
   section: { gap: 6 },
   sectionTitle: { fontSize: 13, fontWeight: '600', marginLeft: 16 },
@@ -416,6 +466,7 @@ const styles = StyleSheet.create({
   rowValue: { fontSize: 17, maxWidth: '55%', textAlign: 'right' },
   button: { minHeight: sizes.control, borderRadius: sizes.control / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
   buttonText: { fontSize: 17, fontWeight: '600' },
+  glassText: { paddingHorizontal: 20 },
   dim: { opacity: 0.55 },
   fieldLabel: { fontSize: 17, width: 96 },
   fieldInput: { flex: 1, fontSize: 17, paddingVertical: 4 },

@@ -3,14 +3,12 @@
 // 端末の歩数の記録（ヘルスケア・ヘルスコネクト）が使えるときは、今日までの日に、欄の数より多い歩数を入れる（保存は人が押す）。
 // 保存していない変更があるまま戻ろうとすると、ページの「閉じる」と同じく知らせて止める（捨てて戻ることもできる。useUnsavedGuard）。
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
 
 import { Button, Field, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
 import { notify, useWrite } from '../../components/ui/useWrite';
 import { useServerData } from '../../components/ui/useServerData';
 import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 import { todayString } from '../../core/clock';
-import { useColors } from '../../core/theme';
 import type { WalkGoal, WalkStep } from '../../models/walk';
 import { healthAvailable, healthSourceName, stepsOn } from '../../platform/health';
 import { useSession } from '../../session/SessionContext';
@@ -38,7 +36,6 @@ export function WalkWeekScreen({ week }: { week: WalkWeek }) {
 
 function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; steps: WalkStep[]; goals: WalkGoal[] }) {
   const { session } = useSession();
-  const c = useColors();
   const days = daysOfWeek(week);
   const editable = canEnterSteps(week, today);
   const goal = goals.find((g) => g.week === week.week)?.stepsGoal ?? 0;
@@ -106,16 +103,11 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
     leave();
   };
 
-  const footer = editable ? (
-    <>
-      <Button title="保存" onPress={save} busy={busy} disabled={!dirty} />
-      {!dirty ? <Text style={[styles.hint, { color: c.textSecondary }]}>歩数を変えると保存できます。</Text> : null}
-    </>
-  ) : null;
+  const footer = editable ? <Button title="保存" onPress={save} busy={busy} disabled={!dirty} /> : null;
 
   return (
     <Screen footer={footer}>
-      <Section title={`第${week.week}週 ${shortDate(week.from)}〜${shortDate(week.to)}`} footer={editable ? `${shortDate(week.entryUntil)}まで入力できます。` : '入力の期限を過ぎたので、見るだけです。'}>
+      <Section title={`第${week.week}週 ${shortDate(week.from)}〜${shortDate(week.to)}`} footer={editable ? `${shortDate(week.entryUntil)}まで入力できます。${dirty ? '' : '歩数を変えると保存できます。'}` : '入力の期限を過ぎたので、見るだけです。'}>
         {days.map((d, i) => (
           <Field
             key={d}
@@ -156,6 +148,3 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
   );
 }
 
-const styles = StyleSheet.create({
-  hint: { fontSize: 13, textAlign: 'center' },
-});

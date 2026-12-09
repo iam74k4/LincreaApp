@@ -5,6 +5,10 @@ import * as Haptics from 'expo-haptics';
 import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GlassView } from 'expo-glass-effect';
+
+import { useGlass } from '../GlassButton';
+import { Button, OnGlass } from './kit';
 import { Icon } from '../../platform/icons';
 import { MODAL_REPORTS_DISMISS } from '../../platform/modal';
 import { sizes, useColors } from '../../core/theme';
@@ -63,6 +67,7 @@ export function Sheet({
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const glass = useGlass();
   // 小さいシートは、後ろを暗くしながら（フェード）、中身を下から出す
   const [rise] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -103,17 +108,23 @@ export function Sheet({
       >
         <View style={styles.compactBack}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="閉じる" accessibilityRole="button" />
+          {/* iOS 26 の小さいシートと同じく、下と左右を少しあけて浮かせる。ガラスが使えれば地を Liquid Glass に */}
           <Animated.View
             accessibilityViewIsModal
-            style={[
-              styles.compactCard,
-              // ダークでは地と同じ黒なので、細い線で縁を見せる
-              { backgroundColor: c.background, borderColor: c.separator, paddingBottom: insets.bottom + 8 },
-              { transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [400, 0] }) }] },
-            ]}
+            style={[styles.compactWrap, { marginBottom: Math.max(8, insets.bottom - 20) }, { transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [400, 0] }) }] }]}
           >
-            {head}
-            {children}
+            {glass ? (
+              <GlassView glassEffectStyle="regular" style={styles.compactCard}>
+                {head}
+                <OnGlass>{children}</OnGlass>
+              </GlassView>
+            ) : (
+              // ダークでは地と同じ黒なので、細い線で縁を見せる
+              <View style={[styles.compactCard, styles.compactPlain, { backgroundColor: c.background, borderColor: c.separator }]}>
+                {head}
+                <OnGlass>{children}</OnGlass>
+              </View>
+            )}
           </Animated.View>
         </View>
       </Modal>
@@ -129,7 +140,7 @@ export function Sheet({
     >
       <View style={[styles.sheet, { backgroundColor: c.background }]}>
         {head}
-        {children}
+        <OnGlass>{children}</OnGlass>
       </View>
     </Modal>
   );
@@ -566,17 +577,14 @@ export function TimeField({
           </View>
         ) : null}
         <View style={styles.dialFoot}>
-          <Pressable
+          <Button
+            title="決定"
             onPress={() => {
               setOpen(false);
               const t = hhmmOf(Math.min(DIAL_MAX, picked));
               if (t !== value) onChange(t);
             }}
-            accessibilityRole="button"
-            style={[styles.dialGo, { backgroundColor: c.accent }]}
-          >
-            <Text style={styles.dialGoText}>決定</Text>
-          </Pressable>
+          />
           {value ? (
             <Pressable
               onPress={() => {
@@ -602,15 +610,15 @@ const styles = StyleSheet.create({
   dial: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginTop: 24 },
   dialSep: { fontSize: 22, fontWeight: '600', marginHorizontal: 8 },
   dialFoot: { padding: 16, gap: 4 },
-  dialGo: { minHeight: 50, borderRadius: sizes.cardRadius, alignItems: 'center', justifyContent: 'center' },
-  dialGoText: { color: '#fff', fontSize: 17, fontWeight: '600' },
   wheel: { flex: 1, height: DIAL_ROW * DIAL_SHOWN, justifyContent: 'center' },
   wheelBand: { position: 'absolute', left: 0, right: 0, top: ((DIAL_SHOWN - 1) / 2) * DIAL_ROW, height: DIAL_ROW, borderRadius: 10 },
   wheelItem: { height: DIAL_ROW, alignItems: 'center', justifyContent: 'center' },
   wheelText: { fontSize: 24, fontVariant: ['tabular-nums'] },
   sheet: { flex: 1 },
   compactBack: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
-  compactCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderBottomWidth: 0 },
+  compactWrap: { marginHorizontal: 8 },
+  compactCard: { borderRadius: 36, overflow: 'hidden', paddingBottom: 16 },
+  compactPlain: { borderWidth: StyleSheet.hairlineWidth },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 20 },
   sheetTitle: { fontSize: 20, fontWeight: '700' },
   calendar: { paddingHorizontal: 12 },
