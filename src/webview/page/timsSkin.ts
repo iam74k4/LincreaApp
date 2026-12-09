@@ -1354,6 +1354,9 @@ ${cardGrid(AP('grdApprove'), [[4], [1, 6, 13, 14], [3, 8, 9, 11, 12], [15]], { 1
 ${cardGrid(AP('grdSearch'), [[4, 3], [7, 6], [2, 1], [9, 10, 12, 13, 14]], { 6: '対象', 2: '申請', 1: 'No.', 9: '第一承認', 12: '第二承認', 14: 'コメント' }, { pager: true })}
 ${cardGrid(AP('grdLeave'), [[1], [2, 15], [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]], { 15: '合計', 3: '4月分', 4: '5月分', 5: '6月分', 6: '7月分', 7: '8月分', 8: '9月分', 9: '10月分', 10: '11月分', 11: '12月分', 12: '1月分', 13: '2月分', 14: '3月分' }, { pager: true })}
 ${['grdApprove', 'grdSearch', 'grdLeave'].map((id) => flowGrid(AP(id))).join('\n')}
+/* 申請検索は見るだけの一覧。カードを押しても EZCraft は何も開かない（1回でも2回でも。2026-12-09 に確かめた）ので、
+   押した色を残さない（色が付くと、開くのを待ってしまう） */
+#${AP('grdSearch')} .TccGridBodyScroll tr.myapp-tapped { background-color: var(--myapp-fill) !important; }
 /* 申請検索・承認待ちのカード:
    - 題名（2026/11/09_岡崎　昂功_有休）は「_」を「・」にして見せる（JS の applyTitles が data-myapp-title に入れる。元の文字は隠す）
    - 申請 No. の下線（パソコンのリンク風）は出さない
@@ -1662,7 +1665,8 @@ ${fillInput(F('qbxEmp'))}
 #${F('tabApply')} > ul.tcc-tab-head a { display: block !important; width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; text-align: center; font-size: 13px !important; padding-left: 0 !important; padding-right: 0 !important; }
 #${F('tabApply')} > .tcc-tab-content { position: relative !important; height: auto !important; }
 #${F('tabApply_tabs_0')} { position: relative !important; height: auto !important; }
-#${F('tabApply_tabs_1')}, #${F('tabApply_tabs_2')} { position: relative !important; height: 200px !important; }
+/* 3つ目のタブは、遅刻早退申請にはない（タブは2つ。ない部品を指すと、開発中の確かめ CHECK_JS が「画面が変わった」と知らせる） */
+#${F('tabApply_tabs_1')}${f === 'frmApply_chikokuSotai' ? '' : `, #${F('tabApply_tabs_2')}`} { position: relative !important; height: 200px !important; }
 #${F('tabApply')} .tcc-tab-pane:has([id$="_grdStatus"]) { height: 200px !important; }
 /* ステータスが空（まだ申請していない）ときは、空の知らせのカードの高さに（有給休暇申請と同じ。emptyGrids の知らせ） */
 #${F('tabApply')} .tcc-tab-pane:has(#${F('grdStatus')}.myapp-empty) { height: 120px !important; }
@@ -1932,6 +1936,8 @@ ${listToBottom('frmSelEmp', [E('grdEmp')])}
 // ---------------------------------------------------------------------------
 // 時刻・時間の欄（欄の ID → ダイヤルのシートの題名）。押すと、キーボードではなく、時と分を回して選ぶシートを出す（JS の openDial）
 // ---------------------------------------------------------------------------
+/** ダイヤルの名前だけで、画面にその ID の欄はないもの（数字のキーボードにする欄・開発中の確かめからは外す） */
+const DIAL_ONLY = new Set(['frmApply_chikokuSotai_tm_to']);
 const TIME_DIALS: Record<string, string> = {
   [D('work_stt_tm')]: '出勤',
   [D('work_end_tm')]: '退勤',
@@ -3378,6 +3384,14 @@ ${REASONS_JS}
   // 遅刻早退: 見出しの「遅早時刻」は「時刻」に。欄の下の「出勤」「退勤」は、何の時刻かが分かる言い方に
   // （ちょうどその語だけのときに置き換える。何度呼ばれても同じ）
   function lateEarly(form) {
+    // 日付の下に「今日・昨日」（残業申請の「今日・明日」と同じ札。遅刻・早退は、その日かあとで申請するので昨日）。
+    // 勤怠実績登録から開いたとき（日付が入っている）は出さない
+    var date = form.querySelector('[id^="' + form.id + '_dt"] input');
+    var dateRow = !window.__myappPrefill && date && date.closest('.myapp-row');
+    if (dateRow) chips(dateRow, [
+      { label: '今日', run: function () { typeInto(date, ymd(0)); } },
+      { label: '昨日', run: function () { typeInto(date, ymd(-1)); } },
+    ], true);
     form.querySelectorAll('.myapp-row .tcc-label-text').forEach(function (el) {
       var t = (el.textContent || '').trim();
       var to = t === '遅早時刻' ? '時刻' : t === '出勤' ? '出勤した時刻（遅刻のとき）' : t === '退勤' ? '退勤した時刻（早退のとき）' : '';
@@ -5110,7 +5124,7 @@ export const TIMS_SKIN: AppSkin = {
   },
   danger: [D('btnDel'), ...[1, 2, 3, 4, 5, 6].map((n) => D(`btnDel${n}`))],
   // 時刻の欄はダイヤルで選ぶ。ダイヤルを出さずに欄に入ったとき（外付けのキーボードなど）だけ、数字のキーボードにする
-  numeric: Object.keys(TIME_DIALS),
+  numeric: Object.keys(TIME_DIALS).filter((id) => !DIAL_ONLY.has(id)),
   pickers: [
     { dialog: 'frmSelProj', ok: 'frmSelProj_btnOK' },
     { dialog: 'frmSelEmp', ok: 'frmSelEmp_btnOK' },

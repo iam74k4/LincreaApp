@@ -16,6 +16,7 @@ export type BridgeMessage =
   | { type: 'initApp'; app: string; form: string; id: string; text: string }
   | { type: 'applyQueue'; form: string; items: Record<string, string>[] }
   | { type: 'modal'; open: boolean }
+  | { type: 'dirty'; on: boolean }
   | { type: 'tick' }
   | { type: 'skinMissing'; form: string; ids: string[] }
   | { type: 'steps'; id: string; day: string }
@@ -26,7 +27,7 @@ export type BridgeMessage =
   | { type: 'saveWait' }
   | { type: 'saveError'; text: string }
   | { type: 'saveStep'; cmd: string; ms: number; ok: boolean; steps: number; writes: number }
-  | { type: 'saveEnd'; ok: boolean; steps: number; writes: number; ms: number }
+  | { type: 'saveEnd'; ok: boolean; unknown: boolean; steps: number; writes: number; ms: number }
   | { type: 'net'; method: string; path: string; keys: string; at: number; ms: number; status: number; sent: number; received: number; hint: string }
   | { type: 'refMode'; key: string; text: string; contentType: string }
   | { type: 'pageLog'; level: 'error' | 'warn'; text: string }
@@ -94,7 +95,8 @@ export function parseBridgeMessage(data: string): BridgeMessage | null {
       const steps = count(message.steps, 10_000);
       const writes = count(message.writes, 10_000);
       if (ms === null || steps === null || writes === null) return null;
-      return { type: 'saveEnd', ok: message.ok === true, steps, writes, ms };
+      const ok = message.ok === true;
+      return { type: 'saveEnd', ok, unknown: !ok && message.unknown === true, steps, writes, ms };
     }
     // ログインした人の「参照モード」の返事（initApp.ts の refModeJs）。小さいものだけ控える（src/webview/refModeCache.ts）
     if (message.type === 'refMode' && typeof message.key === 'string' && message.key.length <= 1000 && typeof message.text === 'string' && message.text.length <= 2000) {
@@ -126,6 +128,7 @@ export function parseBridgeMessage(data: string): BridgeMessage | null {
     // 時刻のダイヤル（timsSkin.ts の openDial）を1目もり回した
     if (message.type === 'tick') return { type: 'tick' };
     if (message.type === 'modal') return { type: 'modal', open: message.open === true };
+    if (message.type === 'dirty') return { type: 'dirty', on: message.on === true };
     // 画面の定義（src/webview/page/initApp.ts）。名前と ID の形を確かめる（中身は initAppCache が確かめる）
     if (
       message.type === 'initApp' &&
