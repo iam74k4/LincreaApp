@@ -1,0 +1,21 @@
+// EZCraft の内部の口に送る中身を、ページ（CryptoJS）と同じ形で圧縮・暗号にする、このアプリだけの小さな部品
+// （src/platform/ezcraftCipher.ts から使う。iPhone は ../ios）。使うのは Android に入っている javax.crypto と java.util.zip だけ
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.myappezcraftcipher'
+version = '1.0.0'
+
+expoModule {
+  v2 true
+}
+
+android {
+  namespace "expo.modules.myappezcraftcipher"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
