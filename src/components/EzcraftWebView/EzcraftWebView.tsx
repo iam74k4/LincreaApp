@@ -8,7 +8,7 @@
 //                開いた元の App.data と、画面に渡す引数も渡す（src/webview/page/bridgeJs.ts の 2）
 //   - その場で申請: ページが知らせた申請の画面を、シートで重ねる（src/webview/page/bridgeJs.ts の 7・src/shortcuts/openShortcut.ts）
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, Stack, useFocusEffect, useNavigation, usePreventRemove, useRoute } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
@@ -21,11 +21,12 @@ import { Icon } from '../../platform/icons';
 import { depositLaunch } from '../../shortcuts/launch';
 import { advanceApplyQueue, applyQueueActive, openApplication, startApplyQueue, stopApplyQueue } from '../../shortcuts/openShortcut';
 import { useSession } from '../../session/SessionContext';
-import { useColors } from '../../core/theme';
+import { BACKGROUNDS, useColors } from '../../core/theme';
 import { GlassButton } from '../GlassButton';
 import { SaveProgress } from '../SaveProgress';
 import { isSensitiveApp, usePrivacyScreen } from '../usePrivacyScreen';
 import { holdBackgroundTime } from '../../platform/backgroundTime';
+import { PAGE_TEXT_BY_CSS } from '../../platform/webText';
 import { confirmOpenOutside } from './openOutside';
 import { receivePageFile } from './receivePageFile';
 import { usePayslipPassword } from './usePayslipPassword';
@@ -46,7 +47,7 @@ import {
   SAVE_WATCH_JS,
   stepsReplyJs,
 } from '../../webview/page/bridgeJs';
-import { bootJs, buildSkinScript, SHOW_PAGE_JS } from '../../webview/page/ezcraftSkin';
+import { bootJs, buildSkinScript, SHOW_PAGE_JS, textScaleJs, textScalePercent } from '../../webview/page/ezcraftSkin';
 import { describeLoadError, isIgnorableLoadError, type LoadFailure } from '../../webview/loadErrors';
 import { CAN_PARK, Parkable } from '../SavePark';
 import { appDataKeyOfUrl, rememberAppData } from '../../webview/appDataCache';
@@ -156,6 +157,8 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
   const { session, signOut, reauthenticate } = useSession();
   const c = useColors();
   const insets = useSafeAreaInsets(); // 画面の下の、ホームに戻るバーの高さ。ページの下に固定するものを、その上に置く
+  // 端末の文字の大きさの設定を、ページの文字にも映す（112% まで。src/platform/webText.ts）
+  const textPercent = textScalePercent(useWindowDimensions().fontScale);
   const expiredShown = useRef(false);
   const openedChild = useRef(false);
   // 書き込みの回数（この画面のぶんを除く）。重ねて開いた画面から戻ったとき、増えていたら読み直す
@@ -769,25 +772,40 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
 
   // ログインが切れた（ログイン画面に飛ばされた・401 が返った）。Face ID で入り直せたら、この画面を読み直して続ける。
   // できなければ、アプリ側もログアウトして、ログイン画面に戻す
+  // 入り直してすぐ、また切れた（Face ID では入れたのに、この画面ではログインが通らない）ときは、Face ID を出し続けないように止める。
+  // 止めたら「開けませんでした」と「もう一度読み込む」を出す。押したら、もう一度だけ入り直す（押すたびに Face ID は1回まで）
+  const reauthedAt = useRef(0);
   const handleExpired = () => {
     if (expiredShown.current) return;
     expiredShown.current = true;
     setShown(false); // EZCraft のログイン画面や 401 のページは見せない（読み込み中の印を出しておく）
+    if (Date.now() - reauthedAt.current < REAUTH_AGAIN_MS) {
+      reauthedAt.current = 0;
+      expiredShown.current = false;
+      setLaunching(false);
+      setFailure({
+        icon: 'error-filled',
+        title: 'この画面を開けませんでした',
+        message: 'ログインし直しても、EZCraft がこの画面を開きませんでした。少し待ってから、もう一度読み込んでください。',
+      });
+      return;
+    }
     reauthenticate().then((result) => {
-      if (result === 'ok') {
+      if (result.status === 'ok') {
         expiredShown.current = false;
+        reauthedAt.current = Date.now();
         reloadPage();
         return;
       }
       // 入り直すときにつながらなかっただけなら、ログインのまま「つながっていません」と「もう一度読み込む」を出す
       // （読み込み直したときにまだ切れていれば、もう一度ここに来る）
-      if (result === 'offline') {
+      if (result.status === 'offline') {
         expiredShown.current = false;
         setLaunching(false);
         setFailure(describeLoadError(-1009));
         return;
       }
-      Alert.alert('ログインが切れました', 'もう一度ログインしてください。');
+      Alert.alert('ログインが切れました', result.message);
       signOut();
     });
   };
@@ -883,7 +901,8 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
       joinScripts([
         // 開発中だけ: ページの通信を1回ずつ Metro のログに出す（保存の遅さを調べるため。src/webview/page/bridgeJs.ts の NET_TRACE_JS）
         __DEV__ ? NET_TRACE_JS : '',
-        bootJs(background),
+        bootJs(BACKGROUNDS),
+        textScaleJs(textPercent, PAGE_TEXT_BY_CSS),
         HISTORY_WATCH_JS,
         openerStubJs(handoff),
         prefillJs(prefill),
@@ -891,8 +910,15 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
         refModeJs(refModes),
         healthFlagJs(HEALTH, healthSourceName()),
       ]),
-    [background, handoff, prefill, initApp, refModes],
+    [handoff, prefill, initApp, refModes, textPercent],
   );
+  // 開いたまま文字の大きさの設定を変えたとき（設定から戻ってきたとき）は、読み直さずに、いまのページに入れ直す
+  const textPercentShown = useRef(textPercent);
+  useEffect(() => {
+    if (textPercentShown.current === textPercent) return;
+    textPercentShown.current = textPercent;
+    webRef.current?.injectJavaScript(textScaleJs(textPercent, PAGE_TEXT_BY_CSS));
+  }, [textPercent]);
   const firstStep = autoClick && autoClick.steps.length > 0 ? autoClick.steps[0] : null;
   const readyKey = autoClick?.ready ?? '';
   const afterLoadJs = useMemo(
@@ -929,6 +955,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
           bounces={false}
           overScrollMode="never"
           injectedJavaScriptBeforeContentLoaded={beforeLoadJs}
+          textZoom={textPercent} // Android: ページの文字の大きさ（iPhone では使われない。src/platform/webText.ts）
           injectedJavaScript={afterLoadJs}
           // iOS では onMessage を渡さないと injectedJavaScript が実行されない（react-native-webview の既知の動き）
           // 画面全体は、会社のサイトのページだけを出す。ほかのサイトへのリンクは、アプリの外（Safari）で開く
@@ -1225,6 +1252,9 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
     </>
   );
 }
+
+/** Face ID で入り直してから、これより早くまた切れたら、入り直しても開けない画面とみなす（Face ID を出し続けない） */
+const REAUTH_AGAIN_MS = 60_000;
 
 /** 端末の歩数の記録から歩数を読めるか（開発ビルドで、ヘルスケア・ヘルスコネクトが使える端末） */
 const HEALTH = healthAvailable();

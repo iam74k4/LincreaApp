@@ -5,7 +5,7 @@
 // 登録・申請は見本のデータに入れる（src/demo/demoStore.ts）。サーバーには何も送らない。
 // ページは html で渡すので、ほかのサイトへは移らない（リンクで移ろうとしても止める）。
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -15,6 +15,8 @@ import { demoPage, demoStepsDayAllowed } from '../demo/demoPages';
 import { jsonForScript } from '../demo/demoHtml';
 import { demoState, demoVersion, runDemoAction, subscribeDemo } from '../demo/demoStore';
 import { healthAvailable, healthSourceName, stepsOn } from '../platform/health';
+import { PAGE_TEXT_BY_CSS } from '../platform/webText';
+import { textScaleJs, textScalePercent } from '../webview/page/ezcraftSkin';
 
 type Props = {
   app: string;
@@ -83,6 +85,14 @@ export function DemoAppView({ app, form, q, title }: Props) {
     [app, form, q, insets.bottom, version],
   );
   const source = useMemo(() => ({ html: page.html, baseUrl: '' }), [page.html]);
+  // 端末の文字の大きさの設定を、ページの文字にも映す（本物の画面と同じ。src/platform/webText.ts）
+  const textPercent = textScalePercent(useWindowDimensions().fontScale);
+  const textPercentShown = useRef(textPercent);
+  useEffect(() => {
+    if (textPercentShown.current === textPercent) return;
+    textPercentShown.current = textPercent;
+    webRef.current?.injectJavaScript(textScaleJs(textPercent, PAGE_TEXT_BY_CSS));
+  }, [textPercent]);
 
   const reply = (js: string) => webRef.current?.injectJavaScript(`${js};true;`);
 
@@ -121,6 +131,8 @@ export function DemoAppView({ app, form, q, title }: Props) {
         bounces={false}
         overScrollMode="never"
         originWhitelist={['*']}
+        injectedJavaScriptBeforeContentLoaded={textScaleJs(textPercent, PAGE_TEXT_BY_CSS)}
+        textZoom={textPercent} // Android: ページの文字の大きさ（iPhone では使われない）
         // 渡した html のほかは開かない（デモのページには、外へのリンクを置いていない。サーバーのページも読まない）
         onShouldStartLoadWithRequest={(req: { url: string }) => /^(about|data|blob):/i.test(req.url)}
         onMessage={onMessage}

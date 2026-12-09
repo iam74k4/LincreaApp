@@ -167,11 +167,50 @@ const CHECK_JS = `
 `;
 
 /**
+ * 端末の文字の大きさ（fontScale）から、ページの文字の大きさ（%）を決める。
+ * 大きくするのは文字だけで、EZCraft の部品（見出しの幅・欄の位置）は大きくならない。112%（iPhone の文字の大きさの
+ * 標準から2段上）までなら、どの画面も欄からはみ出さない。124%（3段上）では、勤怠実績登録の「勤務体系」・
+ * 有給休暇申請の「休暇取得日」や付与数の数字が、隣に重なった（2026-12-09）。そこで 112% までにする。
+ * 小さくする設定は、そのまま映す（85% まで）
+ */
+export function textScalePercent(fontScale: number): number {
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  return Math.round(Math.min(Math.max(scale, 0.85), 1.12) * 100);
+}
+
+/**
+ * ページの文字の大きさを percent（%）にする。開いたまま設定が変わったときも、同じスクリプトを入れ直す。
+ * adjustText: ページの CSS で文字を大きくするか（iPhone。Android は WebView の textZoom で大きくする。src/platform/webText.ts）。
+ * どちらの端末も、大きさを CSS の変数 --myapp-text-scale（1.12 など）で伝える。文字は大きくなっても部品の箱は大きくならないので、
+ * 文字のすぐ右に置いた部品（ⓘ など）は、この変数でずらす（layout.ts の textScaled）
+ */
+export function textScaleJs(percent: number, adjustText: boolean): string {
+  const scale = Math.round(percent) / 100;
+  const css = adjustText ? `html,body{-webkit-text-size-adjust:${Math.round(percent)}% !important}` : '';
+  return `(function () {
+  document.documentElement.style.setProperty('--myapp-text-scale', '${scale}');
+  var style = document.getElementById('myapp-text-scale');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'myapp-text-scale';
+    (document.head || document.documentElement).appendChild(style);
+  }
+  style.textContent = ${JSON.stringify(css)};
+})();
+`;
+}
+
+/**
  * ページが動き出す前に入れる。整える前の EZCraft の見た目（白い地・パソコン向けの並び）が一瞬見えないように、
  * 地の色だけ先に塗り、中身は隠しておく（整ったら REVEAL_JS が見せる）。background はアプリの地の色
  */
-export function bootJs(background: string): string {
-  const css = `html{background:${background} !important}html.myapp-booting body{visibility:hidden !important}`;
+export function bootJs(background: { light: string; dark: string }): string {
+  // 地の色は、ライトとダークの両方を入れて、ページの側で切り替える。開いたときの色だけを入れると、ページを開いたまま
+  // ダークからライトに切り替えたとき、一覧の下地が黒いまま残っていた（読み直すまで直らない。2026-12-08）
+  const css =
+    `html{background:${background.light} !important}` +
+    `@media (prefers-color-scheme: dark){html{background:${background.dark} !important}}` +
+    'html.myapp-booting body{visibility:hidden !important}';
   return `(function () {
   var root = document.documentElement;
   root.classList.add('myapp-booting');

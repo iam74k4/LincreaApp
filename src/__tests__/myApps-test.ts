@@ -2,7 +2,7 @@
 import { fetch as expoFetch } from 'expo/fetch';
 
 import { forgetCsrf, rememberCsrf } from '../api/ezcraft/server';
-import { NetworkError } from '../api/http';
+import { NetworkError, TimeoutError } from '../api/http';
 import { fetchMyApps } from '../api/ezcraft/myApps';
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
@@ -13,7 +13,7 @@ const APPS = { data: [{ id: '1', application_name: '勤怠', application_logic_n
 
 type Reply = { url: string; status?: number; text?: string; json?: unknown };
 function reply({ url, status = 200, text = '', json }: Reply) {
-  return { url, status, ok: status >= 200 && status < 300, text: async () => text, json: async () => json } as unknown as Awaited<ReturnType<typeof expoFetch>>;
+  return { url, status, ok: status >= 200 && status < 300, text: async () => (json !== undefined ? JSON.stringify(json) : text), json: async () => json } as unknown as Awaited<ReturnType<typeof expoFetch>>;
 }
 const calls = () => mockedFetch.mock.calls.map(([url]) => new URL(String(url)).pathname);
 const tokenOf = (i: number) => (mockedFetch.mock.calls[i][1]?.headers as Record<string, string>)['X-CSRF-Token'];
@@ -56,4 +56,31 @@ test('つながらないときは、読み直さずにそのまま知らせる',
   mockedFetch.mockRejectedValue(new TypeError('Network request failed'));
   await expect(fetchMyApps()).rejects.toBeInstanceOf(NetworkError);
   expect(mockedFetch).toHaveBeenCalledTimes(1);
+});
+
+test('返事の頭のあと本文が届かなければ、待ち続けずに「返事がありません」にする', async () => {
+  jest.useFakeTimers();
+  try {
+    rememberCsrf(MAIN);
+    mockedFetch.mockImplementation(
+      async (url) => ({ url: String(url), status: 200, ok: true, text: () => new Promise<string>(() => {}) }) as unknown as Awaited<ReturnType<typeof expoFetch>>,
+    );
+    const result = expect(fetchMyApps()).rejects.toBeInstanceOf(TimeoutError);
+    await jest.advanceTimersByTimeAsync(20_000);
+    await result;
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('JSON でない返事（合言葉が古くてページが返ってきた）は、合言葉を読み直してもう一度聞く', async () => {
+  rememberCsrf('<html _t="old">');
+  let finds = 0;
+  mockedFetch.mockImplementation(async (url) => {
+    if (String(url).endsWith('/main/')) return reply({ url: String(url), text: MAIN });
+    finds += 1;
+    return finds === 1 ? reply({ url: String(url), text: '<html>ログインし直してください</html>' }) : reply({ url: String(url), json: APPS });
+  });
+  expect(await fetchMyApps()).toHaveLength(1);
+  expect(calls()).toEqual(['/application/find/', '/main/', '/application/find/']);
 });

@@ -132,6 +132,16 @@ export type FaceIdLogin =
    */
   | { ok: false; reason: 'off' | 'cancel' | 'reset' | 'expired' | 'offline' | 'failed'; message?: string };
 
+/**
+ * ログインが切れて Face ID で入り直せなかったときに出す文。Face ID を使っていない・やめたときは、ただログインし直してもらう。
+ * 鍵が使えなくなった（登録が変わった・期限が切れた・サーバーが受け付けない）ときは、その理由を伝える
+ * （「ログインし直して」だけだと、次も Face ID で入ろうとして、また同じ所で止まる）
+ */
+export function faceIdFailureMessage(result: Extract<FaceIdLogin, { ok: false }>): string {
+  if (result.reason === 'off' || result.reason === 'cancel') return 'もう一度ログインしてください。';
+  return result.message ?? 'もう一度ログインしてください。';
+}
+
 /** Face ID で本人か確かめて、保存しておいた鍵でログインし直す */
 export async function loginWithFaceId(knownPool: CognitoPool | null = null, expectedUser: string | null = null): Promise<FaceIdLogin> {
   const username = await faceIdUser();

@@ -7,7 +7,7 @@ import { bootJs } from '../webview/page/ezcraftSkin';
 function runBoot(audioSession: { type: string } | undefined) {
   const dom = new JSDOM('<!doctype html><html><body></body></html>');
   if (audioSession) Object.defineProperty(dom.window.navigator, 'audioSession', { value: audioSession });
-  new Function('window', 'document', 'navigator', 'XMLHttpRequest', bootJs('#ffffff'))(
+  new Function('window', 'document', 'navigator', 'XMLHttpRequest', bootJs({ light: '#ffffff', dark: '#000000' }))(
     dom.window,
     dom.window.document,
     dom.window.navigator,

@@ -19,7 +19,7 @@
 // データの項目は消さない。
 
 import type { AppSkin } from './appSkin';
-import { cardGrid, fillButton, fillInput, fillLabel, fullWidth, mobileDialog, place, row, searchField, sheetDialog, text } from './layout';
+import { cardGrid, fillButton, fillInput, fillLabel, fullWidth, mobileDialog, place, row, searchField, sheetDialog, text, textScaled } from './layout';
 import { TIMS_SKIN } from './timsSkin';
 
 /** 役割ごとの見た目（どのアプリでも同じ） */
@@ -1297,8 +1297,9 @@ ${fullWidth('LPJZ_Main')}
 }
 ${row('LPJZ_Main_lbl_name', 16, 24)}
 /* 「2026年度分」: 年と「年度分」は別の部品。すきまをあけずに続けて、太字の1つの見出しに見せる */
-${place('LPJZ_Main_lbl_main_year', '16px', 52, '42px', 36)}
-${place('LPJZ_Main_lbl_nend_main', '58px', 52, '80px', 36)}
+/* 年の箱の幅は、文字の大きさに合わせて伸ばす（端末の文字の大きさの設定で、「2026」が「年度分」に重ならないように） */
+${place('LPJZ_Main_lbl_main_year', '16px', 52, textScaled(42), 36)}
+${place('LPJZ_Main_lbl_nend_main', `calc(16px + ${textScaled(42)})`, 52, '96px', 36)}
 ${fillLabel('LPJZ_Main_lbl_main_year')}
 ${fillLabel('LPJZ_Main_lbl_nend_main')}
 #LPJZ_Main_lbl_main_year .tcc-label,
@@ -1673,7 +1674,7 @@ ${['mainMenu_id_2026Walk_btn_walk', 'mainMenu_id_2026Walk_button_button_ranking_
 
 /* ポイント */
 /* 「現在のWTTポイント」「0」「Pt」の3つは、文字の下の線（ベースライン）をそろえる（数字の下の線は、上から 118px ほど） */
-${place('mainMenu_id_2026Walk_lbl_word_now_wtt_point', '16px', 89, '150px', 36)}
+${place('mainMenu_id_2026Walk_lbl_word_now_wtt_point', '16px', 89, textScaled(150), 36)}
 ${text('mainMenu_id_2026Walk_lbl_word_now_wtt_point', 15, { muted: true })}
 /* 「現在のWTTポイント」と右の「Pt」は、どちらも画面の端から 20pt（ほかの画面の小見出しと同じ位置） */
 #mainMenu_id_2026Walk_lbl_word_now_wtt_point .tcc-label { padding-left: 0 !important; border-left-width: 0 !important; }
@@ -1688,7 +1689,8 @@ ${text('mainMenu_id_2026Walk_lbl_wtt_point', 30, { bold: true, align: 'right' })
 #mainMenu_id_2026Walk_lbl_word_Pt * { line-height: 72px !important; overflow: visible !important; }
 ${text('mainMenu_id_2026Walk_lbl_word_Pt', 15, { muted: true, align: 'right' })}
 /* ポイントの説明（ⓘ）: 「現在のWTTポイント」のすぐ右に小さく。押すと、EZCraft が説明の吹き出しを出す */
-${place('mainMenu_id_2026Walk_lbl19', '152px', 95, '24px', 24)}
+/* 文字の大きさの設定で「現在のWTTポイント」が伸びても、「ト」に重ならないように、そのぶん右へ */
+${place('mainMenu_id_2026Walk_lbl19', `calc(16px + ${textScaled(136)})`, 95, '24px', 24)}
 #mainMenu_id_2026Walk_lbl19 { overflow: visible !important; z-index: 40 !important; }
 #mainMenu_id_2026Walk_lbl19 :is(.tcc-label, .tcc-label-text) {
   width: 24px !important; height: 24px !important; padding: 0 !important; overflow: visible !important;

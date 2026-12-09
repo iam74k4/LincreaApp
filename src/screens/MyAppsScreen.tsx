@@ -113,8 +113,9 @@ export function MyAppsScreen() {
           // 入り直すときにつながらなかっただけなら、ログアウトさせずに「つながりません」を出す
           if (!(e instanceof SessionExpiredError)) throw e;
           const again = await reauthenticate();
-          if (again === 'offline') throw new NetworkError();
-          if (again !== 'ok') throw e;
+          if (again.status === 'offline') throw new NetworkError();
+          // 入り直せなかった: その理由を出して、ログイン画面へ（handleError）
+          if (again.status === 'failed') throw new SessionExpiredError(again.message);
           result = await fetchMyApps();
         }
         if (focusedRef.current) {
@@ -342,6 +343,20 @@ export function MyAppsScreen() {
                   デモ: 見本のデータです。保存してもサーバーには送りません。{'\n'}Demo mode: sample data only. Nothing is sent to the server.
                 </Text>
               )}
+              {/* 一覧を出したあとに読み直せなかった（電波がない・サーバーが返事をしない）。前に読んだ一覧のままだと分かるように出す
+                  （何も出さないと、Web で足されたアプリが出てこない理由が分からない） */}
+              {error && (
+                <Pressable
+                  onPress={reload}
+                  style={({ pressed }) => [styles.staleNote, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityHint="一覧をもう一度読み込みます"
+                >
+                  <Text style={styles.staleTitle}>一覧を新しくできませんでした</Text>
+                  <Text style={styles.staleText}>{error}</Text>
+                  <Text style={styles.retryText}>もう一度読み込む</Text>
+                </Pressable>
+              )}
               {/* よく使う: 1枚のカードに横1列。アイコンの下に短い名前（小見出しは出さない） */}
               {shortcuts.length > 0 && (
                 <View style={styles.shortcuts}>
@@ -530,6 +545,26 @@ function createStyles(c: Colors) {
       fontSize: 15,
       fontWeight: '600',
       color: c.accent,
+    },
+    // 一覧を新しくできなかった知らせ（一覧の上。カードと同じ白の地に、灰色の文）
+    staleNote: {
+      marginHorizontal: 16,
+      marginTop: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderRadius: 12,
+      gap: 4,
+      backgroundColor: c.card,
+    },
+    staleTitle: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.text,
+    },
+    staleText: {
+      fontSize: 13,
+      lineHeight: 18,
+      color: c.textSecondary,
     },
   });
 }

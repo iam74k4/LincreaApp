@@ -82,6 +82,9 @@ const dark: Colors = {
 };
 
 /** 端末がダークモードならダークの色、そうでなければライトの色を返す */
+/** 画面の地の色（ライト・ダーク両方）。ページは開いたまま切り替わるので、両方を渡しておく（src/webview/page/ezcraftSkin.ts の bootJs） */
+export const BACKGROUNDS = { light: light.background, dark: dark.background } as const;
+
 export function useColors(): Colors {
   return useColorScheme() === 'dark' ? dark : light;
 }
