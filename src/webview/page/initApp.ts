@@ -118,3 +118,38 @@ export function refModeJs(cached: Record<string, RefModeReply>): string {
 true;
 `;
 }
+
+/**
+ * ページが動き出す前に入れる。EZCraft の crypto.js が作る鍵（ezc-passphrase）を、画面をまたいで使い回す。
+ *
+ * crypto.js は、読み込まれるたびに <html> の envlabel と _ver から PBKDF2 で鍵を作り（シミュレーターで 0.9 秒ほど。
+ * 画面を開く間に動く JS の 3 分の 2）、sessionStorage の ezc-passphrase に置いて使い回す。ただアプリは画面ごとに
+ * 新しい WebView を開くので、sessionStorage はいつも空で、毎回作り直していた。
+ * そこで、作った鍵を localStorage にも写しておき、次のページでは crypto.js が動く前に sessionStorage へ戻す。
+ * 鍵はページに書いてある 2 つの値から誰でも同じに作れるもので、人ごとの秘密ではない。
+ * EZCraft の版や環境が変わると、crypto.js は自分で作り直して上書きし、それをまた写す。
+ */
+export const PASSPHRASE_KEEP_JS = `(function () {
+  if (window.__myappPassphrase) return;
+  window.__myappPassphrase = true;
+  var KEY = 'ezc-passphrase';
+  var KEEP = 'myapp.passphrase';
+  var looksRight = function (text) {
+    try {
+      var v = JSON.parse(text);
+      return !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every(function (k) { return typeof v[k] === 'string'; });
+    } catch (e) { return false; }
+  };
+  try {
+    var kept = localStorage.getItem(KEEP);
+    if (!sessionStorage.getItem(KEY) && kept && looksRight(kept)) sessionStorage.setItem(KEY, kept);
+  } catch (e) {}
+  document.addEventListener('DOMContentLoaded', function () {
+    try {
+      var now = sessionStorage.getItem(KEY);
+      if (now && looksRight(now) && now !== localStorage.getItem(KEEP)) localStorage.setItem(KEEP, now);
+    } catch (e) {}
+  });
+})();
+true;
+`;

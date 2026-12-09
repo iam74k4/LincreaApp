@@ -41,6 +41,7 @@ import {
   joinScripts,
   NET_TRACE_JS,
   openerStubJs,
+  PERF_REPORT_JS,
   prefillJs,
   restoreScrollJs,
   safeAreaJs,
@@ -52,9 +53,11 @@ import { describeLoadError, isIgnorableLoadError, type LoadFailure } from '../..
 import { CAN_PARK, Parkable } from '../SavePark';
 import { appDataKeyOfUrl, rememberAppData } from '../../webview/appDataCache';
 import { depositHandoff, type Handoff } from '../../webview/handoff';
-import { initAppJs, refModeJs } from '../../webview/page/initApp';
+import { initAppJs, PASSPHRASE_KEEP_JS, refModeJs } from '../../webview/page/initApp';
 import { isServerUrl, leavesForOtherApp, mayNavigate, onlyHashChanged, resolveTarget, runappOf, trustedSenderApp } from '../../webview/origin';
 import { initAppFormOfUrl, recallInitApp, rememberInitApp } from '../../webview/initAppCache';
+import { queryPlanJs } from '../../webview/page/queryPlan';
+import { recallQueryPlan, rememberQueryPlan } from '../../webview/queryPlanCache';
 import { recallRefModes, rememberRefMode } from '../../webview/refModeCache';
 import {
   attachApply,
@@ -72,6 +75,7 @@ import {
 } from '../../webview/backgroundSaves';
 import { SAVE_OUTCOME_UNKNOWN, SAVE_OUTCOME_UNKNOWN_HERE } from '../../webview/saveErrors';
 import { clockOf } from '../../core/clock';
+import { describePagePerf, type PerfMarks } from '../../webview/screenTiming';
 import { describeNet, describeSave, loadSaveSizes, rememberSaveSize, saveKey, saveSizeOf, savingText, type SaveSize } from '../../webview/saveSizes';
 import { noteClosedByPage, noteWrite, takeChildResult, writeCount } from '../../webview/writes';
 
@@ -102,6 +106,8 @@ const APPLY_DELAY_MS = 700;
 const ALL_URLS = ['*'];
 // 戻ってきた画面に、データだけの読み直しを頼んでから、返事を待つ長さ（来なければ、丸ごと読み直す）
 const REFRESH_REPLY_MS = 1500;
+/** 開発中だけ: ページが整ってから、時間の内訳を集めるまで（整ったあとに続く読み込みも数える。src/webview/screenTiming.ts） */
+const PERF_SETTLE_MS = 1500;
 // 保存の途中で戻ろうとしたとき、保存が終わってから、ページが自分で閉じるのを待つ長さ（閉じなければ、アプリが戻る）
 const BACK_AFTER_SAVE_MS = 800;
 // 裏で続けた保存が終わってから、ページが自分で閉じるのを待つ長さ（閉じなければ、アプリが片づける）。
@@ -185,12 +191,18 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
   const screenParams = handoff?.params && handoff.params !== '{}' && handoff.params !== 'null' ? handoff.params : '';
   const screenPage = `${uri.toLowerCase()}${screenParams ? `|${screenParams}` : ''}`;
   const loadedAt = useRef(0); // ページを読み終えた時刻（裏の保存の途中に読んだかを見る）
+  // 開発中だけ: 画面を開くまでの時間の内訳を測る（src/webview/screenTiming.ts）。画面を置いた・読み込みを始めた・整った時刻
+  const [mountedAt] = useState(() => Date.now());
+  const perfMarks = useRef<PerfMarks & { reported: boolean }>({ mountAt: mountedAt, loadStartAt: 0, readyAt: 0, reported: false });
   // この画面の定義（initApp）の控え。あれば、ページは読まずにこれを使う（src/webview/initAppCache.ts）。
   // 開いたとき（と読み直すとき）に決めて、そのあいだは変えない（変えると、ページに入れるスクリプトが入れ替わる）
   const [initApp, setInitApp] = useState(() => cachedInitApp(uri));
   // ログインした人の「参照モード」の返事の控え（src/webview/refModeCache.ts）。開いたとき（と読み直すとき）に決める。
   // 渡すのは、この画面のアプリのページが控えたものだけ（runapp でない画面には渡さない）
   const [refModes, setRefModes] = useState(() => recallRefModes(screenApp));
+  // 前にこの画面を（同じ引数で）開いたときに、ページが出した SQL の並び。ページは、これを先にまとめて問い合わせる
+  // （src/webview/queryPlanCache.ts）。開いたとき（と読み直すとき）に決める
+  const [queryPlan, setQueryPlan] = useState(() => recallQueryPlan(screenPage));
   // ページが整ったか。整うまでは中身を隠し（bootJs）、読み込み中の印を出しておく（整える前の見た目が一瞬見えないように）
   const [shown, setShown] = useState(false);
   // ページを読み込めなかったときに出す文（通信できない・サーバーが答えない）。「もう一度読み込む」で消す
@@ -602,8 +614,9 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
     setShown(false);
     setInitApp(cachedInitApp(uri));
     setRefModes(recallRefModes(screenApp));
+    setQueryPlan(recallQueryPlan(screenPage));
     setReloadKey((k) => k + 1);
-  }, [uri, screenApp]);
+  }, [uri, screenApp, screenPage]);
   // データだけの読み直しを頼んで、返事を待っているあいだのタイマー（返事がなければ、丸ごと読み直す）
   const refreshWait = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -907,10 +920,12 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
         openerStubJs(handoff),
         prefillJs(prefill),
         initAppJs(initApp),
+        PASSPHRASE_KEEP_JS,
         refModeJs(refModes),
+        queryPlanJs(queryPlan),
         healthFlagJs(HEALTH, healthSourceName()),
       ]),
-    [handoff, prefill, initApp, refModes, textPercent],
+    [handoff, prefill, initApp, refModes, queryPlan, textPercent],
   );
   // 開いたまま文字の大きさの設定を変えたとき（設定から戻ってきたとき）は、読み直さずに、いまのページに入れ直す
   const textPercentShown = useRef(textPercent);
@@ -991,6 +1006,15 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
             if (message?.type === 'ready') {
               setShown(true);
               payslipPassword.onPageReady();
+              // 開発中だけ: 整うまでの時間の内訳を出す。整ったあとに続く読み込みも数えるため、少し待ってから集める
+              if (__DEV__ && perfMarks.current.readyAt === 0) {
+                perfMarks.current.readyAt = Date.now();
+                setTimeout(() => webRef.current?.injectJavaScript(PERF_REPORT_JS), PERF_SETTLE_MS);
+              }
+            }
+            if (message?.type === 'perf' && __DEV__ && !perfMarks.current.reported) {
+              perfMarks.current.reported = true;
+              console.log(describePagePerf(message, perfMarks.current, heading || title || pageTitle || uri));
             }
             if (message?.type === 'pwFaceId') payslipPassword.fillPassword();
             if (message?.type === 'pwTyped') payslipPassword.notePasswordTyped(message.value);
@@ -1098,6 +1122,9 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
             if (message?.type === 'refMode' && trustedApp) {
               rememberRefMode(trustedApp, message.key, { text: message.text, type: message.contentType });
             }
+            // 開いたときに出た SQL の並び。この画面のページ（開いた URL と同じ画面）が知らせたものだけ覚える
+            // （同じアプリのほかの画面へ移ったあとの並びを、この画面のものとして覚えないように）
+            if (message?.type === 'queryPlan' && trustedApp && sameForm(uri, e.nativeEvent.url)) rememberQueryPlan(screenPage, message.sqls);
             if (message?.type === 'initApp' && trustedApp && message.app.toLowerCase() === trustedApp.toLowerCase()) {
               rememberInitApp({ app: message.app, form: message.form }, message.id, message.text);
             }
@@ -1121,6 +1148,12 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
               sameDocUrls.current.splice(known, 1); // 1回だけ使う（同じ URL への、あとの本当の読み込みを見逃さない）
               docUrl.current = url;
               return;
+            }
+            // 開発中だけ: 測り終えた画面がページを読み直したら、そこから測り直す
+            if (__DEV__) {
+              const marks = perfMarks.current;
+              if (marks.reported) perfMarks.current = { mountAt: Date.now(), loadStartAt: Date.now(), readyAt: 0, reported: false };
+              else if (marks.loadStartAt === 0) marks.loadStartAt = Date.now();
             }
             if (loadReset.current) clearTimeout(loadReset.current.timer);
             loadReset.current = {
@@ -1308,6 +1341,13 @@ const styles = StyleSheet.create({
  */
 function saveResultHaptic(ok: boolean): void {
   Haptics.notificationAsync(ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => {});
+}
+
+/** 2つの URL が、同じアプリの同じ画面（/runapp/<アプリ>/<画面>/）か */
+function sameForm(a: string, b: string): boolean {
+  const x = runappOf(a);
+  const y = runappOf(b);
+  return !!x && !!y && x.app.toLowerCase() === y.app.toLowerCase() && x.form.toLowerCase() === y.form.toLowerCase();
 }
 
 /** この URL の画面の定義の控え（なければ null） */
