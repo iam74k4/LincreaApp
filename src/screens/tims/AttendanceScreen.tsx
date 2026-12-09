@@ -1,7 +1,7 @@
 // 勤怠 TiMS の最初の画面: 勤務表（月）。日を押すと日の登録へ。月の集計・お知らせ・勤務表の申請と、申請・承認・休暇の残りへの入口。
 // empNo を渡すと、承認する人として、その人の勤務表を読むだけで見る（承認はこの画面の下のボタン。applyNo があるとき）。
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { noteAttendanceDays } from '../../attendance/attendanceReminder';
@@ -10,7 +10,7 @@ import { hm, leaveAmount, shiftMonth } from '../../attendance/timsRules';
 import { decideMonth, loadMonthApply } from '../../approval/approvalSource';
 import { Badge, Button, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
 import { dateLabel } from '../../components/ui/pickers';
-import { useServerData } from '../../components/ui/useServerData';
+import { useReloadOnFocus, useServerData } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
 import { assignmentOn } from '../../employee/assignment';
@@ -18,20 +18,6 @@ import { useColors, type Colors } from '../../core/theme';
 import type { AttendanceMonth, CalendarDay, DayTone, TimsPerson } from '../../models/attendance';
 import { useSession } from '../../session/SessionContext';
 import { ApproverSheet } from './ApproverSheet';
-
-/** 戻ってきたら読み直す（日の登録・申請のあと） */
-export function useReloadOnFocus(reload: () => void) {
-  const first = useRef(true);
-  useFocusEffect(
-    useCallback(() => {
-      if (first.current) {
-        first.current = false;
-        return;
-      }
-      reload();
-    }, [reload]),
-  );
-}
 
 export function statusTone(status: string): 'ok' | 'wait' | 'stop' | 'plain' {
   if (status === '承認済') return 'ok';

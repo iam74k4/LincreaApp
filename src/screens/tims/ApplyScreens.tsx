@@ -10,7 +10,7 @@ import { loadTimsMe } from '../../attendance/timsSource';
 import { hhmm, leaveAmount, minutesOf } from '../../attendance/timsRules';
 import { Badge, Button, Empty, Field, Loaded, Note, Row, Screen, Section, Segmented } from '../../components/ui/kit';
 import { dateLabel, DateField, SelectField, TimeField } from '../../components/ui/pickers';
-import { useServerData } from '../../components/ui/useServerData';
+import { useReloadOnFocus, useServerData } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
 import { useColors } from '../../core/theme';
@@ -18,7 +18,7 @@ import type { LeaveBalance, PendingItem, TimsPerson } from '../../models/attenda
 import type { Approver } from '../../models/employee';
 import { useSession } from '../../session/SessionContext';
 import { ApproverSheet } from './ApproverSheet';
-import { statusTone, useReloadOnFocus } from './AttendanceScreen';
+import { statusTone } from './AttendanceScreen';
 
 const timeText = (m: number) => (m ? hhmm(m) : '');
 

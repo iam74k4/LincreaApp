@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { bulkApprove, loadPending } from '../../approval/approvalSource';
 import { loadTimsMe } from '../../attendance/timsSource';
 import { Button, Empty, Field, Loaded, Note, Screen, Section } from '../../components/ui/kit';
-import { useServerData } from '../../components/ui/useServerData';
+import { useReloadOnFocus, useServerData } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
 import { useColors } from '../../core/theme';
@@ -13,7 +13,6 @@ import type { PendingItem } from '../../models/attendance';
 import { Icon } from '../../platform/icons';
 import { useSession } from '../../session/SessionContext';
 import { ApplyList } from './ApplyScreens';
-import { useReloadOnFocus } from './AttendanceScreen';
 
 const keyOf = (it: PendingItem) => `${it.isMonth ? 'm' : 'a'}${it.applyNo}`;
 

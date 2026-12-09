@@ -1,0 +1,156 @@
+// Walk the Talk の歩数入力（1 週 7 日）。保存はページと同じく 7 日ぶんをまとめて書く（未来の日も、打っていなければ 0）。
+// 打てるのは、その週の期限の日まで（ページと同じく端末の今日で決める）。過ぎたら読むだけ。
+// 端末の歩数の記録（ヘルスケア・ヘルスコネクト）が使えるときは、今日までの日に、欄の数より多い歩数を入れる（保存は人が押す）。
+// 保存していない変更があるまま戻ろうとすると、ページの「閉じる」と同じく知らせて止める（捨てて戻ることもできる）。
+import { router, useNavigation, usePreventRemove } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, StyleSheet, Text } from 'react-native';
+
+import { Button, Field, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
+import { notify, useWrite } from '../../components/ui/useWrite';
+import { useServerData } from '../../components/ui/useServerData';
+import { todayString } from '../../core/clock';
+import { useColors } from '../../core/theme';
+import type { WalkGoal, WalkStep } from '../../models/walk';
+import { healthAvailable, healthSourceName, stepsOn } from '../../platform/health';
+import { useSession } from '../../session/SessionContext';
+import { canEnterSteps, comma, daysOfWeek, progressOf, stepsOfText, type WalkWeek } from '../../walk/walkRules';
+import { loadWalkCalendar, saveSteps } from '../../walk/walkSource';
+import { shortDate } from './WalkCalendarScreen';
+import { ProgressBar } from './ProgressBar';
+
+const WEEKDAYS = ['月', '火', '水', '木', '金', '土', '日'];
+
+export function WalkWeekScreen({ week }: { week: WalkWeek }) {
+  const { session } = useSession();
+  const today = todayString();
+  const data = useServerData((signal) => loadWalkCalendar(session!, today, { signal }), [session, week.week]);
+  return (
+    <Screen>
+      <Loaded data={data.data} failure={data.failure} loading={data.loading} onRetry={data.reload}>
+        {({ steps, goals }) => <Entry week={week} today={today} steps={steps} goals={goals} />}
+      </Loaded>
+    </Screen>
+  );
+}
+
+function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; steps: WalkStep[]; goals: WalkGoal[] }) {
+  const { session } = useSession();
+  const c = useColors();
+  const days = daysOfWeek(week);
+  const editable = canEnterSteps(week, today);
+  const goal = goals.find((g) => g.week === week.week)?.stepsGoal ?? 0;
+  const [values, setValues] = useState(() =>
+    days.map((d) => {
+      const row = steps.find((s) => s.date === d);
+      return row ? String(row.steps) : '';
+    }),
+  );
+  const [dirty, setDirty] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [healthNote, setHealthNote] = useState('');
+  const { busy, run } = useWrite();
+  const typing = useRef<number | null>(null);
+  const valuesRef = useRef(values);
+  useEffect(() => {
+    valuesRef.current = values;
+  }, [values]);
+  const navigation = useNavigation();
+
+  // 端末の歩数を、今日までの日に入れる（欄の数より多い日だけ。打っている欄には入れない）
+  useEffect(() => {
+    if (!editable || !healthAvailable()) return;
+    let canceled = false;
+    (async () => {
+      const past = days.map((d, i) => ({ d, i })).filter(({ d }) => d <= today);
+      const read = await Promise.all(past.map(({ d }) => stepsOn(d)));
+      if (canceled) return;
+      const filled: string[] = [];
+      let found = false;
+      const next = [...valuesRef.current];
+      past.forEach(({ d, i }, k) => {
+        const n = read[k];
+        if (n === null) return;
+        if (n > 0) found = true;
+        if (typing.current === i) return;
+        if (n > stepsOfText(next[i])) {
+          next[i] = String(n);
+          filled.push(shortDate(d));
+        }
+      });
+      if (filled.length) setValues(next);
+      const source = healthSourceName();
+      if (filled.length) {
+        setDirty(true);
+        setHealthNote(`${source}の歩数を入れました（${filled.join('・')}）。「保存」で登録します`);
+      } else if (!found) setHealthNote(`${source}に、この週の歩数がありませんでした`);
+    })();
+    return () => {
+      canceled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたときに 1 回
+  }, []);
+
+  usePreventRemove(dirty && !saved, ({ data }) => {
+    Alert.alert('入力内容が保存されていません。', '保存せずに戻ると、変えた歩数は消えます。', [
+      { text: '入力を続ける', style: 'cancel' },
+      { text: '保存せずに戻る', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
+
+  useEffect(() => {
+    if (saved) router.back();
+  }, [saved]);
+
+  const numbers = values.map((v) => stepsOfText(v));
+  const total = numbers.reduce((s, n) => s + n, 0);
+
+  const save = async () => {
+    if (!session) return;
+    const ok = await run('保存できませんでした', () => saveSteps(session, week.week, days, numbers));
+    if (!ok) return;
+    await notify('登録完了', '歩数登録が完了しました。');
+    setSaved(true);
+  };
+
+  return (
+    <>
+      <Section title={`第${week.week}週 ${shortDate(week.from)}〜${shortDate(week.to)}`} footer={editable ? `${shortDate(week.entryUntil)} まで入力できます。` : '入力の期限を過ぎたので、見るだけです。'}>
+        {days.map((d, i) => (
+          <Field
+            key={d}
+            first={i === 0}
+            label={`${shortDate(d)}（${WEEKDAYS[i]}）`}
+            value={values[i]}
+            editable={editable && !busy}
+            keyboardType="number-pad"
+            placeholder="0"
+            maxLength={7}
+            onFocus={() => (typing.current = i)}
+            onBlur={() => {
+              typing.current = null;
+              // 数字だけにして、上限にそろえる（ページの数の欄と同じ）
+              setValues((now) => now.map((v, k) => (k === i && v !== '' ? String(stepsOfText(v)) : v)));
+            }}
+            onChangeText={(text) => {
+              setValues((now) => now.map((v, k) => (k === i ? text.replace(/[^0-9]/g, '') : v)));
+              setDirty(true);
+            }}
+          />
+        ))}
+      </Section>
+      {healthNote ? <Note text={healthNote} /> : null}
+      <Section>
+        <Row first label="今週の合計" value={`${comma(total)}歩`} />
+        <Row label="今週の目標（1日）" value={`${comma(goal)}歩`} />
+        <ProgressBar percent={progressOf(total, goal)} />
+      </Section>
+      {editable ? <Button title="保存" onPress={save} busy={busy} disabled={!dirty} /> : null}
+      {editable && !dirty ? <Text style={[styles.hint, { color: c.textSecondary }]}>歩数を変えると保存できます。</Text> : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  hint: { fontSize: 13, textAlign: 'center' },
+});

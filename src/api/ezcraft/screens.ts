@@ -22,3 +22,9 @@ export function timsApplyForm(formId: string): RunScreen {
 export const PAYSLIP_MAIN: RunScreen = { app: 'L_Payslip', form: 'LP_main' };
 /** 住民税の通知書 */
 export const JUMINZEI_MAIN: RunScreen = { app: 'L_Payslip_Juminzei', form: 'LPJZ_Main' };
+/** Walk the Talk（メイン・歩数の記録・歩数入力・目標歩数の設定・ランキング） */
+export const WALK_MAIN: RunScreen = { app: 'YIF_walk_the_talk', form: 'mainMenu_id_2026Walk' };
+export const WALK_CALENDAR: RunScreen = { app: 'YIF_walk_the_talk', form: 'stepCount_id_2026Walk' };
+export const WALK_ENTRY: RunScreen = { app: 'YIF_walk_the_talk', form: 'weeklyStepCount_id_2026Walk' };
+export const WALK_GOAL: RunScreen = { app: 'YIF_walk_the_talk', form: 'stepGoalSet_id_2026Walk' };
+export const WALK_RANKING: RunScreen = { app: 'YIF_walk_the_talk', form: 'ranking_id_2026Walk' };

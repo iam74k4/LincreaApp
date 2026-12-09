@@ -18,7 +18,7 @@ export type KnownApp = {
 };
 
 /** RN で作り替えたアプリの最初の画面 */
-export type NativeRoute = '/tims' | '/health' | '/qualifications' | '/payslip' | '/tax-notice';
+export type NativeRoute = '/tims' | '/health' | '/qualifications' | '/payslip' | '/tax-notice' | '/walk';
 
 export const KNOWN_APPS: Record<string, KnownApp> = {
   L_Tims: {
@@ -61,6 +61,7 @@ export const KNOWN_APPS: Record<string, KnownApp> = {
     subtitle: '歩数とポイント',
     icon: 'walk',
     order: 6,
+    route: '/walk',
   },
 };
 

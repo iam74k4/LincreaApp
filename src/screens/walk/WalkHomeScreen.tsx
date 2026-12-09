@@ -1,0 +1,94 @@
+// Walk the Talk の最初の画面: WTT ポイント・目標・累計・全社員の平均、いまいる所と次の目的地（写真つき）、各画面への入口。
+// 数字はページと同じ SQL で読む（src/api/ezcraft/walk.ts）。戻ってきたら読み直す（歩数や目標を変えたあと）。
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
+
+import { Button, Empty, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
+import { useReloadOnFocus, useServerData } from '../../components/ui/useServerData';
+import { todayString } from '../../core/clock';
+import { sizes, useColors } from '../../core/theme';
+import { useSession } from '../../session/SessionContext';
+import { arrivalText, comma, rankingClosed } from '../../walk/walkRules';
+import { loadArrivalImage, loadWalkHome, NotAWalkerError } from '../../walk/walkSource';
+
+export function WalkHomeScreen() {
+  const { session } = useSession();
+  const c = useColors();
+  const home = useServerData(
+    async (signal) => {
+      try {
+        return { found: await loadWalkHome(session!, todayString(), { signal }) };
+      } catch (e) {
+        if (e instanceof NotAWalkerError) return { found: null };
+        throw e;
+      }
+    },
+    [session],
+  );
+  useReloadOnFocus(home.reload);
+
+  const found = home.data?.found ?? null;
+  const place = found ? arrivalText(found.arrivals, found.totalSteps) : null;
+  const code = place?.current?.code ?? '';
+  // 写真は、いまいる所の印ごとに持つ（印が変わったら、前の写真は出さない）
+  const [shot, setShot] = useState<{ code: string; uri: string | null } | null>(null);
+  useEffect(() => {
+    if (!session || !code) return;
+    const controller = new AbortController();
+    loadArrivalImage(session, code, { signal: controller.signal }).then((uri) => {
+      if (!controller.signal.aborted) setShot({ code, uri });
+    });
+    return () => controller.abort();
+  }, [session, code]);
+  const photo = code && shot?.code === code ? shot.uri : null;
+
+  return (
+    <Screen refreshing={home.refreshing} onRefresh={home.refresh}>
+      <Loaded data={home.data} failure={home.failure} loading={home.loading} onRetry={home.reload}>
+        {({ found: h }) => {
+          if (!h) return <Empty text="ユーザーデータが見つかりませんでした。" />;
+          const closed = rankingClosed(new Date(), h.admin);
+          return (
+            <>
+              <View style={[styles.head, { backgroundColor: c.card }]} accessible accessibilityLabel={`現在の WTT ポイント ${comma(Math.floor(h.point))}`}>
+                <Text style={[styles.headLabel, { color: c.textSecondary }]}>現在の WTT ポイント</Text>
+                <Text style={[styles.headValue, { color: c.text }]}>{comma(Math.floor(h.point))}</Text>
+              </View>
+              <Note text="ここに出すのは基本ポイントだけです。ボーナスポイント（運・LINGAGE）は、ランキングで合算して出します。" />
+              <Section>
+                <Row first label="1日の目標歩数" value={`${comma(h.dailyGoal)}歩`} />
+                <Row label="累計歩数" value={`${comma(h.totalSteps)}歩`} />
+                <Row label="リンクレア社員の1日の平均歩数" value={`${comma(Math.floor(h.averageSteps))}歩`} />
+              </Section>
+              {place && (place.current || place.message) ? (
+                <View style={[styles.place, { backgroundColor: c.card }]}>
+                  {photo ? <Image source={{ uri: photo }} style={styles.photo} resizeMode="cover" accessibilityLabel={place.current?.place} /> : null}
+                  <View style={styles.placeText}>
+                    {place.current ? <Text style={[styles.placeNow, { color: c.text }]}>現在は{place.current.place}です。</Text> : null}
+                    {place.message ? <Text style={[styles.placeNext, { color: c.textSecondary }]}>{place.message}</Text> : null}
+                  </View>
+                </View>
+              ) : null}
+              <Button title="今日の歩数を登録する" onPress={() => router.push('/walk/steps')} />
+              <Button title="目標歩数を設定" kind="secondary" onPress={() => router.push('/walk/goal')} />
+              <Button title="ランキング" kind="secondary" disabled={closed} onPress={() => router.push('/walk/ranking')} />
+              {closed ? <Note text="最終発表は納会までのお楽しみ！！" /> : null}
+            </>
+          );
+        }}
+      </Loaded>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: { borderRadius: sizes.cardRadius, padding: 16, gap: 4, alignItems: 'center' },
+  headLabel: { fontSize: 14 },
+  headValue: { fontSize: 40, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  place: { borderRadius: sizes.cardRadius, overflow: 'hidden' },
+  photo: { width: '100%', aspectRatio: 16 / 9 },
+  placeText: { padding: 16, gap: 6 },
+  placeNow: { fontSize: 17, fontWeight: '600' },
+  placeNext: { fontSize: 15 },
+});

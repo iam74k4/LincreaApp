@@ -116,10 +116,13 @@ export function Row({
   trailing,
   first,
   disabled,
+  spoken,
 }: {
   label: string;
   value?: string;
   detail?: string;
+  /** 読み上げの文（見た目と違うことを読ませたいとき。ないときは label・value・detail） */
+  spoken?: string;
   onPress?: () => void;
   /** value の色（状態の色など） */
   tint?: string;
@@ -148,13 +151,14 @@ export function Row({
       {onPress ? <Icon name="chevron-forward" size={13} weight="semibold" tintColor={c.textSecondary} /> : null}
     </View>
   );
-  if (!onPress) return <View accessible accessibilityLabel={[label, value, detail].filter(Boolean).join('、')}>{body}</View>;
+  const a11y = spoken ?? [label, value, detail].filter(Boolean).join('、');
+  if (!onPress) return <View accessible accessibilityLabel={a11y}>{body}</View>;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={[label, value, detail].filter(Boolean).join('、')}
+      accessibilityLabel={a11y}
       style={({ pressed }) => pressed && { backgroundColor: c.pressed }}
     >
       {body}

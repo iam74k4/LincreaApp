@@ -4,6 +4,7 @@
 // 入り直せなければ、その理由を出してログイン画面へ戻す。つながらないときは「つながっていません」を出す（UnavailableView）。
 // 書き込み（保存・申請）も withSession で包むと、ログインが切れていたときに入り直してからやり直す。
 // 内部の口は、ログインが切れているとき最初の通信で断る（何も書かない）ので、やり直しても2回は書かない。
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
@@ -86,4 +87,18 @@ export function useServerData<T>(load: (signal: AbortSignal) => Promise<T>, deps
     /** 書き込みのあとなど、読み直して結果を差し替える（読み込み中は出さない） */
     setData: useCallback((data: T) => setState((s) => ({ ...s, data })), []),
   };
+}
+
+/** 戻ってきたら読み直す（登録・申請のあとなど。最初に開いたときは読まない） */
+export function useReloadOnFocus(reload: () => void) {
+  const first = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (first.current) {
+        first.current = false;
+        return;
+      }
+      reload();
+    }, [reload]),
+  );
 }
