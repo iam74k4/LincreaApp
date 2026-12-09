@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetch as expoFetch } from 'expo/fetch';
 
 import { forgetPassphrasesForTest } from '../api/ezcraft/session/passphrase';
+import { sql } from '../api/ezcraft/session/sql';
 import { forgetTables, inTransaction, WriteUnknownError } from '../api/ezcraft/session/write';
 import { forgetCsrf } from '../api/ezcraft/server';
 import { NetworkError } from '../api/http';
@@ -162,9 +163,9 @@ describe('inTransaction（ページの beginTrans → 書く → commit と同�
   it('update は行を包み、where はそのまま。delete は where を包み、del_data は空。delIns は物理削除してから入れる', async () => {
     serve();
     await inTransaction(SCREEN, ['t_attendance'], async (w) => {
-      await w.update('t_attendance', { work_tm: 300 }, "where work_dt = '2026/12/09'");
-      await w.deleteWhere('t_attendance', "emp_no = 'E1'");
-      await w.delIns('t_attendance', "work_dt = '2026/12/10'", [{ work_dt: '2026/12/10', emp_no: 'E1' }]);
+      await w.update('t_attendance', { work_tm: 300 }, sql`where work_dt = ${'2026/12/09'}`);
+      await w.deleteWhere('t_attendance', sql`emp_no = ${'E1'}`);
+      await w.delIns('t_attendance', sql`work_dt = ${'2026/12/10'}`, [{ work_dt: '2026/12/10', emp_no: 'E1' }]);
     });
     const update = fieldsOf('/procedure/BigData/update/');
     expect(JSON.parse(opened(update, 'upd_data'))).toEqual([{ work_tm: 300 }]);
@@ -183,7 +184,7 @@ describe('inTransaction（ページの beginTrans → 書く → commit と同�
 
   it('途中で失敗したら rollBack して投げ直す（commit しない）', async () => {
     serve({ '/procedure/BigData/update/': 500 });
-    await expect(inTransaction(SCREEN, ['t_attendance'], (w) => w.update('t_attendance', { work_tm: 1 }, "emp_no = 'E1'"))).rejects.toThrow();
+    await expect(inTransaction(SCREEN, ['t_attendance'], (w) => w.update('t_attendance', { work_tm: 1 }, sql`emp_no = ${'E1'}`))).rejects.toThrow();
     expect(paths()).toContain('/procedure/BigData/rollBack/');
     expect(paths()).not.toContain('/procedure/BigData/commit/');
     expect(fieldsOf('/procedure/BigData/rollBack/').get('transId')).toBe('42');
@@ -197,8 +198,8 @@ describe('inTransaction（ページの beginTrans → 書く → commit と同�
 
   it('条件のない update・delete は送らない（全部の行を書き換えない）', async () => {
     serve();
-    await expect(inTransaction(SCREEN, [], (w) => w.deleteWhere('t_attendance', '  where  '))).rejects.toThrow('条件がありません');
-    await expect(inTransaction(SCREEN, [], (w) => w.update('t_attendance', { work_tm: 1 }, ''))).rejects.toThrow('条件がありません');
+    await expect(inTransaction(SCREEN, [], (w) => w.deleteWhere('t_attendance', sql`  where  `))).rejects.toThrow('条件がありません');
+    await expect(inTransaction(SCREEN, [], (w) => w.update('t_attendance', { work_tm: 1 }, sql``))).rejects.toThrow('条件がありません');
     expect(paths()).not.toContain('/procedure/BigData/delete/');
     expect(paths()).not.toContain('/procedure/BigData/update/');
   });

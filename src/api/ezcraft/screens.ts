@@ -4,3 +4,5 @@ import type { RunScreen } from './session/client';
 
 /** 勤怠 TiMS の最初の画面（休日の表 s_holiday を読む） */
 export const TIMS_TOP: RunScreen = { app: 'L_Tims', form: 'frmLTiMSTop' };
+/** 健康診断のメイン画面（予約・受診の小さな画面も、この画面の中で開く） */
+export const HEALTH_MAIN: RunScreen = { app: 'L_HealthCare', form: 'L_HealthCare_Main' };

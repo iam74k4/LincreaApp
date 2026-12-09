@@ -12,6 +12,8 @@ const EXPECTED: Record<string, { ios: string; android: string }> = {
   'sign-out': { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
   back: { ios: 'chevron.backward', android: 'arrow_back' },
   'chevron-forward': { ios: 'chevron.right', android: 'chevron_right' },
+  'chevron-down': { ios: 'chevron.down', android: 'expand_more' },
+  check: { ios: 'checkmark', android: 'check' },
   eye: { ios: 'eye', android: 'visibility' },
   'eye-off': { ios: 'eye.slash', android: 'visibility_off' },
   face: { ios: 'faceid', android: 'face' },

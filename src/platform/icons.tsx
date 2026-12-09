@@ -14,7 +14,6 @@ const GLYPHS = {
   'sign-out': { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
   back: { ios: 'chevron.backward', android: 'arrow_back' },
   'chevron-forward': { ios: 'chevron.right', android: 'chevron_right' },
-  calendar: { ios: 'calendar', android: 'calendar_today' },
   'chevron-down': { ios: 'chevron.down', android: 'expand_more' },
   check: { ios: 'checkmark', android: 'check' },
   eye: { ios: 'eye', android: 'visibility' },

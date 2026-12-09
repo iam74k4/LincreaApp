@@ -113,6 +113,7 @@ export function Row({
   onPress,
   tint,
   accessory,
+  trailing,
   first,
   disabled,
 }: {
@@ -122,8 +123,10 @@ export function Row({
   onPress?: () => void;
   /** value の色（状態の色など） */
   tint?: string;
-  /** 左に置くもの（しるしなど） */
+  /** 左に置くもの（アイコンなど） */
   accessory?: ReactNode;
+  /** 右に置くもの（状態のしるしなど） */
+  trailing?: ReactNode;
   /** カードの最初の行（上に線を引かない） */
   first?: boolean;
   disabled?: boolean;
@@ -141,6 +144,7 @@ export function Row({
           {value}
         </Text>
       ) : null}
+      {trailing}
       {onPress ? <Icon name="chevron-forward" size={13} weight="semibold" tintColor={c.textSecondary} /> : null}
     </View>
   );

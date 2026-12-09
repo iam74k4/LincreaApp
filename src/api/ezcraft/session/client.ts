@@ -25,7 +25,7 @@ import type { Sql } from './sql';
 /** サーバーが「できない」と返した（SQL の誤り・権限がない など）。detail はサーバーの文（画面にもログにも出さない） */
 export class ServerError extends Error {
   constructor(readonly detail = '') {
-    super('サーバーで読み込めませんでした。少し待ってから、もう一度お試しください。');
+    super('サーバーで処理できませんでした。少し待ってから、もう一度お試しください。');
   }
 }
 
@@ -72,6 +72,8 @@ type Call = {
   plain: readonly (readonly [string, string])[];
   /** 包んで送る欄（ページの base64[target]）。GET にはない */
   sealed?: { readonly name: string; readonly text: string };
+  /** 返事が JSON でなくてもよい（メールの口。成功なら中身は見ない） */
+  anyBody?: boolean;
 };
 
 /** SQL を一つ、実行画面 screen の読み取りとして読む。ログインが切れていたら SessionExpiredError */
@@ -149,6 +151,33 @@ export async function transaction(op: 'beginTrans' | 'commit' | 'rollBack', tran
   return writeResultOf(json);
 }
 
+/** 知らせのメール（ページの Mail と同じ口 /runapp/sendMail。宛先・件名・本文。送り元はサーバーの決まり） */
+export type Mail = { to: readonly string[]; cc: readonly string[]; subject: string; text: string };
+
+/**
+ * メールを送る（ページの TccMail.send と同じ形: data に {to, subject, from, cc, bcc, text, attachments} の JSON を包んで送る）。
+ * 宛先が空なら送らない（ページも送らない）
+ */
+export async function sendMail(mail: Mail, screen: RunScreen): Promise<void> {
+  if (mail.to.length === 0 && mail.cc.length === 0) return;
+  const data = JSON.stringify({ to: mail.to, subject: mail.subject, from: '', cc: mail.cc, bcc: [], text: mail.text, attachments: [] });
+  await call(
+    {
+      path: '/runapp/sendMail',
+      method: 'POST',
+      plain: [
+        ['base64[target]', 'data'],
+        ['base64[stringify]', 'false'],
+        ['base64[escape]', 'true'],
+        ['base64[rename]', 'false'],
+      ],
+      sealed: { name: 'data', text: data },
+      anyBody: true,
+    },
+    screen,
+  );
+}
+
 async function call(request: Call, screen: RunScreen, signal?: AbortSignal): Promise<unknown> {
   const cipher = ezcraftCipher;
   if (!cipher) throw new CipherUnavailableError();
@@ -169,6 +198,7 @@ async function call(request: Call, screen: RunScreen, signal?: AbortSignal): Pro
   try {
     json = JSON.parse(await textWithin(res));
   } catch {
+    if (request.anyBody) return null;
     throw new ShapeError();
   }
   if (isObject(json) && json.status === 'error') {

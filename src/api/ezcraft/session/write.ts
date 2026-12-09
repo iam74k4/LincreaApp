@@ -9,7 +9,7 @@
 // その形の文字に直して送る）。書き込みは送り直さない（2回書くおそれがある）。結果が分からないときは WriteUnknownError。
 import { NetworkError } from '../../http';
 import { execSql, postWrite, ServerError, ShapeError, transaction, type RunScreen, type WriteResult } from './client';
-import { sql } from './sql';
+import { sql, type Sql } from './sql';
 
 /** 書いた結果が分からない（送ったあとで通信が切れた）。送り直さず、読み直して確かめる */
 export class WriteUnknownError extends Error {
@@ -96,8 +96,8 @@ function pick(rows: readonly WriteRow[], table: TableObject): WriteRow[] {
 }
 
 /** where の文（ページと同じく、先頭の「where 」は落とす）。空は投げる（全部の行を消したり直したりしない） */
-function whereText(where: string): string {
-  const text = where.trim().replace(/^where(\s+|$)/i, '').trim();
+function whereText(where: Sql): string {
+  const text = where.text.trim().replace(/^where(\s+|$)/i, '').trim();
   if (!text) throw new Error('条件がありません');
   return text;
 }
@@ -107,17 +107,17 @@ export type Writer = {
   readonly transId: number;
   insert(tblId: string, rows: readonly WriteRow[]): Promise<WriteResult>;
   /** 1行を where の行に書く（ページの update(row, where)） */
-  update(tblId: string, row: WriteRow, where: string): Promise<WriteResult>;
+  update(tblId: string, row: WriteRow, where: Sql): Promise<WriteResult>;
   upsert(tblId: string, rows: readonly WriteRow[]): Promise<WriteResult>;
   /** where に合う行を消す（ページの delete(where)。物理削除ではない） */
-  deleteWhere(tblId: string, where: string): Promise<WriteResult>;
+  deleteWhere(tblId: string, where: Sql): Promise<WriteResult>;
   /** where に合う行を消して（物理削除）、rows を入れる（ページの delIns） */
-  delIns(tblId: string, where: string, rows: readonly WriteRow[]): Promise<WriteResult>;
+  delIns(tblId: string, where: Sql, rows: readonly WriteRow[]): Promise<WriteResult>;
 };
 
 function writer(transId: number, screen: RunScreen): Writer {
   const common = (table: TableObject) => [['tbl_obj', JSON.stringify(table)]] as [string, string][];
-  const del = async (tblId: string, where: string, destroy: boolean) => {
+  const del = async (tblId: string, where: Sql, destroy: boolean) => {
     const whe = whereText(where);
     const table = await tableObject(tblId, screen);
     return postWrite(

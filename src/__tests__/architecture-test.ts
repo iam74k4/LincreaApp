@@ -4,7 +4,8 @@
 //   7 app/          ルート（画面を出すだけ）
 //   6 screens/      画面
 //   5 components/   画面の部品
-//   4 myApps/ shortcuts/ attendance/ session/ demo/ employee/   機能（相手の API に依存しない）
+//   4 myApps/ shortcuts/ attendance/ session/ demo/ employee/ health/ payslip/ walk/ qualifications/ apply/ approval/
+//                                                機能（相手の API に依存しない）
 //   3 auth/ webview/                             ログインの流れ / EZCraft のページとの連携
 //   2 api/                                       外部 API（http.ts は共通。相手ごとに api/<相手>/）
 //   1 models/ platform/ core/ shims/             相手に依存しない型 / 端末ごとの部品 / 設定・時計・テーマ
@@ -25,6 +26,12 @@ const LAYERS: Record<string, number> = {
   session: 4,
   demo: 4,
   employee: 4,
+  health: 4,
+  payslip: 4,
+  walk: 4,
+  qualifications: 4,
+  apply: 4,
+  approval: 4,
   auth: 3,
   webview: 3,
   api: 2,

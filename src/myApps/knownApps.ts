@@ -13,7 +13,12 @@ export type KnownApp = {
   icon: IconName;
   /** 一覧に並べる順（小さいほど上。よく使うものを上に） */
   order: number;
+  /** アプリの画面（RN）。ないアプリは、まだ Web 版の画面で開く */
+  route?: NativeRoute;
 };
+
+/** RN で作り替えたアプリの最初の画面 */
+export type NativeRoute = '/health';
 
 export const KNOWN_APPS: Record<string, KnownApp> = {
   L_Tims: {
@@ -39,6 +44,7 @@ export const KNOWN_APPS: Record<string, KnownApp> = {
     subtitle: '予約と結果',
     icon: 'heart',
     order: 3,
+    route: '/health',
   },
   L_ITEE: {
     name: '資格取得者の検索',

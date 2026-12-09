@@ -21,7 +21,7 @@ import { versionLabel } from '../core/appVersion';
 import { AppDataPrefetch } from '../components/AppDataPrefetch';
 import { MyAppRow } from '../components/MyAppRow';
 import { Icon } from '../platform/icons';
-import { appOrder, displayName } from '../myApps/knownApps';
+import { appOrder, displayName, knownApp } from '../myApps/knownApps';
 import { useSession } from '../session/SessionContext';
 import { isDemoSession } from '../demo/demoAccount';
 import { DEMO_APPS } from '../demo/demoStore';
@@ -266,6 +266,11 @@ export function MyAppsScreen() {
     if (isDoubleTap(lastOpenAt)) return;
     if (!app.isAvailable) {
       Alert.alert('起動できません', 'このアプリは稼働していないため起動できません。');
+      return;
+    }
+    const route = knownApp(app.logicName)?.route;
+    if (route) {
+      router.push(route);
       return;
     }
     router.push({
