@@ -14,6 +14,9 @@ const GLYPHS = {
   'sign-out': { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
   back: { ios: 'chevron.backward', android: 'arrow_back' },
   'chevron-forward': { ios: 'chevron.right', android: 'chevron_right' },
+  calendar: { ios: 'calendar', android: 'calendar_today' },
+  'chevron-down': { ios: 'chevron.down', android: 'expand_more' },
+  check: { ios: 'checkmark', android: 'check' },
   eye: { ios: 'eye', android: 'visibility' },
   'eye-off': { ios: 'eye.slash', android: 'visibility_off' },
   // 生体認証（Face ID と顔認証、Touch ID と指紋認証は、端末の名前が違うだけで同じ意味）

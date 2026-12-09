@@ -1,0 +1,289 @@
+// 作り替えた画面で使う、共通の見た目の部品（地・カードの組・行・ボタン・入力欄・タブ・しるし）。
+// 色は src/core/theme.ts、大きさは sizes。iOS の「設定」アプリのような、地の上に白いカードを並べる形にそろえる。
+import type { ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type ViewStyle,
+} from 'react-native';
+
+import { UnavailableView } from '../UnavailableView';
+import { Icon } from '../../platform/icons';
+import { sizes, useColors } from '../../core/theme';
+import type { LoadFailure } from './useServerData';
+
+/** 画面の地（縦に流れる）。refreshing と onRefresh を渡すと、下に引いて読み直せる */
+export function Screen({
+  children,
+  refreshing,
+  onRefresh,
+  footer,
+}: {
+  children: ReactNode;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+  /** 画面の下に固定するもの（登録ボタンなど） */
+  footer?: ReactNode;
+}) {
+  const c = useColors();
+  return (
+    <View style={[styles.fill, { backgroundColor: c.background }]}>
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} /> : undefined}
+      >
+        {children}
+      </ScrollView>
+      {footer ? <View style={[styles.footer, { backgroundColor: c.background, borderTopColor: c.separator }]}>{footer}</View> : null}
+    </View>
+  );
+}
+
+/** 読み込み中・読めなかったときの中身。data があれば children(data) を出す。読み直しの失敗は、上に小さく知らせる */
+export function Loaded<T>({
+  data,
+  failure,
+  loading,
+  onRetry,
+  children,
+}: {
+  data: T | null;
+  failure: LoadFailure | null;
+  loading: boolean;
+  onRetry: () => void;
+  children: (data: T) => ReactNode;
+}) {
+  const c = useColors();
+  if (data === null) {
+    if (failure) return <UnavailableView kind={failure.kind} message={failure.message} onRetry={onRetry} />;
+    return <ActivityIndicator style={styles.spinner} color={c.textSecondary} accessibilityLabel="読み込み中" />;
+  }
+  return (
+    <>
+      {failure ? (
+        <Pressable
+          onPress={onRetry}
+          accessibilityRole="button"
+          accessibilityLabel={`新しくできませんでした。${failure.message}。もう一度読み込む`}
+          style={[styles.staleNote, { backgroundColor: c.card }]}
+        >
+          <Text style={[styles.staleTitle, { color: c.danger }]}>新しくできませんでした</Text>
+          <Text style={[styles.note, { color: c.textSecondary }]}>{failure.message}</Text>
+          <Text style={[styles.link, { color: c.accent }]}>もう一度読み込む</Text>
+        </Pressable>
+      ) : null}
+      {children(data)}
+    </>
+  );
+}
+
+/** カードの組（見出し・下の説明つき） */
+export function Section({ title, footer, children, style }: { title?: string; footer?: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const c = useColors();
+  return (
+    <View style={[styles.section, style]}>
+      {title ? (
+        <Text style={[styles.sectionTitle, { color: c.textSecondary }]} accessibilityRole="header">
+          {title}
+        </Text>
+      ) : null}
+      <View style={[styles.card, { backgroundColor: c.card }]}>{children}</View>
+      {footer ? <Text style={[styles.sectionFooter, { color: c.textSecondary }]}>{footer}</Text> : null}
+    </View>
+  );
+}
+
+/** カードの中の1行。onPress があれば押せて、右に ›。value は右寄せ、detail は下に小さく */
+export function Row({
+  label,
+  value,
+  detail,
+  onPress,
+  tint,
+  accessory,
+  first,
+  disabled,
+}: {
+  label: string;
+  value?: string;
+  detail?: string;
+  onPress?: () => void;
+  /** value の色（状態の色など） */
+  tint?: string;
+  /** 左に置くもの（しるしなど） */
+  accessory?: ReactNode;
+  /** カードの最初の行（上に線を引かない） */
+  first?: boolean;
+  disabled?: boolean;
+}) {
+  const c = useColors();
+  const body = (
+    <View style={[styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
+      {accessory}
+      <View style={styles.rowText}>
+        <Text style={[styles.rowLabel, { color: disabled ? c.textSecondary : c.text }]}>{label}</Text>
+        {detail ? <Text style={[styles.rowDetail, { color: c.textSecondary }]}>{detail}</Text> : null}
+      </View>
+      {value !== undefined ? (
+        <Text style={[styles.rowValue, { color: tint ?? c.textSecondary }]} numberOfLines={2}>
+          {value}
+        </Text>
+      ) : null}
+      {onPress ? <Icon name="chevron-forward" size={13} weight="semibold" tintColor={c.textSecondary} /> : null}
+    </View>
+  );
+  if (!onPress) return <View accessible accessibilityLabel={[label, value, detail].filter(Boolean).join('、')}>{body}</View>;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={[label, value, detail].filter(Boolean).join('、')}
+      style={({ pressed }) => pressed && { backgroundColor: c.pressed }}
+    >
+      {body}
+    </Pressable>
+  );
+}
+
+/** 大きなボタン。primary は塗り、secondary は薄い地、destructive は赤い文字 */
+export function Button({
+  title,
+  onPress,
+  kind = 'primary',
+  disabled,
+  busy,
+}: {
+  title: string;
+  onPress: () => void;
+  kind?: 'primary' | 'secondary' | 'destructive';
+  disabled?: boolean;
+  busy?: boolean;
+}) {
+  const c = useColors();
+  const background = kind === 'primary' ? c.accent : c.card;
+  const color = kind === 'primary' ? c.onAccent : kind === 'destructive' ? c.danger : c.accent;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled || busy}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: Boolean(disabled || busy), busy: Boolean(busy) }}
+      style={({ pressed }) => [styles.button, { backgroundColor: background }, (pressed || disabled) && styles.dim]}
+    >
+      {busy ? <ActivityIndicator color={color} /> : <Text style={[styles.buttonText, { color }]}>{title}</Text>}
+    </Pressable>
+  );
+}
+
+/** 見出しつきの入力欄（カードの1行） */
+export function Field({ label, first, ...input }: { label: string; first?: boolean } & TextInputProps) {
+  const c = useColors();
+  return (
+    <View style={[styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
+      <Text style={[styles.fieldLabel, { color: c.text }]}>{label}</Text>
+      <TextInput
+        {...input}
+        accessibilityLabel={label}
+        placeholderTextColor={c.textSecondary}
+        style={[styles.fieldInput, { color: c.text }, input.multiline && styles.multiline]}
+      />
+    </View>
+  );
+}
+
+/** タブ（2〜5 個）。選んでいる物を塗る */
+export function Segmented<K extends string>({ items, value, onChange }: { items: readonly { key: K; label: string }[]; value: K; onChange: (key: K) => void }) {
+  const c = useColors();
+  return (
+    <View style={[styles.segments, { backgroundColor: c.card }]} accessibilityRole="tablist">
+      {items.map((item) => {
+        const selected = item.key === value;
+        return (
+          <Pressable
+            key={item.key}
+            onPress={() => onChange(item.key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            accessibilityLabel={item.label}
+            style={[styles.segment, selected && { backgroundColor: c.accent }]}
+          >
+            <Text style={[styles.segmentText, { color: selected ? c.onAccent : c.text }]} numberOfLines={1}>
+              {item.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** 状態のしるし（承認済・未登録 など） */
+export function Badge({ text, tone }: { text: string; tone: 'ok' | 'wait' | 'stop' | 'plain' }) {
+  const c = useColors();
+  const colors =
+    tone === 'ok' ? c.available : tone === 'wait' ? c.developing : tone === 'stop' ? c.stopped : { text: c.textSecondary, background: c.pressed };
+  return (
+    <View style={[styles.badge, { backgroundColor: colors.background }]}>
+      <Text style={[styles.badgeText, { color: colors.text }]}>{text}</Text>
+    </View>
+  );
+}
+
+/** 何もないときの一言 */
+export function Empty({ text }: { text: string }) {
+  const c = useColors();
+  return <Text style={[styles.empty, { color: c.textSecondary }]}>{text}</Text>;
+}
+
+/** 説明の文（カードの外） */
+export function Note({ text }: { text: string }) {
+  const c = useColors();
+  return <Text style={[styles.note, styles.noteOutside, { color: c.textSecondary }]}>{text}</Text>;
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  content: { padding: 16, paddingBottom: 40, gap: 20 },
+  footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 28, borderTopWidth: StyleSheet.hairlineWidth },
+  spinner: { marginTop: 48 },
+  section: { gap: 6 },
+  sectionTitle: { fontSize: 13, fontWeight: '600', marginLeft: 16 },
+  sectionFooter: { fontSize: 13, lineHeight: 18, marginHorizontal: 16 },
+  card: { borderRadius: sizes.cardRadius, overflow: 'hidden' },
+  row: { minHeight: 50, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rowText: { flex: 1, gap: 2 },
+  rowLabel: { fontSize: 17 },
+  rowDetail: { fontSize: 13, lineHeight: 18 },
+  rowValue: { fontSize: 17, maxWidth: '55%', textAlign: 'right' },
+  button: { minHeight: sizes.control, borderRadius: sizes.control / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  buttonText: { fontSize: 17, fontWeight: '600' },
+  dim: { opacity: 0.55 },
+  fieldLabel: { fontSize: 17, width: 96 },
+  fieldInput: { flex: 1, fontSize: 17, paddingVertical: 4 },
+  multiline: { minHeight: 80, textAlignVertical: 'top' },
+  segments: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },
+  segment: { flex: 1, minHeight: 36, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  segmentText: { fontSize: 14, fontWeight: '600' },
+  badge: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  badgeText: { fontSize: 13, fontWeight: '600' },
+  empty: { fontSize: 15, textAlign: 'center', paddingVertical: 24 },
+  note: { fontSize: 13, lineHeight: 18 },
+  noteOutside: { marginHorizontal: 16 },
+  staleNote: { borderRadius: sizes.cardRadius, padding: 14, gap: 4 },
+  staleTitle: { fontSize: 15, fontWeight: '600' },
+  link: { fontSize: 15, fontWeight: '600' },
+});
