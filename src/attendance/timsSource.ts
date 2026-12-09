@@ -53,7 +53,7 @@ import { todayString } from '../core/clock';
 import * as demo from '../demo/demoAttendance';
 import { assignmentOn } from '../employee/assignment';
 import type { Approver } from '../models/employee';
-import type { AttendanceMonth, LeaveBalance, MonthDayFill, ProjectLine, TimsPerson } from '../models/attendance';
+import type { AttendanceMonth, LeaveBalance, MonthDayFill, TimsPerson } from '../models/attendance';
 import { requestMail } from '../apply/applyRules';
 import { approverCandidates, type Candidate } from './approverRules';
 import {
@@ -64,11 +64,15 @@ import {
   closingNotice,
   compDayGrantOf,
   dayChoicesOf,
+  draftToSave,
   draftWorkMinutes,
   fiscalYearOf,
   healthHoursOf,
+  hm,
+  holidayWorkKindOf,
   initialDraftFor,
   isAbsenceType,
+  isMonthOpen,
   isOffDay,
   isSunday,
   kyotei36Of,
@@ -85,6 +89,7 @@ import {
   type DayChoices,
   type DayDraft,
 } from './timsRules';
+import { dashed } from '../core/calendar';
 
 export type { Project, WorkContent };
 
@@ -165,7 +170,7 @@ export async function loadMonth(session: Session, empNo: string, month: string, 
   // 雇用区分は今日の所属で決める（ページの getEmp(empNo) と同じ。U-9）
   const empClass = assignmentOn(person, today).empClass;
   const days = calendarDaysOf({ month, empClass, retireDate: person.retireDate, companyHolidays: holidays, specials, records, applies, furiApplies, lsmartHolidays: lsmart });
-  const open = summary.status === '' || summary.status === '却下';
+  const open = isMonthOpen(summary.status);
   const isSelf = viewer.empNo === empNo;
   const closing = isSelf ? closingNotice(today, holidays) : null;
   return {
@@ -203,8 +208,6 @@ export type DayForm = {
   lateLabels: string[];
 };
 
-const EMPTY_LINE: ProjectLine = { projectNo: '', projectName: '', contentId: '', contentName: '', telework: false, minutes: 0, remark: '' };
-
 /** 日の登録の画面に出すもの（ページの frmAttendanceDtl_onInit L12669-13029） */
 export async function loadDay(session: Session, empNo: string, date: string, today: string, viewer: Viewer, options: { signal?: AbortSignal } = {}): Promise<DayForm> {
   if (session.demo) return demo.demoDayForm(date, today);
@@ -226,13 +229,13 @@ export async function loadDay(session: Session, empNo: string, date: string, tod
   const workType = workTypeOf(date, empClass, isOffDay(date, holidays), specials, furikyu);
   const timeUnit = new Set(applies.filter((a) => a.timeUnit).map((a) => a.kind));
   const choices = dayChoicesOf(
-    applies.map((a) => ({ ...BLANK_APPLY, kind: a.typeId === 115 ? '遅刻' : a.typeId === 116 ? '早退' : a.kind, tmFrom: a.tmFrom, tmTo: a.tmTo })),
+    applies.map((a) => ({ kind: a.typeId === 115 ? '遅刻' : a.typeId === 116 ? '早退' : a.kind, tmFrom: a.tmFrom, tmTo: a.tmTo })),
     workType,
     timeUnit,
   );
   const draft = initialDraftFor(record, lines, choices);
   let readOnlyReason = '';
-  if (summary.status !== '' && summary.status !== '却下') readOnlyReason = `この月の勤務表は${summary.status}です。`;
+  if (!isMonthOpen(summary.status)) readOnlyReason = `この月の勤務表は${summary.status}です。`;
   else if (viewer.empNo !== empNo && viewer.empClass.slice(0, 2) === '一般') readOnlyReason = 'ほかの人の勤務表です。';
   else if (person.useStartDate && date < person.useStartDate) readOnlyReason = 'システムの利用開始日より前の日です。';
   return {
@@ -246,44 +249,17 @@ export async function loadDay(session: Session, empNo: string, date: string, tod
     choices,
     draft,
     copyFrom: latest,
-    lateLabels: choices.late.map((l) => `${l.kind === '遅刻申請' ? '遅刻' : '早退'}の申請 ${hhmmOrEmpty(l.time)}`.trim()),
+    lateLabels: choices.late.map((l) => `${l.kind === '遅刻申請' ? '遅刻' : '早退'}の申請 ${hm(l.time)}`.trim()),
   };
 }
 
-const BLANK_APPLY = {
-  applyNo: 0,
-  applyDate: '',
-  applyTime: '',
-  empNo: '',
-  empName: '',
-  title: '',
-  from: '',
-  to: null,
-  transferDate: null,
-  reason: '',
-  remarks: '',
-  status: '申請中' as const,
-  approver1: null,
-  approve1Date: null,
-  approver2: null,
-  approve2Date: null,
-  comment: '',
-  workType: '',
-  deptCode: '',
-  deptName: '',
-};
-
-function hhmmOrEmpty(m: number): string {
-  return m ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : '';
-}
-
 /** 別の日から写す（ページの btnCopy L10766-10898）。休暇はそのまま、備考は空、終わって 1 か月を過ぎたプロジェクトは写さない */
-export async function loadCopy(session: Session, empNo: string, from: string, target: string, current: DayDraft): Promise<DayDraft> {
+export async function loadCopy(session: Session, empNo: string, from: string, target: string, current: DayDraft, options: { signal?: AbortSignal } = {}): Promise<DayDraft> {
   if (session.demo) return demo.demoCopy(from, current);
   const [record, lines, ends] = await Promise.all([
-    fetchDayRecord(empNo, from),
-    fetchProjectLines(empNo, from),
-    fetchProjectEnds(addMonths(target, -1), addMonths(target, 1)),
+    fetchDayRecord(empNo, from, options),
+    fetchProjectLines(empNo, from, options),
+    fetchProjectEnds(addMonths(target, -1), addMonths(target, 1), options),
   ]);
   const next: DayDraft = { ...current, start: 0, end: 0, breaks: packBreaks([]), lines: [], remarks: '' };
   if (record && record.end !== 0) {
@@ -298,9 +274,9 @@ export async function loadCopy(session: Session, empNo: string, from: string, ta
   return next;
 }
 
-export async function findProject(session: Session, no: string, date: string): Promise<Project | null> {
+export async function findProject(session: Session, no: string, date: string, options: { signal?: AbortSignal } = {}): Promise<Project | null> {
   if (session.demo) return demo.demoProjects('').find((p) => p.no === no) ?? null;
-  return findProjectOnServer(no, addMonths(date, -1), addMonths(date, 1));
+  return findProjectOnServer(no, addMonths(date, -1), addMonths(date, 1), options);
 }
 
 export async function searchProjects(session: Session, query: string, date: string, options: { signal?: AbortSignal } = {}): Promise<Project[]> {
@@ -327,8 +303,7 @@ export async function saveDay(session: Session, form: DayForm, draft: DayDraft, 
   if (session.demo) return demo.saveDemoDay(form, draft);
   const { person, date, workType, empClass } = form;
   const empNo = person.empNo;
-  const fullDay = draft.leave1 !== '' && !draft.leave1TimeUnit;
-  const d: DayDraft = fullDay ? { ...draft, start: 0, end: 0, breaks: packBreaks([]), lines: [] } : draft;
+  const { d, fullDay } = draftToSave(draft);
   const work = draftWorkMinutes(d);
   const base = baseMinutes(empClass);
   await inTransaction(TIMS_DAY, TIMS_TABLES.day, async (w) => {
@@ -347,7 +322,7 @@ export async function saveDay(session: Session, form: DayForm, draft: DayDraft, 
     const a = assignmentOn(person, todayString(now));
     const [n1, n2] = fullDay ? [0, 0] : nightMinutesOf(d.start, d.end, d.breaks);
     // 休日に働いた時間（管理監督者は書かない。所定・法定休日でなければ書かず、前の値のまま。ページと同じ）
-    const holidayKind = empClass.includes('管理監督者') ? null : workType.includes('所定休日') ? 1 : workType.includes('法定休日') ? 2 : null;
+    const holidayKind = holidayWorkKindOf(empClass, workType);
     await upsertDay(
       w,
       {
@@ -521,11 +496,11 @@ export async function applyMonth(session: Session, month: AttendanceMonth, first
   const { person } = month;
   const empNo = person.empNo;
   const ym = month.month;
-  if (month.summary.status !== '' && month.summary.status !== '却下') throw new DayRuleError(`既に ${month.summary.status.slice(0, 2)} されています`);
+  if (!isMonthOpen(month.summary.status)) throw new DayRuleError(`既に ${month.summary.status.slice(0, 2)} されています`);
   if (month.days.some((d) => d.label.includes('未登録'))) throw new DayRuleError('未登録の日があります');
   const screen = TIMS_ATTENDANCE;
   const stamp = nowStamp(now);
-  const today = stamp.date.replace(/\//g, '-');
+  const today = dashed(stamp.date);
   const applyNo = await inTransaction(screen, TIMS_TABLES.monthApply, async (w) => {
     const read = { transId: w.transId };
     const a = assignmentOn(person, today);
@@ -587,7 +562,7 @@ export async function applyMonth(session: Session, month: AttendanceMonth, first
 /** 勤務表申請の承認依頼のメール（ページの mailObjForApply。第1承認者だけ） */
 async function mailMonthApply(person: TimsPerson, applyNo: number, stamp: { date: string; time: string }, first: Approver): Promise<boolean> {
   try {
-    const target = await fetchTimsPerson(first.empNo, stamp.date.replace(/\//g, '-'), TIMS_ATTENDANCE);
+    const target = await fetchTimsPerson(first.empNo, dashed(stamp.date), TIMS_ATTENDANCE);
     if (!target?.email) return false;
     const name = person.name;
     const facts = { applyNo, kind: '勤務表', title: `${stamp.date}_${name}_勤務表`, empName: name, applyDate: stamp.date, applyTime: stamp.time, remarks: '', comment: '' };
@@ -599,4 +574,3 @@ async function mailMonthApply(person: TimsPerson, applyNo: number, stamp: { date
   }
 }
 
-export { EMPTY_LINE };

@@ -22,11 +22,7 @@ function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-/** その月の日数（'2026-02' → 28） */
-export function daysInMonth(month: string): number {
-  const [year, m] = month.split('-').map(Number);
-  return new Date(year, m, 0).getDate();
-}
+export { daysInMonth } from '../core/calendar';
 
 function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());

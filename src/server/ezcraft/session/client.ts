@@ -115,7 +115,7 @@ export async function getData(query: Sql, options: { screen: RunScreen; signal?:
 
 /**
  * ページの Db が表の定義を読むときと同じ口（/tblCmn/execSql/）で、SQL を送る。返事は包みのない JSON（行の配列か物）。
- * 表の定義（ez_table・ez_column）と「ログインした人」（select #ezc_user_info）を読むためだけに使う（session/tables.ts）
+ * 表の定義（ez_table・ez_column）と「ログインした人」（select #ezc_user_info）を読むためだけに使う（session/write.ts）
  */
 export async function execSql(query: Sql, options: { screen: RunScreen; signal?: AbortSignal; transId?: number }): Promise<unknown> {
   return call(

@@ -8,13 +8,11 @@ import { getData, sendMail, type Mail, type RunScreen, type Row } from '../sessi
 import { sql } from '../session/sql';
 import { SERVER_URL } from '../../../core/config';
 import { calendarDateOf, countOf, textOf } from '../values';
+import { monthEnd, slash } from '../../../core/calendar';
 
 export type ReadOptions = { signal?: AbortSignal; transId?: number };
 
-/** 'YYYY-MM-DD' → 'YYYY/MM/DD'（ページが SQL と書き込みに使う形） */
-export function slash(day: string): string {
-  return day.replace(/-/g, '/');
-}
+export { slash };
 
 /** 'YYYY-MM' → 202612（ページの work_ym。数で比べる） */
 export function ymNumber(month: string): number {
@@ -24,9 +22,7 @@ export function ymNumber(month: string): number {
 
 /** 'YYYY-MM' の月の1日と末日（'YYYY/MM/DD'） */
 export function monthRange(month: string): { from: string; to: string } {
-  const [y, m] = month.split('-').map(Number);
-  const last = new Date(y, m, 0).getDate();
-  return { from: `${y}/${String(m).padStart(2, '0')}/01`, to: `${y}/${String(m).padStart(2, '0')}/${last}` };
+  return { from: slash(`${month}-01`), to: slash(monthEnd(month)) };
 }
 
 /** 勤怠の社員を読む（ページの emp.init の列。ほかの人の承認者になっているかも数える）。いなければ null */

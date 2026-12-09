@@ -141,8 +141,7 @@ async function startServerSession(idToken: string, remember: boolean): Promise<v
   done('サーバーがトークンを受け付けた', `HTTP ${handoff.status} → ${nextPath}`);
 
   // 4. ログインが要るページを開いて、ログインしたままか確かめる。新しいログインの合言葉も、ここで覚える
-  forgetCsrf();
-  forgetTables();
+  forgetServerLogin();
   const home = await fetch(HOME_URL, { credentials: 'include' });
   const homePath = pathOf(home.url);
   if (!home.ok) {

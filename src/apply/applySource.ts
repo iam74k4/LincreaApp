@@ -27,7 +27,7 @@ import { TIMS_APPLY } from '../server/ezcraft/screens';
 import { inTransaction, type Writer } from '../server/ezcraft/session/write';
 import type { Session } from '../auth/login';
 import { computeLeaveBalance, computeLeaveBalances, rebuildMonth } from '../attendance/timsSource';
-import { addDays, baseMinutes, compDayGrantOf, daysOfRange, isAbsenceType, isOffDay, monthEnd, shiftMonth, workTypeOf } from '../attendance/timsRules';
+import { addDays, baseMinutes, compDayGrantOf, daysOfRange, holidayWorkKindOf, isAbsenceType, isOffDay, monthEnd, overMinutesOf, shiftMonth, workTypeOf } from '../attendance/timsRules';
 import { todayString } from '../core/clock';
 import * as demo from '../demo/demoApply';
 import { assignmentOn } from '../employee/assignment';
@@ -48,6 +48,7 @@ import {
   type ApplyForm,
   type MailFacts,
 } from './applyRules';
+import { dashed, slash } from '../core/calendar';
 
 /** 申請を止める誤り（画面にそのまま出す文） */
 export class ApplyError extends Error {}
@@ -83,9 +84,9 @@ export async function loadBalances(session: Session, person: TimsPerson, kinds: 
 }
 
 /** 代休の画面の付与（休日出勤日に付いた代休の行の合計） */
-export async function loadCompGrant(session: Session, empNo: string, date: string) {
+export async function loadCompGrant(session: Session, empNo: string, date: string, options: { signal?: AbortSignal } = {}) {
   if (session.demo) return { grantDays: 1, numUse: 0, remaining: 1 };
-  const rows = await fetchCompGrants(empNo, { date });
+  const rows = await fetchCompGrants(empNo, { date }, options);
   return rows.reduce((s, r) => ({ grantDays: s.grantDays + r.grantDays, numUse: s.numUse + r.numUse, remaining: s.remaining + r.remaining }), { grantDays: 0, numUse: 0, remaining: 0 });
 }
 
@@ -106,9 +107,9 @@ async function workTypes(person: TimsPerson, days: readonly string[], read: Read
 }
 
 /** 画面で日付を選んだときの勤務体系（札に出す） */
-export async function loadWorkType(session: Session, person: TimsPerson, date: string, noFurikyu = false): Promise<string> {
+export async function loadWorkType(session: Session, person: TimsPerson, date: string, noFurikyu = false, options: { signal?: AbortSignal } = {}): Promise<string> {
   if (session.demo) return demo.demoWorkType(date);
-  return (await workTypes(person, [date], {}, noFurikyu)).get(date) ?? '';
+  return (await workTypes(person, [date], options, noFurikyu)).get(date) ?? '';
 }
 
 // ---------------------------------------------------------------- 新規
@@ -163,7 +164,6 @@ export async function submitApply(session: Session, person: TimsPerson, draft: A
   });
 }
 
-const slashed = (day: string) => day.replace(/-/g, '/');
 
 /**
  * 先に送っておく読み取り。互いに関係ない読み取りを並べて送り、結果はページと同じ順に確かめる（待ちは一番長い物の分だけ）。
@@ -342,7 +342,7 @@ async function checkLeaveBalance(person: TimsPerson, draft: ApplyDraft, dayCount
   const taken = await fetchHoursOfDay(person.empNo, draft.from, draft.kind, read);
   if (taken + hours > 8) {
     const name = kind === '有休' ? '有休' : draft.kind.slice(0, 4);
-    throw new ApplyError(`${slashed(draft.from)}の${name}取得時間数が１日時間数を超えています`);
+    throw new ApplyError(`${slash(draft.from)}の${name}取得時間数が１日時間数を超えています`);
   }
   // 特別休暇は分から時間を引いている（14 節 怪しい 3）。有給と同じく分で比べる
   if (b.remainingDays <= 0 && b.remainingMinutes - hours * 60 < 0) throw new ApplyError('残数不足のため、申請できません');
@@ -432,7 +432,7 @@ export function mailAfter(
   by: TimsPerson,
   stamp: { date: string; time: string },
   read: ReadOptions,
-  emailOf: EmailOf = emailLookup(stamp.date.replace(/\//g, '-'), TIMS_APPLY, read),
+  emailOf: EmailOf = emailLookup(dashed(stamp.date), TIMS_APPLY, read),
 ): Promise<Mail> {
   return decisionMail({ facts: factsOf(a, comment), applicantEmpNo: a.empNo, after, wasRejected: a.status === '却下', by, stamp, emailOf, url: (q) => applyUrl(a.kind, q, read) });
 }
@@ -492,7 +492,7 @@ export async function cancelApply(session: Session, applyNo: number, me: TimsPer
     // 勤務表に使われていれば止める（遅刻・早退は印を外して進む。ページの chkAttendance）
     const using = await usingP;
     if (using.length > 0 && a.kind !== '遅刻' && a.kind !== '早退') {
-      throw new ApplyError(`${slashed(using[0].date)}の勤務表に${a.kind}が登録されています。\n勤務表の登録から外した後、再度取消してください`);
+      throw new ApplyError(`${slash(using[0].date)}の勤務表に${a.kind}が登録されています。\n勤務表の登録から外した後、再度取消してください`);
     }
     const blockers = await blockersP;
     if (blockers.length > 0) throw new ApplyError(`振替日に${blockers[0].kind}申請済みのため、振休申請を取消できません。\n該当の申請を取り消してから、再度取り消してください。`);
@@ -546,13 +546,11 @@ export async function applyFurikyu(w: Writer, a: WorkApply, mode: 'approve' | 'c
       holidayWork2: 0,
       isHolidayWork: type.includes('休日') && work > 0,
     };
-    if (!empClass.includes('管理監督者')) {
-      if (type.includes('所定休日')) row.holidayWork1 = work;
-      else if (type.includes('法定休日')) row.holidayWork2 = work;
-    }
-    const base = baseMinutes(empClass);
-    // ページは超えないとき残業をそのままにする（14 節 怪しい 11）。超えないなら 0 にする
-    if (empClass.includes('一般') && !type.includes('休日')) row.overMinutes = work > base ? work - base : 0;
+    const holidayKind = holidayWorkKindOf(empClass, type);
+    if (holidayKind === 1) row.holidayWork1 = work;
+    else if (holidayKind === 2) row.holidayWork2 = work;
+    // ページは超えないとき残業をそのままにする（14 節 怪しい 11）。一般の平日だけ書き、超えないなら 0 にする
+    if (empClass.includes('一般') && !type.includes('休日')) row.overMinutes = overMinutesOf(empClass, type, work);
     fixed.push(row);
   }
   await fixFuriDays(w, fixed);

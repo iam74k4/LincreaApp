@@ -2,6 +2,7 @@
 // ページの誤りを直した所は、その場所に書いた（private/specs/tims-apply.md 14 節の番号）。
 import type { Approver } from '../models/employee';
 import type { ApplyChange, ApplyStatus, Stamp, WorkApply } from '../models/attendance';
+import { slash } from '../core/calendar';
 
 /** 承認・却下で書く物（理由は呼ぶ側が足す） */
 export type ApprovalStep = Omit<ApplyChange, 'comment'>;
@@ -69,7 +70,6 @@ export function applyTitle(draft: ApplyDraft, name: string): string {
   return `${slash(draft.from)}${range}_${name}_${draft.kind}`;
 }
 
-const slash = (day: string) => day.replace(/-/g, '/');
 
 /** 重なる申請のお知らせ（ページの各画面の processData の文言） */
 export function overlapMessage(draft: ApplyDraft, hits: readonly WorkApply[]): string {

@@ -26,9 +26,9 @@ export async function loadHealthHome(session: Session, today: string, options: {
 }
 
 /** 配偶者の受診を登録できるか（健診の行がなければ null） */
-export async function loadMarried(session: Session, year: string, today: string): Promise<boolean | null> {
+export async function loadMarried(session: Session, year: string, today: string, options: { signal?: AbortSignal } = {}): Promise<boolean | null> {
   if (session.demo) return demoCheckupForm(today).checkup.married;
-  return fetchMarried(session.username, year);
+  return fetchMarried(session.username, year, options);
 }
 
 export type FormKind = 'reserve' | 'result' | 'spouse';

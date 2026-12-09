@@ -84,7 +84,12 @@ export async function fetchProjectEnds(from: string, to: string, options: ReadOp
     sql`(select PRJ_NO, PRJ_NM, PRJ_END_YMD from BPW_TT_PRJ where PRJ_START_YMD <= ${slash(to)} and PRJ_END_YMD >= ${slash(from)}) union (select PRJ_NO, PRJ_NM, PRJ_END_YMD from m_proj_int)`,
     { screen, ...options },
   );
-  return new Map(rows.flatMap((r) => (calendarDateOf(r.PRJ_END_YMD) ? [[textOf(r.PRJ_NO), calendarDateOf(r.PRJ_END_YMD) as string] as [string, string]] : [])));
+  const ends = new Map<string, string>();
+  for (const r of rows) {
+    const end = calendarDateOf(r.PRJ_END_YMD);
+    if (end) ends.set(textOf(r.PRJ_NO), end);
+  }
+  return ends;
 }
 
 /**
@@ -209,13 +214,14 @@ function dayRow(d: DayEntry): WriteRow {
   if (t) {
     row.leave_tm_from1 = time(t.leave1Span.from);
     row.leave_tm_to1 = time(t.leave1Span.to);
-    row.leave_tm = t.leave1Span.to - t.leave1Span.from;
+    let leaveMinutes = t.leave1Span.to - t.leave1Span.from;
     if (t.leave2) {
       row.leave_tp2 = t.leave2;
       row.leave_tm_from2 = time(t.leave2Span.from);
       row.leave_tm_to2 = time(t.leave2Span.to);
-      row.leave_tm = (row.leave_tm as number) + (t.leave2Span.to - t.leave2Span.from);
+      leaveMinutes += t.leave2Span.to - t.leave2Span.from;
     }
+    row.leave_tm = leaveMinutes;
   }
   if (d.holidayWork) row[`holiday_work${d.holidayWork.kind}`] = d.holidayWork.minutes;
   return row;

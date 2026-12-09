@@ -10,6 +10,7 @@ import { ApplyError, applyFurikyu, decisionMail, emailLookup, mailAfter, type Em
 import { afterStep, ApproveRuleError, approveColumns, canApprove, type DecidedSteps, type MailFacts } from '../apply/applyRules';
 import * as demo from '../demo/demoApply';
 import type { MonthSummary, PendingItem, TimsPerson } from '../models/attendance';
+import { dashed } from '../core/calendar';
 
 /** 承認待ち（withApproved: 承認済も含める） */
 export async function loadPending(session: Session, me: TimsPerson, withApproved: boolean, text: string, options: { signal?: AbortSignal } = {}): Promise<PendingItem[]> {
@@ -40,7 +41,7 @@ function monthMail(
   return decisionMail({ facts, applicantEmpNo: m.empNo, after, wasRejected: false, by: me, stamp, emailOf, url: (q) => timsUrl('frmAttendance', q) });
 }
 
-const todayOf = (stamp: { date: string }) => stamp.date.replace(/\//g, '-');
+const todayOf = (stamp: { date: string }) => dashed(stamp.date);
 
 /** 勤務表を承認・却下する（ページの frmAttendance の btnApprove / 却下。却下は理由が要る） */
 export async function decideMonth(session: Session, applyNo: number, me: TimsPerson, reject: boolean, comment: string, now: Date = new Date()): Promise<void> {

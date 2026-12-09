@@ -3,8 +3,9 @@ import { applyTitle, fieldsOf, type ApplyDraft, type ApplyForm } from '../apply/
 import { isOffDay, workTypeOf } from '../attendance/timsRules';
 import { todayString } from '../core/clock';
 import type { Approver } from '../models/employee';
-import type { ApplyStatus, LeaveBalance, MonthSummary, PendingItem, TimsPerson, WorkApply } from '../models/attendance';
+import type { ApplyStatus, MonthSummary, PendingItem, TimsPerson, WorkApply } from '../models/attendance';
 import { demoApplies, demoLeave } from './demoAttendance';
+import { slash } from '../core/calendar';
 
 const KINDS: Record<ApplyForm, string[]> = {
   frmApply_zangyo: ['残業'],
@@ -20,9 +21,8 @@ export function demoKinds(form: ApplyForm): string[] {
   return KINDS[form];
 }
 
-export function demoBalance(kind: string): LeaveBalance {
-  return demoLeave(kind);
-}
+/** 休暇の残り（勤怠のデモと同じ物） */
+export { demoLeave as demoBalance };
 
 export function demoWorkType(date: string): string {
   return workTypeOf(date, '一般', isOffDay(date, new Set()), []);
@@ -30,7 +30,6 @@ export function demoWorkType(date: string): string {
 
 let nextNo = 10000001;
 
-const slash = (d: string) => d.replace(/-/g, '/');
 
 export async function submitDemoApply(person: TimsPerson, draft: ApplyDraft, first: Approver, second: Approver | null, now: Date): Promise<{ applyNo: number }> {
   const f = fieldsOf(draft.form, draft.kind);

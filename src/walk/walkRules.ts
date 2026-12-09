@@ -1,6 +1,7 @@
 // Walk the Talk の決まり（週・期限・係数・いまいる所）。日付はページのコードに直に書いてあるもの（private/specs/itee-walk.md 2.3）。
 // 期限と週の判定は、ページと同じく端末の時計で決める。
 import type { WalkArrival, WalkBonus, WalkStep } from '../models/walk';
+import { addDays } from '../core/calendar';
 
 export type WalkWeek = {
   week: 1 | 2 | 3 | 4;
@@ -67,11 +68,7 @@ export function canChangeGoal(week: WalkWeek, now: Date): boolean {
 
 /** その週の 7 日（'YYYY-MM-DD'、月〜日） */
 export function daysOfWeek(week: WalkWeek): string[] {
-  const [y, m, d] = week.from.split('-').map(Number);
-  return Array.from({ length: 7 }, (_, i) => {
-    const day = new Date(y, m - 1, d + i);
-    return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-  });
+  return Array.from({ length: 7 }, (_, i) => addDays(week.from, i));
 }
 
 /** 目標を保存するときの係数（ページの btn2_onClick: 18,000 歩以上は 1.4、ほかは表の min〜max（両端を含む）の最初の行。なければ 0） */

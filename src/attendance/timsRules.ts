@@ -4,78 +4,13 @@
 // （行番号は private/screens/L_Tims__frmAttendance.js と private/specs/tims-attendance.md の節）。
 // ページの計算に誤りがあると分かっている所（private/specs の U-xx）は、直したかどうかを書いた。
 import type { CalendarDay, CompDayGrant, DayRecord, DayTone, Furikyu, MonthTotals, ProjectLine, Span, SpecialSchedule, TimsNotice, WorkApply } from '../models/attendance';
+import { addDays, addMonths, dateOf, daysOfMonth, dowOf, fiscalYearOf, isSunday, monthEnd, shiftMonth, slash } from '../core/calendar';
 import { isNationalHoliday } from './attendanceSchedule';
 
 // ---------------------------------------------------------------- 日付と時刻
 
-const DOW = ['日', '月', '火', '水', '木', '金', '土'];
-
-export function dateOf(day: string): Date {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(y, m - 1, d);
-}
-
-export function dayString(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-export function addDays(day: string, n: number): string {
-  const d = dateOf(day);
-  d.setDate(d.getDate() + n);
-  return dayString(d);
-}
-
-/** 月を足す（ページの addMonth と同じく、月末を越えたら翌月に溢れさせず月末にそろえる） */
-export function addMonths(day: string, n: number): string {
-  const d = dateOf(day);
-  const target = new Date(d.getFullYear(), d.getMonth() + n, 1);
-  const last = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
-  target.setDate(Math.min(d.getDate(), last));
-  return dayString(target);
-}
-
-/** from から to までの毎日（to が前なら from だけ） */
-export function daysOfRange(from: string, to: string): string[] {
-  const out = [from];
-  for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) out.push(d);
-  return out;
-}
-
-/** 'YYYY-MM' の月の日（1日〜末日） */
-export function daysOfMonth(month: string): string[] {
-  const [y, m] = month.split('-').map(Number);
-  const last = new Date(y, m, 0).getDate();
-  return Array.from({ length: last }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
-}
-
-export function monthEnd(month: string): string {
-  const days = daysOfMonth(month);
-  return days[days.length - 1];
-}
-
-export function shiftMonth(month: string, n: number): string {
-  return addMonths(`${month}-01`, n).slice(0, 7);
-}
-
-
-/** 'YYYY-MM-DD' → 'YYYY/MM/DD'（ページが書く形） */
-export function slash(day: string): string {
-  return day.replace(/-/g, '/');
-}
-
-export function dowOf(day: string): string {
-  return DOW[dateOf(day).getDay()];
-}
-
-export function isSunday(day: string): boolean {
-  return dateOf(day).getDay() === 0;
-}
-
-/** 年度（4 月始まり）の年 */
-export function fiscalYearOf(day: string): number {
-  const [y, m] = day.split('-').map(Number);
-  return m >= 4 ? y : y - 1;
-}
+// 暦の計算は core/calendar（ここから使う所のために出し直す）
+export { addDays, addMonths, dateOf, dayString, daysOfMonth, daysOfRange, dowOf, fiscalYearOf, isSunday, monthEnd, shiftMonth, slash } from '../core/calendar';
 
 /** 分 → 'HH:MM'（ページの TIME_FORMAT(…, "%H:%i") と同じ。時は 2 けた） */
 export function hhmm(minutes: number): string {
@@ -84,7 +19,6 @@ export function hhmm(minutes: number): string {
   return `${sign}${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 
-/** 分 → 'H:MM'（画面の表示。0 は空） */
 /** 休暇の量を「19日＋5時間」「2日＋1時間30分」と書く（日と、分で持つ時間） */
 export function leaveAmount(days: number, minutes = 0): string {
   const m = Math.round(minutes);
@@ -94,6 +28,7 @@ export function leaveAmount(days: number, minutes = 0): string {
   return `${days}日＋${h ? `${h}時間` : ''}${rest ? `${rest}分` : ''}`;
 }
 
+/** 分 → 'H:MM'（画面の表示。0 は空） */
 export function hm(minutes: number): string {
   if (!minutes) return '';
   const m = Math.abs(Math.round(minutes));
@@ -205,6 +140,25 @@ export function overMinutesOf(empClass: string, workType: string, work: number):
   return empClass.includes('一般') && !workType.includes('休日') && base < work ? work - base : 0;
 }
 
+/** 休日に働いた時間の種類（1: 所定休日・2: 法定休日。管理監督者と、所定・法定の休日でない日は null。ページの holiday_work1/2） */
+export function holidayWorkKindOf(empClass: string, workType: string): 1 | 2 | null {
+  if (empClass.includes('管理監督者')) return null;
+  if (workType.includes('所定休日')) return 1;
+  if (workType.includes('法定休日')) return 2;
+  return null;
+}
+
+/** 勤務表を直せる・出せる月か（まだ出していない・却下された） */
+export function isMonthOpen(status: string): boolean {
+  return status === '' || status === '却下';
+}
+
+/** 書く下書き。休暇1が全日の休暇・欠勤なら、出退勤・休憩・工数を空にする（ページの btnIns_onClick） */
+export function draftToSave(draft: DayDraft): { d: DayDraft; fullDay: boolean } {
+  const fullDay = draft.leave1 !== '' && !draft.leave1TimeUnit;
+  return { d: fullDay ? { ...draft, start: 0, end: 0, breaks: packBreaks([]), lines: [] } : draft, fullDay };
+}
+
 // ---------------------------------------------------------------- 日の登録の画面
 
 /** 休暇の選択肢（その日を含む申請から作る。ページの L12761-12920） */
@@ -222,7 +176,13 @@ export type DayChoices = {
 };
 
 /** その日を含む申請（申請中・承認済。リフレッシュ休暇は承認済だけ、残業・休日出勤は除く）から、選択肢を作る */
-export function dayChoicesOf(applies: readonly WorkApply[], workType: string, timeUnitKinds: ReadonlySet<string>): DayChoices {
+/** 日の登録の画面の選び肢に使う申請（種類と時刻だけ） */
+export type DayApply = Pick<WorkApply, 'kind' | 'tmFrom' | 'tmTo'>;
+
+/** 工数の空の行（画面で行を足すとき） */
+export const EMPTY_LINE: ProjectLine = { projectNo: '', projectName: '', contentId: '', contentName: '', telework: false, minutes: 0, remark: '' };
+
+export function dayChoicesOf(applies: readonly DayApply[], workType: string, timeUnitKinds: ReadonlySet<string>): DayChoices {
   const full: LeaveChoice[] = [];
   const timed: LeaveChoice[] = [];
   const late: DayChoices['late'] = [];

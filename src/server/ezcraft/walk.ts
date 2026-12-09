@@ -10,6 +10,7 @@ import { getData, runScreenUrl, type Row } from './session/client';
 import { likeText, sql } from './session/sql';
 import { inTransaction } from './session/write';
 import { calendarDateOf, flagOf, textOf } from './values';
+import { slash } from '../../core/calendar';
 
 type Options = { signal?: AbortSignal };
 
@@ -22,7 +23,6 @@ export function bsNoOf(username: string): string {
 }
 
 /** 'YYYY-MM-DD' → 'YYYY/MM/DD' */
-const slash = (date: string) => date.replace(/-/g, '/');
 
 const num = (v: unknown) => {
   const n = Number(v);

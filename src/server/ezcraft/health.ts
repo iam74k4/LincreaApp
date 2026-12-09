@@ -10,13 +10,10 @@ import { getData, sendMail, type Row } from './session/client';
 import { sql } from './session/sql';
 import { inTransaction, type WriteRow } from './session/write';
 import { calendarDateOf, textOf } from './values';
+import { slash } from '../../core/calendar';
 
 const TABLE = 'mc_checkup';
 
-/** 'YYYY-MM-DD' → 'YYYY/MM/DD'（ページが SQL と書き込みに使う形）。空は空 */
-function slash(date: string): string {
-  return date.replace(/-/g, '/');
-}
 
 /** 年度は数（ページは引用符なしで SQL に入れる）。数でなければ投げる */
 function yearNumber(year: string): number {

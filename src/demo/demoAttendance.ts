@@ -6,9 +6,11 @@ import {
   closingNotice,
   dayChoicesOf,
   daysOfMonth,
+  draftToSave,
   draftWorkMinutes,
   healthHoursOf,
   initialDraftFor,
+  isMonthOpen,
   isOffDay,
   monthTotalsOf,
   overMinutesOf,
@@ -128,7 +130,7 @@ export function demoMonth(month: string, today: string): AttendanceMonth {
   seed(today);
   const summary = summaryOf(month);
   const prev = summaryOf(shiftMonth(month, -1));
-  const open = summary.status === '' || summary.status === '却下';
+  const open = isMonthOpen(summary.status);
   const closing = closingNotice(today, HOLIDAYS);
   return {
     person: DEMO_TIMS_PERSON,
@@ -165,8 +167,8 @@ export function demoDayForm(date: string, today: string): DayForm {
     workType,
     empClass: '一般',
     exists: record !== null,
-    readOnly: status === '申請中' || status === '承認済',
-    readOnlyReason: status === '申請中' || status === '承認済' ? `この月の勤務表は${status}です。` : '',
+    readOnly: !isMonthOpen(status),
+    readOnlyReason: isMonthOpen(status) ? '' : `この月の勤務表は${status}です。`,
     choices,
     draft: initialDraftFor(record, lines.get(date) ?? [], choices),
     copyFrom: [...records.keys()].filter((d) => d < date).sort().pop() ?? null,
@@ -180,8 +182,7 @@ export function demoCopy(from: string, current: DayDraft): DayDraft {
 }
 
 export async function saveDemoDay(form: DayForm, draft: DayDraft): Promise<void> {
-  const fullDay = draft.leave1 !== '' && !draft.leave1TimeUnit;
-  const d = fullDay ? { ...draft, start: 0, end: 0, breaks: packBreaks([]), lines: [] } : draft;
+  const { d } = draftToSave(draft);
   const work = draftWorkMinutes(d);
   records.set(form.date, {
     ...recordOf(form.date, d.start, d.end),
