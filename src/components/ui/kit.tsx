@@ -266,18 +266,24 @@ export function Button({
   );
 }
 
-/** 見出しつきの入力欄（カードの1行） */
-export function Field({ label, first, ...input }: { label: string; first?: boolean } & TextInputProps) {
+/**
+ * 見出しつきの入力欄（カードの1行）。空のときは、欄だと分かるように「入力」と薄く出す（placeholder を渡せば、それを出す）。
+ * 打った字は、選ぶ欄（SelectField・DateField）の値と同じく右に寄せる。絞り込み・検索の欄は align="left"。
+ * unit を渡すと、数の欄として後ろに単位を出す（ほかの行の数と、右でそろう）
+ */
+export function Field({ label, first, unit, align = 'right', ...input }: { label: string; first?: boolean; unit?: string; align?: 'left' | 'right' } & TextInputProps) {
   const c = useColors();
   return (
     <View style={[styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
       <Text style={[styles.fieldLabel, { color: c.text }]}>{label}</Text>
       <TextInput
+        placeholder="入力"
         {...input}
         accessibilityLabel={label}
         placeholderTextColor={c.textSecondary}
-        style={[styles.fieldInput, { color: c.text }, input.multiline && styles.multiline]}
+        style={[styles.fieldInput, { color: c.text }, align === 'right' && !input.multiline && styles.fieldRight, unit !== undefined && styles.fieldNumber, input.multiline && styles.multiline]}
       />
+      {unit ? <Text style={[styles.rowLabel, styles.fieldUnit, { color: c.textSecondary }]}>{unit}</Text> : null}
     </View>
   );
 }
@@ -289,6 +295,7 @@ export function TextArea({
   onChangeText,
   placeholder,
   maxLength = 255,
+  editable = true,
 }: {
   /** 読み上げの名前 */
   label: string;
@@ -296,6 +303,7 @@ export function TextArea({
   onChangeText: (text: string) => void;
   placeholder?: string;
   maxLength?: number;
+  editable?: boolean;
 }) {
   const c = useColors();
   return (
@@ -305,9 +313,10 @@ export function TextArea({
         onChangeText={onChangeText}
         multiline
         maxLength={maxLength}
-        placeholder={placeholder}
+        placeholder={editable ? placeholder : undefined}
         placeholderTextColor={c.textSecondary}
         accessibilityLabel={label}
+        editable={editable}
         style={[styles.textArea, { color: c.text }]}
       />
     </View>
@@ -410,6 +419,10 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.55 },
   fieldLabel: { fontSize: 17, width: 96 },
   fieldInput: { flex: 1, fontSize: 17, paddingVertical: 4 },
+  fieldRight: { textAlign: 'right' },
+  fieldNumber: { fontVariant: ['tabular-nums'] },
+  // 数のすぐ後ろに置く（行の間あき 10 より詰める）
+  fieldUnit: { marginLeft: -6 },
   multiline: { minHeight: 80, textAlignVertical: 'top' },
   // 行の文字と左をそろえる（行は左右 16）
   textBox: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },

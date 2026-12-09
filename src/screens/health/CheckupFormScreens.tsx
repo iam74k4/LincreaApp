@@ -1,4 +1,5 @@
 // 健康診断の入力の画面: 予約登録・受診登録・配偶者受診登録。確かめと書く値は今のページと同じ（src/health/healthRules.ts）。
+import { router } from 'expo-router';
 import { Children, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -107,7 +108,7 @@ function AgencyFields({
       {fixed !== null || disabled ? (
         <Row label="健診機関名" value={name || '—'} />
       ) : (
-        <Field label="健診機関名" value={name} onChangeText={onName} placeholder="健診機関名を入力してください" maxLength={100} />
+        <Field label="健診機関名" value={name} onChangeText={onName} maxLength={100} />
       )}
     </>
   );
@@ -251,10 +252,10 @@ function initialResult(form: CheckupForm): ResultDraft {
 export function ResultScreen({ year }: { year: string }) {
   usePrivacyScreen('health-result');
   const state = useCheckupForm(year, 'result');
-  return <FormFrame state={state} ready={(form) => <Result key={stamp(form)} form={form} state={state} />} />;
+  return <FormFrame state={state} ready={(form) => <Result key={stamp(form)} year={year} form={form} state={state} />} />;
 }
 
-function Result({ form, state }: { form: CheckupForm; state: FormState }) {
+function Result({ year, form, state }: { year: string; form: CheckupForm; state: FormState }) {
   const c = form.checkup;
   const [initial] = useState<ResultDraft>(() => initialResult(form));
   const [draft, setDraft] = useState(initial);
@@ -310,7 +311,11 @@ function Result({ form, state }: { form: CheckupForm; state: FormState }) {
         <Row label="健診予約機関名" value={c.reserveAgencyName || '—'} />
       </Section>
       {!c.reserved ? (
-        <Note text="健診予約が登録されていません。先に予約登録をしてください。" />
+        <>
+          <Note text="健診予約が登録されていません。先に予約登録をしてください。" />
+          {/* 予約の画面へ（この画面と入れ替えるので、戻ると健康診断の最初の画面） */}
+          <Button title="予約登録へ" kind="secondary" onPress={() => router.replace({ pathname: '/health/reserve', params: { year } })} />
+        </>
       ) : (
         <>
           <Note text="※受診日と受診した健診機関情報を登録してください。予約情報と異なる場合は予約登録画面より予約更新をお願いします。" />

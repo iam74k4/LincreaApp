@@ -2,7 +2,8 @@
 // 日付は 'YYYY-MM-DD'、時刻は 'HH:MM' の文字でやりとりする（空は ''）。
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import * as Haptics from 'expo-haptics';
-import { ActivityIndicator, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '../../platform/icons';
 import { MODAL_REPORTS_DISMISS } from '../../platform/modal';
@@ -48,6 +49,7 @@ export function Sheet({
   title,
   onClose,
   onClosed,
+  compact,
   children,
 }: {
   visible: boolean;
@@ -55,9 +57,19 @@ export function Sheet({
   onClose: () => void;
   /** 閉じ終えた（確かめ〔Alert〕を出してよい。src/platform/modal.ts） */
   onClosed?: () => void;
+  /** 中身の高さだけの、下からのシートにする（日付・時刻。後ろの画面が見えたまま選べる。後ろを押すと閉じる） */
+  compact?: boolean;
   children: ReactNode;
 }) {
   const c = useColors();
+  const insets = useSafeAreaInsets();
+  // 小さいシートは、後ろを暗くしながら（フェード）、中身を下から出す
+  const [rise] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!compact || !visible) return;
+    rise.setValue(0);
+    Animated.timing(rise, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [compact, visible, rise]);
   const closedRef = useRef(onClosed);
   useEffect(() => {
     closedRef.current = onClosed;
@@ -68,6 +80,45 @@ export function Sheet({
     if (wasVisible.current && !visible && !MODAL_REPORTS_DISMISS) closedRef.current?.();
     wasVisible.current = visible;
   }, [visible]);
+  const head = (
+    <View style={styles.sheetHead}>
+      <Text style={[styles.sheetTitle, { color: c.text }]} accessibilityRole="header">
+        {title}
+      </Text>
+      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="閉じる" hitSlop={12}>
+        <Icon name="close" size={17} weight="semibold" tintColor={c.text} />
+      </Pressable>
+    </View>
+  );
+  if (compact) {
+    return (
+      <Modal
+        visible={visible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={onClose}
+        onDismiss={MODAL_REPORTS_DISMISS ? () => closedRef.current?.() : undefined}
+      >
+        <View style={styles.compactBack}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="閉じる" accessibilityRole="button" />
+          <Animated.View
+            accessibilityViewIsModal
+            style={[
+              styles.compactCard,
+              // ダークでは地と同じ黒なので、細い線で縁を見せる
+              { backgroundColor: c.background, borderColor: c.separator, paddingBottom: insets.bottom + 8 },
+              { transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [400, 0] }) }] },
+            ]}
+          >
+            {head}
+            {children}
+          </Animated.View>
+        </View>
+      </Modal>
+    );
+  }
   return (
     <Modal
       visible={visible}
@@ -77,14 +128,7 @@ export function Sheet({
       onDismiss={MODAL_REPORTS_DISMISS ? () => closedRef.current?.() : undefined}
     >
       <View style={[styles.sheet, { backgroundColor: c.background }]}>
-        <View style={styles.sheetHead}>
-          <Text style={[styles.sheetTitle, { color: c.text }]} accessibilityRole="header">
-            {title}
-          </Text>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="閉じる" hitSlop={12}>
-            <Icon name="close" size={17} weight="semibold" tintColor={c.text} />
-          </Pressable>
-        </View>
+        {head}
         {children}
       </View>
     </Modal>
@@ -116,7 +160,7 @@ export function DateField({
   return (
     <>
       <PickerRow label={label} value={dateLabel(value)} placeholder="選ぶ" onPress={() => setOpen(true)} first={first} disabled={disabled} />
-      <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
+      <Sheet compact visible={open} title={label} onClose={() => setOpen(false)}>
         <Calendar
           value={value}
           min={min}
@@ -176,7 +220,7 @@ export function Calendar({ value, onPick, min, max }: { value: string; onPick: (
       </View>
       <View style={styles.week}>
         {WEEK.map((w, i) => (
-          <Text key={w} style={[styles.weekDay, { color: i === 0 ? c.danger : c.textSecondary }]}>
+          <Text key={w} style={[styles.weekDay, { color: i === 0 ? c.danger : i === 6 ? c.accent : c.textSecondary }]}>
             {w}
           </Text>
         ))}
@@ -197,7 +241,7 @@ export function Calendar({ value, onPick, min, max }: { value: string; onPick: (
               style={styles.cell}
             >
               <View style={[styles.day, selected && { backgroundColor: c.accent }, !selected && d === today && { borderWidth: 1, borderColor: c.accent }]}>
-                <Text style={[styles.dayText, { color: selected ? c.onAccent : out ? c.separator : i % 7 === 0 ? c.danger : c.text }]}>{Number(d.slice(8))}</Text>
+                <Text style={[styles.dayText, { color: selected ? c.onAccent : out ? c.separator : i % 7 === 0 ? c.danger : i % 7 === 6 ? c.accent : c.text }]}>{Number(d.slice(8))}</Text>
               </View>
             </Pressable>
           );
@@ -512,7 +556,7 @@ export function TimeField({
   return (
     <>
       <PickerRow label={label} value={shown} placeholder="--:--" onPress={begin} first={first} disabled={disabled} />
-      <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
+      <Sheet compact visible={open} title={label} onClose={() => setOpen(false)}>
         {open ? (
           <View style={styles.dial}>
             <Wheel name={duration ? '時間' : '時'} values={hours} value={h} onPick={(v) => setPicked((p) => v * 60 + (p % 60))} />
@@ -565,6 +609,8 @@ const styles = StyleSheet.create({
   wheelItem: { height: DIAL_ROW, alignItems: 'center', justifyContent: 'center' },
   wheelText: { fontSize: 24, fontVariant: ['tabular-nums'] },
   sheet: { flex: 1 },
+  compactBack: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  compactCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderBottomWidth: 0 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 20 },
   sheetTitle: { fontSize: 20, fontWeight: '700' },
   calendar: { paddingHorizontal: 12 },

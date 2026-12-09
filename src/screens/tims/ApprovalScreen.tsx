@@ -102,6 +102,7 @@ function SearchBox({ onSearch }: { onSearch: (text: string) => void }) {
       onSubmitEditing={() => onSearch(text)}
       onEndEditing={() => onSearch(text)}
       placeholder="タイトル名"
+      align="left"
       returnKeyType="search"
       maxLength={20}
     />
