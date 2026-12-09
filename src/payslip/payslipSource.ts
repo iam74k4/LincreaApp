@@ -50,7 +50,7 @@ export async function loadPayslipDetail(session: Session, entry: PayslipEntry, o
   const [header, body] = await Promise.all([
     fetchPayslipHeader(session.username, entry.payDate, options),
     entry.kind === '源泉'
-      ? fetchWithholding(bf, session.username, entry.payDateRaw, options).then((f) => (f ? withholdingSections(f) : null))
+      ? fetchWithholding(bf, session.username, entry.payDateRaw, options).then((f) => (f ? withholdingSections(f, Number(entry.payDate.slice(0, 4))) : null))
       : (entry.kind === '給与' ? fetchKyuyo : fetchSyoyo)(bf, session.username, entry.payDateRaw, options).then((c) => (c ? sectionsOf(entry.kind, c) : null)),
   ]);
   return body ? { header, sections: body } : null;

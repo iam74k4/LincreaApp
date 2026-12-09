@@ -1,6 +1,6 @@
 import { secretsOf } from '../server/ezcraft/payslip/pageSecrets';
 import { taxNoticeYear } from '../server/ezcraft/payslip/juminzei';
-import { addComma, kyuyoSections, money, netPay, syoyoSections, withholdingSections } from '../payslip/payslipRules';
+import { addComma, eraOf, kyuyoSections, money, netPay, syoyoSections, withholdingSections } from '../payslip/payslipRules';
 
 jest.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 0 }));
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -78,6 +78,23 @@ describe('源泉徴収票の組', () => {
       ],
     });
     expect(s.find((x) => x.title === '扶養親族')?.items).toEqual([{ label: '控除対象扶養親族 1', value: '見本 花子（ミホン ハナコ）' }]);
+  });
+
+  it('中途就職・退職の日には、票の年から元号を付ける（元号の列はない）', () => {
+    const s = withholdingSections({ umare_gengo: '平成', umare_nen: '12', umare_tsuki: '12', umare_hi: '31', shoku_nen: '6', shoku_tsuki: '4', shoku_hi: '1' }, 2024);
+    expect(s[0].items).toEqual([
+      { label: '生年月日', value: '平成12年12月31日' },
+      { label: '就職・退職の年月日', value: '令和6年4月1日' },
+    ]);
+  });
+
+  it('元号は、和暦の年がその西暦の年に合うときだけ', () => {
+    expect(eraOf(2024, '6')).toBe('令和');
+    expect(eraOf(2019, '1')).toBe('令和');
+    expect(eraOf(2019, '31')).toBe('平成');
+    expect(eraOf(2024, '5')).toBe('');
+    expect(eraOf(undefined, '6')).toBe('');
+    expect(eraOf(2024, '')).toBe('');
   });
 });
 

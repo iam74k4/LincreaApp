@@ -190,15 +190,18 @@ const WITHHOLDING: readonly { title: string; fields: readonly Field[] }[] = [
   },
 ];
 
-/** 源泉徴収票 */
-export function withholdingSections(f: WithholdingFields): PayslipSection[] {
+/**
+ * 源泉徴収票。year はその票の年（西暦）。中途就職・退職の日は、元号の列がなく和暦の年だけなので、
+ * その年の中の日として元号を決めて付ける（令和6年分の票の「6年4月1日」は令和6年）
+ */
+export function withholdingSections(f: WithholdingFields, year?: number): PayslipSection[] {
   const v = (key: string) => (f[key] ?? '').trim();
   const sections: PayslipSection[] = [];
   const address = [v('jusho_1'), v('jusho_2'), v('jusho_3')].join('');
   const person: PayslipItem[] = [
     { label: '住所', value: address },
     { label: '生年月日', value: dateOf(v('umare_gengo'), v('umare_nen'), v('umare_tsuki'), v('umare_hi')) },
-    { label: '就職・退職の年月日', value: dateOf('', v('shoku_nen'), v('shoku_tsuki'), v('shoku_hi')) },
+    { label: '就職・退職の年月日', value: dateOf(eraOf(year, v('shoku_nen')), v('shoku_nen'), v('shoku_tsuki'), v('shoku_hi')) },
   ].filter((i) => i.value);
   if (person.length) sections.push({ title: '受給者', items: person });
   for (const group of WITHHOLDING) {
@@ -218,6 +221,15 @@ export function withholdingSections(f: WithholdingFields): PayslipSection[] {
 
 function personOf(name: string, kana: string, kubun: string): string {
   return [name, kana ? `（${kana}）` : '', kubun ? ` ${kubun}` : ''].join('').trim();
+}
+
+/** 和暦の年が、その西暦の年のどの元号か（令和は 2019 年＝元年から、平成は 2019 年＝31 年まで）。合わなければ ''（元号を付けない） */
+export function eraOf(year: number | undefined, eraYear: string): string {
+  const n = Number(eraYear);
+  if (!year || !Number.isInteger(n) || n < 1) return '';
+  if (n + 2018 === year) return '令和';
+  if (n + 1988 === year) return '平成';
+  return '';
 }
 
 function dateOf(era: string, y: string, m: string, d: string): string {
