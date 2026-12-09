@@ -110,12 +110,12 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
   const today = todayString();
 
   // 横で読むもの（勤務体系・残り）も withSession で包む（ログインが切れていたら入り直して読む）。
-  // 日付を変えたり画面を閉じたりしたら、前の読み込みは止める（止められない読み込みは、結果を捨てる）。読めなかったときは出さない
+  // 日付を変えたり画面を閉じたりしたら、前の読み込みは止める。読めなかったときは出さない
   // 日付を選んだら勤務体系を出す（ページの dt_from_onChange）
   useEffect(() => {
     if (!d.from) return;
     const controller = new AbortController();
-    withSession(() => loadWorkType(session!, me, d.from)).then(
+    withSession(() => loadWorkType(session!, me, d.from, false, { signal: controller.signal })).then(
       (t) => !controller.signal.aborted && setTypes((x) => ({ ...x, [d.from]: t })),
       () => {},
     );
@@ -125,7 +125,7 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
     if (!f.transfer || !d.transferDate) return;
     const controller = new AbortController();
     // 休日出勤日は、承認済の振休を考えない勤務体系（ページの getWorkTP(…, true)）
-    withSession(() => loadWorkType(session!, me, d.transferDate, true)).then(
+    withSession(() => loadWorkType(session!, me, d.transferDate, true, { signal: controller.signal })).then(
       (t) => !controller.signal.aborted && setTypes((x) => ({ ...x, [`t${d.transferDate}`]: t })),
       () => {},
     );
@@ -150,7 +150,7 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
   useEffect(() => {
     if (form !== 'frmApply_daikyu') return;
     const controller = new AbortController();
-    withSession(() => loadCompGrant(session!, me.empNo, d.from || today)).then(
+    withSession(() => loadCompGrant(session!, me.empNo, d.from || today, { signal: controller.signal })).then(
       (x) => !controller.signal.aborted && setComp(x),
       () => !controller.signal.aborted && setComp(null),
     );

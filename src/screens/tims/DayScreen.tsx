@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { deleteDay, findProject, loadCopy, loadDay, loadTimsMe, loadWorkContents, saveDay, searchProjects, type DayForm, type Project } from '../../attendance/timsSource';
-import { draftWorkMinutes, fixedContentOf, hhmm, hm, minutesOf, packBreaks, validateDay, type DayDraft } from '../../attendance/timsRules';
+import { draftWorkMinutes, EMPTY_LINE, fixedContentOf, hhmm, hm, minutesOf, packBreaks, validateDay, type DayDraft } from '../../attendance/timsRules';
 import { Button, Field, Loaded, Note, Row, Screen, Section, SwitchRow } from '../../components/ui/kit';
 import { dateLabel, SearchField, SelectField, TimeField, type Found } from '../../components/ui/pickers';
 import { type LoadFailure, useServerData, useWithSession } from '../../components/ui/useServerData';
@@ -16,7 +16,6 @@ import { useSession } from '../../session/SessionContext';
 import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 
 const MAX_LINES = 6;
-const EMPTY_LINE: ProjectLine = { projectNo: '', projectName: '', contentId: '', contentName: '', telework: false, minutes: 0, remark: '' };
 
 /** 工数の行の、この画面だけの番号（行を消したとき、下の行の入力や検索の欄が上の行にずれないように key に使う。サーバーには送らない） */
 let lineSeq = 0;
