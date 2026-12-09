@@ -157,7 +157,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
   const { session, signOut, reauthenticate } = useSession();
   const c = useColors();
   const insets = useSafeAreaInsets(); // 画面の下の、ホームに戻るバーの高さ。ページの下に固定するものを、その上に置く
-  // 端末の文字の大きさの設定を、ページの文字にも映す（130% まで。src/platform/webText.ts）
+  // 端末の文字の大きさの設定を、ページの文字にも映す（112% まで。src/platform/webText.ts）
   const textPercent = textScalePercent(useWindowDimensions().fontScale);
   const expiredShown = useRef(false);
   const openedChild = useRef(false);
@@ -902,7 +902,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
         // 開発中だけ: ページの通信を1回ずつ Metro のログに出す（保存の遅さを調べるため。src/webview/page/bridgeJs.ts の NET_TRACE_JS）
         __DEV__ ? NET_TRACE_JS : '',
         bootJs(BACKGROUNDS),
-        PAGE_TEXT_BY_CSS ? textScaleJs(textPercent) : '',
+        textScaleJs(textPercent, PAGE_TEXT_BY_CSS),
         HISTORY_WATCH_JS,
         openerStubJs(handoff),
         prefillJs(prefill),
@@ -917,7 +917,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
   useEffect(() => {
     if (textPercentShown.current === textPercent) return;
     textPercentShown.current = textPercent;
-    if (PAGE_TEXT_BY_CSS) webRef.current?.injectJavaScript(textScaleJs(textPercent));
+    webRef.current?.injectJavaScript(textScaleJs(textPercent, PAGE_TEXT_BY_CSS));
   }, [textPercent]);
   const firstStep = autoClick && autoClick.steps.length > 0 ? autoClick.steps[0] : null;
   const readyKey = autoClick?.ready ?? '';

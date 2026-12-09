@@ -936,6 +936,7 @@ ${place(D(`chkTW${n}`), 'calc(100% - 200px)', top + 82, '96px', 40)}
   content: 'テレワーク';
   position: absolute;
   left: 28px;
+  white-space: nowrap; /* 文字を大きくする設定（112%）でも、「テレワー / ク」と2行に割らない */
   top: 50%;
   transform: translateY(-50%);
   font-size: 13px;

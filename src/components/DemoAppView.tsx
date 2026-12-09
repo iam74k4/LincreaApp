@@ -91,7 +91,7 @@ export function DemoAppView({ app, form, q, title }: Props) {
   useEffect(() => {
     if (textPercentShown.current === textPercent) return;
     textPercentShown.current = textPercent;
-    if (PAGE_TEXT_BY_CSS) webRef.current?.injectJavaScript(textScaleJs(textPercent));
+    webRef.current?.injectJavaScript(textScaleJs(textPercent, PAGE_TEXT_BY_CSS));
   }, [textPercent]);
 
   const reply = (js: string) => webRef.current?.injectJavaScript(`${js};true;`);
@@ -131,7 +131,7 @@ export function DemoAppView({ app, form, q, title }: Props) {
         bounces={false}
         overScrollMode="never"
         originWhitelist={['*']}
-        injectedJavaScriptBeforeContentLoaded={PAGE_TEXT_BY_CSS ? textScaleJs(textPercent) : undefined}
+        injectedJavaScriptBeforeContentLoaded={textScaleJs(textPercent, PAGE_TEXT_BY_CSS)}
         textZoom={textPercent} // Android: ページの文字の大きさ（iPhone では使われない）
         // 渡した html のほかは開かない（デモのページには、外へのリンクを置いていない。サーバーのページも読まない）
         onShouldStartLoadWithRequest={(req: { url: string }) => /^(about|data|blob):/i.test(req.url)}

@@ -168,18 +168,27 @@ const CHECK_JS = `
 
 /**
  * 端末の文字の大きさ（fontScale）から、ページの文字の大きさ（%）を決める。
- * EZCraft の部品は高さが決まっているものが多く、大きくしすぎると文字が欄からはみ出すので、130% までにする
- * （iPhone の「さらに大きな文字」は 300% を超える）。小さくする設定は、そのまま映す（85% まで）
+ * 大きくするのは文字だけで、EZCraft の部品（見出しの幅・欄の位置）は大きくならない。112%（iPhone の文字の大きさの
+ * 標準から2段上）までなら、どの画面も欄からはみ出さない。124%（3段上）では、勤怠実績登録の「勤務体系」・
+ * 有給休暇申請の「休暇取得日」や付与数の数字が、隣に重なった（2026-12-09）。そこで 112% までにする。
+ * 小さくする設定は、そのまま映す（85% まで）
  */
 export function textScalePercent(fontScale: number): number {
   const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
-  return Math.round(Math.min(Math.max(scale, 0.85), 1.3) * 100);
+  return Math.round(Math.min(Math.max(scale, 0.85), 1.12) * 100);
 }
 
-/** ページの文字の大きさを percent（%）にする。開いたまま設定が変わったときも、同じスクリプトを入れ直す */
-export function textScaleJs(percent: number): string {
-  const css = `html,body{-webkit-text-size-adjust:${Math.round(percent)}% !important}`;
+/**
+ * ページの文字の大きさを percent（%）にする。開いたまま設定が変わったときも、同じスクリプトを入れ直す。
+ * adjustText: ページの CSS で文字を大きくするか（iPhone。Android は WebView の textZoom で大きくする。src/platform/webText.ts）。
+ * どちらの端末も、大きさを CSS の変数 --myapp-text-scale（1.12 など）で伝える。文字は大きくなっても部品の箱は大きくならないので、
+ * 文字のすぐ右に置いた部品（ⓘ など）は、この変数でずらす（layout.ts の textScaled）
+ */
+export function textScaleJs(percent: number, adjustText: boolean): string {
+  const scale = Math.round(percent) / 100;
+  const css = adjustText ? `html,body{-webkit-text-size-adjust:${Math.round(percent)}% !important}` : '';
   return `(function () {
+  document.documentElement.style.setProperty('--myapp-text-scale', '${scale}');
   var style = document.getElementById('myapp-text-scale');
   if (!style) {
     style = document.createElement('style');

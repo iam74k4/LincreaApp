@@ -46,6 +46,14 @@ export function place(id: string, left: string, top: number, width: string, heig
   return `#${id} { left: ${left} !important; top: ${top}px !important; width: ${width} !important; height: ${height}px !important; }`;
 }
 
+/**
+ * 文字の大きさに合わせて伸びる長さ（px）。端末の文字の大きさの設定で、ページの文字だけが大きくなる
+ * （部品の箱は大きくならない。ezcraftSkin.ts の textScaleJs）。文字のすぐ右に置く部品の位置や、文字の箱の幅に使う
+ */
+export function textScaled(px: number): string {
+  return `calc(${px}px * var(--myapp-text-scale, 1))`;
+}
+
 /** 左右16pxの余白で、横いっぱいに置く */
 export function row(id: string, top: number, height: number): string {
   return place(id, '16px', top, 'calc(100% - 32px)', height);
