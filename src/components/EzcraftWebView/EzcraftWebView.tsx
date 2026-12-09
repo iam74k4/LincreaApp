@@ -292,6 +292,33 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
   // ここで止めるのは、それ以外の戻り方（ページの中から閉じるなど）
   const busy = saving !== null || waitingSave;
   const allowSaveRemove = usePreventRemove(busy, leaveDuringSave);
+  // 保存する画面の欄に入力した（ページが dirty で知らせる。src/webview/page/ezcraftSkin.ts の DIRTY_JS）。
+  // 保存しないまま戻ろうとしたら（‹・スワイプ・Android の戻る・シートを下げる）、入力を捨ててよいか聞く。
+  // 黙って戻ると、入れた時刻などが何も言わずに消えていた。保存のあいだとダイアログが開いているあいだは、上の2つが受け持つ。
+  // ページが自分で閉じた（保存のあと・ページの「キャンセル」）ときは聞かない（下の close と、ref で見る）
+  const [dirty, setDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  const markDirty = useCallback((on: boolean) => {
+    dirtyRef.current = on;
+    setDirty(on);
+  }, []);
+  usePreventRemove(dirty && !busy && !modalOpen, ({ repeat }) => {
+    if (!dirtyRef.current) {
+      repeat();
+      return;
+    }
+    Alert.alert('入力を捨てて戻りますか？', 'まだ保存していません。戻ると、入力した内容は消えます。', [
+      { text: '入力を続ける', style: 'cancel' },
+      {
+        text: '捨てて戻る',
+        style: 'destructive',
+        onPress: () => {
+          markDirty(false);
+          repeat();
+        },
+      },
+    ]);
+  });
   // 保存のあいだにアプリが裏に回っても、少しのあいだ保存を続けられるよう、端末に頼む（src/platform/backgroundTime.ts）
   // 裏に回した画面は、保存が終わってからページが閉じるのを待つあいだ（最大 10 秒）も、サーバーとやりとりしているので続ける
   const isSaving = saving !== null;
@@ -407,9 +434,23 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
     // completeBackground は、そのときの画面の重なりを読むので、最新のものでなくてよい
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savingLastAt, updateSaving, routeKey]);
-  const finishSave = (end: { ok: boolean; steps: number; writes: number; ms: number }) => {
+  const finishSave = (end: { ok: boolean; unknown: boolean; steps: number; writes: number; ms: number }) => {
     const run = savingRef.current;
     updateSaving(null);
+    // 確定を送ったが返事が来なかった（電波が切れた。bridgeJs.ts の unknown）: できたかどうか分からないと知らせる。
+    // 「取り消された」と言うと、入れ直して二重になりうる（返事が止まって見張りをやめたときと同じ知らせ）
+    if (end.unknown) {
+      userClosing.current = false;
+      if (inBackground.current) completeBackground(false, true);
+      else {
+        endSave(routeKey, false);
+        if (run) {
+          saveResultHaptic(false);
+          Alert.alert(SAVE_OUTCOME_UNKNOWN_HERE.title, SAVE_OUTCOME_UNKNOWN_HERE.message);
+        }
+      }
+      return;
+    }
     // 保存に失敗した: シートは閉じずに残る（ページが出したエラーを見て、直してもらう）。閉じようとしたしるしは外す
     if (!end.ok) userClosing.current = false;
     if (run) {
@@ -488,6 +529,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
   // ページが閉じた（登録のあと EZCraft が画面を閉じた）。待っている申請があれば、戻ってから開く。
   // まとめて申請の途中で、このシートで申請して閉じたのなら、次の1件を開く（src/shortcuts/openShortcut.ts）
   const close = () => {
+    dirtyRef.current = false; // ページが自分で閉じる: 入力を捨ててよいかは聞かない（上の usePreventRemove）
     const waiting = pendingApply.current;
     if (waiting) {
       clearTimeout(waiting.timer);
@@ -925,6 +967,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
             }
             if (message?.type === 'pwFaceId') payslipPassword.fillPassword();
             if (message?.type === 'pwTyped') payslipPassword.notePasswordTyped(message.value);
+            if (message?.type === 'dirty') markDirty(message.on);
             if (message?.type === 'modal') {
               setModalOpen(message.open);
               // 保存の途中でページが開いた確かめのダイアログ（残業申請の「承認者確認フォーム」など）に答えた:
@@ -1057,15 +1100,21 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
               url,
               timer: setTimeout(() => {
                 loadReset.current = null;
-                // 読み直したら、ダイアログは閉じていて、保存も終わっている（保存の途中なら、切れている）
+                // 読み直したら、ダイアログは閉じていて、保存も終わっている（保存の途中なら、切れている）。入力も残っていない
                 setModalOpen(false);
+                markDirty(false);
                 setWaitingSave(false);
                 userClosing.current = false; // 読み直したページは、閉じようとしていた保存の続きではない
                 if (savingRef.current) {
                   updateSaving(null);
-                  // 確定（commit）まで届いていたかもしれないので、結果が分からなかったとして片づける
+                  // 確定（commit）まで届いていたかもしれないので、結果が分からなかったとして片づける。
+                  // 見えている画面でも、覆いが黙って消えると、できたのか分からず押し直して二重になる（返事が止まったときと同じ知らせ）
                   if (inBackground.current) completeBackground(false, true);
-                  else endSave(routeKey, false);
+                  else {
+                    endSave(routeKey, false);
+                    saveResultHaptic(false);
+                    Alert.alert(SAVE_OUTCOME_UNKNOWN_HERE.title, SAVE_OUTCOME_UNKNOWN_HERE.message);
+                  }
                 }
               }, SAME_DOC_WAIT_MS),
             };

@@ -104,12 +104,28 @@ function noteRecent(entry: RecentForm): void {
     .catch(() => {});
 }
 
+/**
+ * 裏で読めなかった画面を、覚え書きから外す（同じ ID のものだけ）。覚えていた ID が古い（EZCraft で画面を出し直した）と、
+ * サーバーは何度聞いても 500 を返す。外さないと、マイアプリを開くたびに読みに行き、500 を受け取り続けた（2026-12-09）。
+ * その画面をまた開けば、ページが新しい ID で覚え直す（rememberInitApp）
+ */
+async function dropRecent(form: RecentForm): Promise<void> {
+  try {
+    const list = await readRecent();
+    const rest = list.filter((f) => !(keyOf(f) === keyOf(form) && f.id === form.id));
+    if (rest.length !== list.length) await AsyncStorage.setItem(RECENT_KEY, JSON.stringify(rest));
+  } catch {
+    // 外せなくても、次にまた試すだけ
+  }
+}
+
 let running: { promise: Promise<void>; controller: AbortController } | null = null;
 
 /**
  * よく使う画面の定義を、裏で1つずつ読んでおく（まだ控えがないものだけ）。
  * 失敗しても何もしない（そのときは、ページがふつうに読む）。
  * 1つ読めなくても（EZCraft で画面を出し直して、覚えていた ID が古くなったときなど。サーバーは 500 を返す）、次の画面は読む。
+ * 読めなかった画面は覚え書きから外す（dropRecent）。
  * ログインが切れていた・通信できない・止めた（stopPrefetchInitApps）ときは、そこでやめる
  */
 export function prefetchInitApps(): Promise<void> {
@@ -123,7 +139,10 @@ export function prefetchInitApps(): Promise<void> {
       try {
         const reply = await fetchInitApp(f, controller.signal);
         if (reply.status === 'login') return; // ログインが切れている。続けても同じなのでやめる
-        if (reply.status === 'error') continue; // この画面は読めなかった。次の画面へ
+        if (reply.status === 'error') {
+          await dropRecent(f); // この画面は読めなかった。次からは読みに行かない。次の画面へ
+          continue;
+        }
         if (controller.signal.aborted) return;
         if (looksLikeInitApp(reply.text)) put(keyOf(f), { id: f.id, text: reply.text, savedAt: Date.now() });
       } catch {

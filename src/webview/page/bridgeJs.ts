@@ -496,13 +496,13 @@ export const SAVE_WATCH_JS = compactJs(`
     document.documentElement.classList.add('myapp-saving');
     post({ type: 'saveStart' });
   }
-  function end(ok) {
+  function end(ok, unknown) {
     if (!saving) return;
     clearTimeout(saving.idle);
     var wrote = saving.wrote;
     // アプリがもうあきらめた保存（quiet）は、アプリには知らせない（ページの中の知らせは、ふつうどおり）
     var quiet = saving.quiet;
-    if (!quiet) post({ type: 'saveEnd', ok: ok, steps: saving.steps, writes: saving.writes, ms: Date.now() - saving.at });
+    if (!quiet) post({ type: 'saveEnd', ok: ok, unknown: unknown === true, steps: saving.steps, writes: saving.writes, ms: Date.now() - saving.at });
     saving = null;
     document.documentElement.classList.remove('myapp-saving');
     // ページの中にも、保存が終わったと知らせる（失敗なら、登録を押して控えたものを捨てる。timsSkin.ts の dropOnFailedSave）。
@@ -511,7 +511,7 @@ export const SAVE_WATCH_JS = compactJs(`
     // 書き込んで、うまく終わった: ページの中に「保存した」と知らせる（BRIDGE_JS の 5。保存ごとに1回。残業申請を開くなど）
     if (ok && wrote) { try { window.dispatchEvent(new Event('myapp-saved')); } catch (e) {} }
     // 失敗したら、EZCraft が出したエラーの知らせの文を、少し待ってから知らせる（裏で保存していたとき、アプリが理由として出す）
-    if (!ok && !quiet) setTimeout(function () { post({ type: 'saveError', text: errorText() }); }, 400);
+    if (!ok && !unknown && !quiet) setTimeout(function () { post({ type: 'saveError', text: errorText() }); }, 400);
   }
   // アプリが、返事の来ない保存をあきらめた（src/components/EzcraftWebView/EzcraftWebView.tsx）。
   // 見張りは続ける（ページの保存は、まだ続いているかもしれない。続きの書き込みを保存の外とすると、確定の前に「保存した」が出る）が、
@@ -562,10 +562,15 @@ export const SAVE_WATCH_JS = compactJs(`
     saving.pending -= 1;
     saving.steps += 1;
     if (db.cmd === 'beginTrans' || db.cmd === 'commit' || WRITE_CMD.test(db.cmd)) saving.writes += 1;
-    if (WRITE_CMD.test(db.cmd) && !ok) saving.failed = true;
+    // 書き込みと、保存の始まり（beginTrans）が通らなかったら、失敗。電波が切れていると beginTrans は返事なし（status 0）で
+    // 終わり、トランザクションの番号も取れない。そのまま止まった EZCraft を、下の1秒待ちが成功として終えていた（2026-12-09）
+    if ((WRITE_CMD.test(db.cmd) || db.cmd === 'beginTrans') && !ok) saving.failed = true;
     if (db.cmd === 'beginTrans' && !saving.trans) saving.trans = (/"transID"\\s*:\\s*"?(\\d+)/.exec(head) || [])[1] || '';
     if (!saving.quiet) post({ type: 'saveStep', cmd: db.cmd, ms: Date.now() - db.at, ok: ok, steps: saving.steps, writes: saving.writes });
     if ((db.cmd === 'commit' || db.cmd === 'rollBack') && (!saving.trans || db.trans === saving.trans)) {
+      // 確定（commit）を送ったが、返事が来なかった（電波が切れた・status 0）: サーバーで確定したかは分からない。
+      // 「取り消された」と言うと入れ直して二重になりうるので、結果が分からないと知らせる（unknown）
+      if (db.cmd === 'commit' && xhr.status === 0) { end(false, true); return; }
       end(db.cmd === 'commit' && ok);
       return;
     }

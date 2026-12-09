@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { landedOnLogin } from '../api/ezcraft/server';
 import { serverFetch } from '../api/http';
-import { forgetAllInitApps, prefetchInitApps, recallInitApp, rememberInitApp, stopPrefetchInitApps } from '../webview/initAppCache';
+import { forgetAllInitApps, forgetInitAppTexts, prefetchInitApps, recallInitApp, rememberInitApp, stopPrefetchInitApps } from '../webview/initAppCache';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -54,6 +54,26 @@ test('1つ読めなくても（500。覚えていた ID が古いときなど）
   expect(recallInitApp(MENU)).toBeNull();
   expect(recallInitApp(TIMESHEET)?.id).toBe('att1');
   expect(recallInitApp(OVERTIME)?.id).toBe('ot1');
+});
+
+test('読めなかった画面（500）は覚え書きから外し、次にマイアプリを開いたときは読みに行かない', async () => {
+  await recent(MENU, TIMESHEET);
+  mockedFetch.mockImplementation(async (url) => (formOf(url) === 'frmLTiMSTop' ? reply(500, 'error') : reply(200)));
+  await prefetchInitApps();
+  expect(JSON.parse((await AsyncStorage.getItem('initApp.recent')) ?? '[]').map((f: { form: string }) => f.form)).toEqual(['frmAttendance']);
+  forgetInitAppTexts(); // 控えの中身だけ捨てる（ログインし直したとき）。覚え書きは残る
+  mockedFetch.mockClear();
+  await prefetchInitApps();
+  expect(mockedFetch.mock.calls.map(([url]) => formOf(url))).toEqual(['frmAttendance']);
+});
+
+test('読めなかった画面も、また開けば（新しい ID で）覚え直す', async () => {
+  await recent(MENU);
+  mockedFetch.mockResolvedValue(reply(500, 'error'));
+  await prefetchInitApps();
+  rememberInitApp(MENU, 'top2', DEFINITION);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(JSON.parse((await AsyncStorage.getItem('initApp.recent')) ?? '[]').map((f: { id: string }) => f.id)).toEqual(['top2']);
 });
 
 test('ログインが切れていたら、そこでやめる', async () => {

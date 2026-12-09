@@ -150,6 +150,12 @@ ${
     };
   }
   const record = recordOf(state, day) ?? { kind: '出勤', start: '09:00', end: '18:00', rest: '01:00', note: '' };
+  // 休憩は時刻ではなく長さ。時刻の欄（type="time"）にすると、英語の Android では「1:00 AM」と出ていた（2026-12-09）
+  const restOptions = (current: string) =>
+    [...new Set(['00:00', '00:30', '00:45', '01:00', '01:30', '02:00', current])]
+      .sort()
+      .map((v) => `<option value="${esc(v)}"${v === current ? ' selected' : ''}>${esc(v.replace(/^0(\d)/, '$1'))}</option>`)
+      .join('');
   const options = ATTENDANCE_KINDS.map((k) => `<option${k === record.kind ? ' selected' : ''}>${esc(k)}</option>`).join('');
   return {
     title: '勤怠実績登録',
@@ -162,7 +168,7 @@ ${
     <div id="times">
       <label class="field"><span>出勤</span><input type="time" name="start" value="${esc(record.start || '09:00')}"></label>
       <label class="field"><span>退勤</span><input type="time" name="end" value="${esc(record.end || '18:00')}"></label>
-      <label class="field"><span>休憩</span><input type="time" name="rest" value="${esc(record.rest || '01:00')}"></label>
+      <label class="field"><span>休憩</span><select name="rest">${restOptions(record.rest || '01:00')}</select></label>
     </div>
     <label class="field"><span>備考</span><textarea name="note" maxlength="200" placeholder="（任意）">${esc(record.note)}</textarea></label>
   </div>

@@ -29,7 +29,8 @@ export function MyAppRow({ app, onPress, first, last }: { app: MyApp; onPress: (
       style={({ pressed }) => [styles.row, first && styles.first, last && styles.last, pressed && styles.rowPressed]}
     >
       <AppIcon icon={app.icon} appId={app.logicName} />
-      <Text style={styles.name} numberOfLines={1}>
+      {/* 大きい文字の設定では、長い名前（資格取得者の検索）が1行に入らない。切らずに2行まで出す */}
+      <Text style={styles.name} numberOfLines={2}>
         {name}
       </Text>
       {!app.isAvailable && <Text style={[styles.tag, styles.stopped]}>停止中</Text>}
