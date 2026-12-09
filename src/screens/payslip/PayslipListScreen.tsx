@@ -29,7 +29,7 @@ export function PayslipListScreen() {
   }, []);
 
   const show = (e: PayslipEntry) => {
-    router.push({ pathname: '/payslip/detail', params: { kind: e.kind, date: e.payDate, raw: e.payDateRaw, title: e.title } });
+    router.push({ pathname: '/payslip/detail', params: { kind: e.kind, date: e.payDate, raw: e.payDateRaw, title: e.title, year: String(year) } });
   };
   const open = (e: PayslipEntry) => {
     if (isPayslipUnlocked(session!)) show(e);

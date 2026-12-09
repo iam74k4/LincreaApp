@@ -16,6 +16,7 @@ import {
   insertPayslipLog,
   payslipCipher,
 } from '../server/ezcraft/payslip/payslip';
+import { PAYSLIP_PAGE_URL, PAYSLIP_PDF_TIMEOUT_MS, payslipPdfJs, payslipPdfMessageOf, payslipPdfName } from '../server/ezcraft/payslip/payslipPdf';
 import type { Session } from '../auth/login';
 import { DEMO_PAYSLIP_HEADER, demoKyuyoCells, demoPayslipList, demoSyoyoCells, demoTaxNotice } from '../demo/demoPayslip';
 import type { PayslipDetail, PayslipEntry, TaxNoticeFile } from '../models/payslip';
@@ -82,6 +83,8 @@ export function hasWideChar(password: string): boolean {
 }
 
 let unlockedFor: string | null = null;
+/** 確かめた閲覧パスワード（PDF を作るときに、ページの帳票がもう一度確かめる。鍵をかけたら消す。メモリだけ） */
+let unlockedPassword: string | null = null;
 /** 鍵をかけるたびに増える。確かめのあいだに鍵がかかったら（ログアウト・一覧を閉じた）、あとから開けない */
 let lockCount = 0;
 
@@ -91,9 +94,10 @@ export function payslipLockStamp(): number {
 }
 
 /** 閲覧パスワードを確かめた（一覧の画面を閉じるまで）。stamp を取ったあとに鍵がかかっていたら、開けない */
-export function unlockPayslips(session: Session, stamp: number): void {
+export function unlockPayslips(session: Session, stamp: number, password: string): void {
   if (stamp !== lockCount) return;
   unlockedFor = session.username;
+  unlockedPassword = password;
 }
 
 export function isPayslipUnlocked(session: Session): boolean {
@@ -102,8 +106,25 @@ export function isPayslipUnlocked(session: Session): boolean {
 
 export function lockPayslips(): void {
   unlockedFor = null;
+  unlockedPassword = null;
   lockCount += 1;
 }
+
+/** 明細の PDF を作るページ（見えない Web 画面で開く）。作れないとき（デモ・鍵がかかっている）は null */
+export type PayslipPdfRequest = { uri: string; script: string; fileName: string; timeoutMs: number };
+
+export function payslipPdfRequest(session: Session, entry: PayslipEntry, listYear: number): PayslipPdfRequest | null {
+  if (session.demo || unlockedFor !== session.username || !unlockedPassword) return null;
+  return {
+    uri: PAYSLIP_PAGE_URL,
+    script: payslipPdfJs(entry.kind, entry.payDateRaw, listYear, unlockedPassword),
+    fileName: payslipPdfName(entry.kind, entry.payDate),
+    timeoutMs: PAYSLIP_PDF_TIMEOUT_MS,
+  };
+}
+
+/** Web 画面から届いた知らせ（PDF の中身か、作れなかった理由）。ほかの知らせは null */
+export const payslipPdfMessage = payslipPdfMessageOf;
 
 /** 住民税の通知書（その年度の行がなければ null）。デモは見本の PDF */
 export async function loadTaxNotice(session: Session, year: number, options: Options = {}): Promise<TaxNoticeFile[] | null> {

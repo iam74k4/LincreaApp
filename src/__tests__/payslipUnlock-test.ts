@@ -12,7 +12,7 @@ afterEach(() => lockPayslips());
 
 test('確かめのあいだに鍵がかからなければ、開く', () => {
   const stamp = payslipLockStamp();
-  unlockPayslips(me, stamp);
+  unlockPayslips(me, stamp, 'pw');
   expect(isPayslipUnlocked(me)).toBe(true);
   expect(isPayslipUnlocked({ username: 'bs000002' })).toBe(false);
 });
@@ -20,6 +20,6 @@ test('確かめのあいだに鍵がかからなければ、開く', () => {
 test('確かめのあいだにログアウトしたら、確かめが通っても開かない', () => {
   const stamp = payslipLockStamp();
   lockPayslips(); // ログアウト
-  unlockPayslips(me, stamp);
+  unlockPayslips(me, stamp, 'pw');
   expect(isPayslipUnlocked(me)).toBe(false);
 });

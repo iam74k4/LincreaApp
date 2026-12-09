@@ -1,20 +1,29 @@
 // 明細の中身（給与・賞与・SAP・源泉徴収票）: 名前・所属・支給日、差引支給額、組ごとの項目と値。
 // 閲覧パスワードを確かめていなければ（一覧を通らずに来たとき）、中身を読まない。
 import { router } from 'expo-router';
-import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { Button, Empty, Loaded, Row, Screen, Section } from '../../components/ui/kit';
+import { HiddenWebPage } from '../../components/HiddenWebPage';
+import { Button, Empty, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
 import { dateLabel } from '../../components/ui/pickers';
 import { useServerData } from '../../components/ui/useServerData';
 import { sizes, useColors } from '../../core/theme';
 import type { PayslipEntry } from '../../models/payslip';
 import { netPay } from '../../payslip/payslipRules';
-import { isPayslipUnlocked, loadPayslipDetail, notePayslipOpened } from '../../payslip/payslipSource';
+import {
+  isPayslipUnlocked,
+  loadPayslipDetail,
+  notePayslipOpened,
+  payslipPdfMessage,
+  payslipPdfRequest,
+  type PayslipPdfRequest,
+} from '../../payslip/payslipSource';
+import { openFile, saveIncoming } from '../../platform/files';
 import { useSession } from '../../session/SessionContext';
 import { usePrivacyScreen } from '../../components/ui/usePrivacyScreen';
 
-export function PayslipDetailScreen({ entry }: { entry: PayslipEntry }) {
+export function PayslipDetailScreen({ entry, listYear }: { entry: PayslipEntry; listYear: number }) {
   usePrivacyScreen('payslip-detail');
   const { session } = useSession();
   const unlocked = session ? isPayslipUnlocked(session) : false;
@@ -26,10 +35,10 @@ export function PayslipDetailScreen({ entry }: { entry: PayslipEntry }) {
       </Screen>
     );
   }
-  return <Detail entry={entry} />;
+  return <Detail entry={entry} listYear={listYear} />;
 }
 
-function Detail({ entry }: { entry: PayslipEntry }) {
+function Detail({ entry, listYear }: { entry: PayslipEntry; listYear: number }) {
   const { session } = useSession();
   const c = useColors();
   // 中身がない（null）と、読み込み中（data が null）を分けるため、包んで持つ
@@ -68,11 +77,88 @@ function Detail({ entry }: { entry: PayslipEntry }) {
                   ))}
                 </Section>
               ))}
+              {session?.demo ? null : <PdfButton entry={entry} listYear={listYear} />}
             </>
           );
         }}
       </Loaded>
     </Screen>
+  );
+}
+
+/**
+ * 「PDF を保存」: 会社のページが作る公式の明細（帳票）を、見えない Web 画面で受け取り、プレビューで出す
+ * （共有のボタンから「ファイル」に保存・プリント・送る）。src/server/ezcraft/payslip/payslipPdf.ts
+ */
+function PdfButton({ entry, listYear }: { entry: PayslipEntry; listYear: number }) {
+  const { session } = useSession();
+  const [request, setRequest] = useState<PayslipPdfRequest | null>(null);
+  // 1 回の「PDF を保存」で、終わりの知らせを 1 回だけ受ける（届いた・作れなかった・時間切れ・画面を閉じた）
+  const finished = useRef(true);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const finish = () => {
+    if (finished.current) return false;
+    finished.current = true;
+    if (timer.current) clearTimeout(timer.current);
+    setRequest(null);
+    return true;
+  };
+  const fail = (message: string) => {
+    if (finish()) Alert.alert('PDF を作れませんでした', message);
+  };
+
+  // 画面を閉じたら、あとから届いても何もしない
+  useEffect(
+    () => () => {
+      finished.current = true;
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const start = () => {
+    if (request || !session) return;
+    const next = payslipPdfRequest(session, entry, listYear);
+    if (!next) {
+      Alert.alert('PDF を作れませんでした', '明細の一覧から開き直してください。');
+      return;
+    }
+    finished.current = false;
+    timer.current = setTimeout(() => fail('時間内に PDF が届きませんでした。通信のよい所でもう一度お試しください。'), next.timeoutMs);
+    setRequest(next);
+  };
+
+  const received = async (data: string) => {
+    const m = payslipPdfMessage(data);
+    if (!m) return;
+    if (m.type === 'pdfError') {
+      fail(m.message || '明細のページが PDF を作れませんでした。');
+      return;
+    }
+    const name = request?.fileName ?? 'payslip.pdf';
+    if (!finish()) return;
+    try {
+      const file = await saveIncoming(m.base64, name);
+      await openFile(file, name.replace(/\.pdf$/i, ''), 'application/pdf');
+    } catch (e) {
+      Alert.alert('PDF を開けませんでした', e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  return (
+    <>
+      <Button title={request ? 'PDF を作っています…' : 'PDF を保存'} kind="secondary" onPress={start} disabled={request !== null} />
+      <Note text="会社の明細のページと同じ PDF です。開いた画面の共有のボタンから、「ファイル」への保存やプリントができます。" />
+      {request ? (
+        <HiddenWebPage
+          uri={request.uri}
+          script={request.script}
+          onMessage={received}
+          onFailed={() => fail('明細のページを開けませんでした。通信のよい所でもう一度お試しください。')}
+        />
+      ) : null}
+    </>
   );
 }
 
