@@ -1,25 +1,14 @@
 // 選ぶ部品の、文字の直し方（src/components/ui/pickers.tsx）
-import { dateLabel, normalizeTime } from '../components/ui/pickers';
+import { dateLabel, nowMinutes } from '../components/ui/pickers';
 
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
+jest.mock('expo-haptics', () => ({ selectionAsync: () => Promise.resolve() }));
 
-describe('normalizeTime（打った時刻を HH:MM に直す）', () => {
-  it.each([
-    ['930', '09:30'],
-    ['0930', '09:30'],
-    ['9:30', '09:30'],
-    ['９：３０', '09:30'],
-    ['9', '09:00'],
-    ['1800', '18:00'],
-    ['25:15', '25:15'],
-    ['', ''],
-    ['  ', ''],
-  ])('%s → %s', (input, out) => {
-    expect(normalizeTime(input)).toBe(out);
-  });
-
-  it.each(['12:60', '48:00', 'abc', '9時', '12345'])('%s は読めない（null）', (input) => {
-    expect(normalizeTime(input)).toBeNull();
+describe('nowMinutes（終わりの時刻を空から開いたときの始めの値）', () => {
+  it('いまの時刻を 5 分に丸める。23:55 で止める', () => {
+    expect(nowMinutes(new Date(2026, 11, 9, 18, 7))).toBe(18 * 60 + 5);
+    expect(nowMinutes(new Date(2026, 11, 9, 18, 58))).toBe(19 * 60);
+    expect(nowMinutes(new Date(2026, 11, 9, 23, 59))).toBe(23 * 60 + 55);
   });
 });
 

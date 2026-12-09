@@ -6,7 +6,7 @@ import { StyleSheet, View } from 'react-native';
 import { deleteDay, findProject, loadCopy, loadDay, loadTimsMe, loadWorkContents, saveDay, searchProjects, type DayForm, type Project } from '../../attendance/timsSource';
 import { draftWorkMinutes, EMPTY_LINE, fixedContentOf, hhmm, hm, minutesOf, packBreaks, validateDay, type DayDraft } from '../../attendance/timsRules';
 import { Button, Field, Loaded, Note, Row, Screen, Section, SwitchRow } from '../../components/ui/kit';
-import { dateLabel, SearchField, SelectField, TimeField, type Found } from '../../components/ui/pickers';
+import { dateLabel, nowMinutes, SearchField, SelectField, TimeField, type Found } from '../../components/ui/pickers';
 import { type LoadFailure, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
@@ -23,6 +23,8 @@ const newLineId = () => ++lineSeq;
 
 /** 分 ↔ 欄の 'HH:MM'（0 は空） */
 const timeText = (m: number) => (m ? hhmm(m) : '');
+/** 終わりの時刻を空から開いたときの始めの値（始まりがあればその 1 時間後、なければいまの時刻。前の版のダイヤルと同じ） */
+const endStart = (from: number) => (from ? from + 60 : nowMinutes());
 
 export function DayScreen({ date, empNo }: { date: string; empNo?: string }) {
   const { session } = useSession();
@@ -184,12 +186,12 @@ function DayEditor({
         {d.leave1TimeUnit ? (
           <>
             <TimeField label="休暇1 開始" value={timeText(d.leave1Span.from)} onChange={(t) => set({ leave1Span: { ...d.leave1Span, from: minutesOf(t) } })} disabled={ro} />
-            <TimeField label="休暇1 終了" value={timeText(d.leave1Span.to)} onChange={(t) => set({ leave1Span: { ...d.leave1Span, to: minutesOf(t) } })} disabled={ro} />
+            <TimeField label="休暇1 終了" startAt={endStart(d.leave1Span.from)} value={timeText(d.leave1Span.to)} onChange={(t) => set({ leave1Span: { ...d.leave1Span, to: minutesOf(t) } })} disabled={ro} />
             {form.choices.leave2.length > 0 ? <SelectField label="休暇2" value={d.leave2 || 'なし'} options={leave2Options} onChange={pickLeave2} disabled={ro} /> : null}
             {d.leave2 ? (
               <>
                 <TimeField label="休暇2 開始" value={timeText(d.leave2Span.from)} onChange={(t) => set({ leave2Span: { ...d.leave2Span, from: minutesOf(t) } })} disabled={ro} />
-                <TimeField label="休暇2 終了" value={timeText(d.leave2Span.to)} onChange={(t) => set({ leave2Span: { ...d.leave2Span, to: minutesOf(t) } })} disabled={ro} />
+                <TimeField label="休暇2 終了" startAt={endStart(d.leave2Span.from)} value={timeText(d.leave2Span.to)} onChange={(t) => set({ leave2Span: { ...d.leave2Span, to: minutesOf(t) } })} disabled={ro} />
               </>
             ) : null}
           </>
@@ -203,7 +205,7 @@ function DayEditor({
         <>
           <Section title="出勤・退勤">
             <TimeField first label="出勤" value={timeText(d.start)} onChange={(t) => set({ start: minutesOf(t) })} disabled={ro} />
-            <TimeField label="退勤" value={timeText(d.end)} onChange={(t) => set({ end: minutesOf(t) })} disabled={ro} />
+            <TimeField label="退勤" startAt={nowMinutes()} value={timeText(d.end)} onChange={(t) => set({ end: minutesOf(t) })} disabled={ro} />
           </Section>
 
           <Section title="休憩">
@@ -212,11 +214,12 @@ function DayEditor({
                 <TimeField
                   first={i === 0}
                   label={`休憩${i + 1} 開始`}
+                  startAt={12 * 60}
                   value={timeText(b.from)}
                   onChange={(t) => set({ breaks: d.breaks.map((x, j) => (j === i ? { ...x, from: minutesOf(t) } : x)) })}
                   disabled={ro}
                 />
-                <TimeField label={`休憩${i + 1} 終了`} value={timeText(b.to)} onChange={(t) => set({ breaks: d.breaks.map((x, j) => (j === i ? { ...x, to: minutesOf(t) } : x)) })} disabled={ro} />
+                <TimeField label={`休憩${i + 1} 終了`} startAt={endStart(b.from)} value={timeText(b.to)} onChange={(t) => set({ breaks: d.breaks.map((x, j) => (j === i ? { ...x, to: minutesOf(t) } : x)) })} disabled={ro} />
               </View>
             ))}
           </Section>
@@ -239,7 +242,7 @@ function DayEditor({
                 onChange={(id) => setLine(i, { contentId: id, contentName: contents.find((x) => x.id === id)?.name ?? '' })}
                 disabled={ro || Boolean(fixedContentOf(l.projectNo))}
               />
-              <TimeField label="時間" value={timeText(l.minutes)} onChange={(t) => setLine(i, { minutes: minutesOf(t) })} disabled={ro} />
+              <TimeField label="時間" duration startAt={Math.max(0, work - (lineTotal - l.minutes))} value={timeText(l.minutes)} onChange={(t) => setLine(i, { minutes: minutesOf(t) })} disabled={ro} />
               <SwitchRow label="テレワーク" value={l.telework} onValueChange={(v) => setLine(i, { telework: v })} disabled={ro} spoken={`工数 ${i + 1} テレワーク`} />
               <Field label="メモ" value={l.remark} onChangeText={(t) => setLine(i, { remark: t })} editable={!ro} maxLength={100} />
               {!ro && (d.lines.length > 1 || l.projectNo) ? <Button title="この行を消す" kind="destructive" onPress={() => removeLine(i)} /> : null}
