@@ -4,28 +4,8 @@ import { TIMS_APPLY } from '../screens';
 import { getData } from '../session/client';
 import { sql } from '../session/sql';
 import { calendarDateOf, countOf, textOf } from '../values';
+import type { ApproverPool, DeptNode } from '../../../models/employee';
 import type { ReadOptions } from './common';
-
-export type DeptNode = { id: string; parentId: string; level: number };
-
-/** 有効な社員（承認者の候補を選ぶ元） */
-export type PoolEmployee = {
-  empNo: string;
-  name: string;
-  kana: string;
-  switchDate: string | null;
-  before: { empClass: string; deptId: string; deptName: string };
-  after: { empClass: string; deptId: string; deptName: string };
-  dataAll: boolean;
-};
-
-export type ApproverPool = {
-  /** 組織の切り替えの日（この日から after の木） */
-  switchDate: string | null;
-  before: DeptNode[];
-  after: DeptNode[];
-  employees: PoolEmployee[];
-};
 
 /** 組織の木（切り替えの前と後）と、有効な社員（かな順） */
 export async function fetchApproverPool(options: ReadOptions = {}): Promise<ApproverPool> {

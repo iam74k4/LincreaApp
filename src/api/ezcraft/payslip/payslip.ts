@@ -2,7 +2,7 @@
 // SQL と書く値は、ページと同じ（private/specs/payslip-juminzei.md）。明細の値と社員番号は Blowfish の暗号なので、
 // 自分の社員番号を同じ暗号にして引き、読んだ値は復号して返す（鍵は src/api/ezcraft/payslip/pageSecrets.ts）。
 // 値・SQL・URL はログに出さない。
-import type { PayslipCells, PayslipEntry, PayslipHeader, PayslipKind, WithholdingFields } from '../../../models/payslip';
+import { isPayslipKind, type PayslipCells, type PayslipEntry, type PayslipHeader, type WithholdingFields } from '../../../models/payslip';
 import { PAYSLIP_MAIN } from '../screens';
 import { getData, getUrlStatus, ShapeError } from '../session/client';
 import { ident, joinSql, sql } from '../session/sql';
@@ -26,8 +26,6 @@ export async function fetchIsPayslipAdmin(empNo: string, options: ReadOptions = 
   return Number(rows[0]?.cnt) === 1;
 }
 
-const KINDS: readonly PayslipKind[] = ['給与', '賞与', 'SAP', '源泉'];
-
 /** 一覧（ページの LP_main_onInit の SQL）。today が null なら（管理者）支給日の前の明細も出す */
 export async function fetchPayslipList(bf: PageBlowfish, empNo: string, year: number, today: string | null, options: ReadOptions = {}): Promise<PayslipEntry[]> {
   const enc = bf.encrypt64(empNo);
@@ -38,10 +36,10 @@ export async function fetchPayslipList(bf: PageBlowfish, empNo: string, year: nu
   const query = sql`${part('LP_kyuyo_01', 'K1')} union ${part('LP_syoyo_01', 'S1')} union ${part('LP_gensen_01', 'G1')} order by pay_date desc`;
   const { rows } = await getData(query, { screen, ...options });
   return rows.flatMap((r) => {
-    const kind = textOf(r.kind) as PayslipKind;
+    const kind = textOf(r.kind);
     const payDateRaw = textOf(r.pay_date);
     const m = payDateRaw.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
-    if (!KINDS.includes(kind) || !m) return [];
+    if (!isPayslipKind(kind) || !m) return [];
     return [{ kind, title: textOf(r.pay_details), payDate: `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`, payDateRaw }];
   });
 }

@@ -3,7 +3,7 @@
 import { useCallback } from 'react';
 import { useFocusEffect } from 'expo-router';
 
-import { hideFromAppSwitcher } from '../platform/privacyScreen';
+import { hideFromAppSwitcher } from '../../platform/privacyScreen';
 
 /** この画面が前に出ていたら、切り替え画面に写さない。key は画面の名前 */
 export function usePrivacyScreen(key: string): void {

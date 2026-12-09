@@ -11,7 +11,7 @@ import type { PayslipEntry } from '../../models/payslip';
 import { isPayslipUnlocked, loadPayslipList, lockPayslips, notePayslipListOpened, payslipYears } from '../../payslip/payslipSource';
 import { useSession } from '../../session/SessionContext';
 import { PasswordSheet } from './PasswordSheet';
-import { usePrivacyScreen } from '../../components/usePrivacyScreen';
+import { usePrivacyScreen } from '../../components/ui/usePrivacyScreen';
 
 export function PayslipListScreen() {
   usePrivacyScreen('payslip-list');

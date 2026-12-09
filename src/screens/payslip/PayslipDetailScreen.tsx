@@ -12,7 +12,7 @@ import type { PayslipEntry } from '../../models/payslip';
 import { netPay } from '../../payslip/payslipRules';
 import { isPayslipUnlocked, loadPayslipDetail, notePayslipOpened } from '../../payslip/payslipSource';
 import { useSession } from '../../session/SessionContext';
-import { usePrivacyScreen } from '../../components/usePrivacyScreen';
+import { usePrivacyScreen } from '../../components/ui/usePrivacyScreen';
 
 export function PayslipDetailScreen({ entry }: { entry: PayslipEntry }) {
   usePrivacyScreen('payslip-detail');

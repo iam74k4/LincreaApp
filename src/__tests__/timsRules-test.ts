@@ -1,5 +1,6 @@
 // 勤怠 TiMS の決まり（src/attendance/timsRules.ts）: 時間の計算・勤務体系・日の確かめ・月の集計・休暇の残り・締日のお知らせ。
-import { approverCandidates, approverColumns, defaultApprovers, type ApproverPool } from '../attendance/approverRules';
+import { approverCandidates, approverColumns, defaultApprovers } from '../attendance/approverRules';
+import type { ApproverPool } from '../models/employee';
 import {
   baseMinutes,
   calendarDaysOf,

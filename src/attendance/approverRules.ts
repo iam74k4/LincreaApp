@@ -2,23 +2,9 @@
 //
 // 申請者のその日の組織と、その上のすべての組織に、その日に属する社員のうち、申請者の承認ルートの人と、管理監督者（全社を見る人を除く）。
 // 選ぶ人が管理者か全社を見る人なら、全社員。
-import type { Approver } from '../models/employee';
+import type { Approver, ApproverPool, PoolEmployee } from '../models/employee';
 import type { TimsPerson } from '../models/attendance';
 import { assignmentOn } from '../employee/assignment';
-
-export type DeptNode = { id: string; parentId: string; level: number };
-
-export type PoolEmployee = {
-  empNo: string;
-  name: string;
-  kana: string;
-  switchDate: string | null;
-  before: { empClass: string; deptId: string; deptName: string };
-  after: { empClass: string; deptId: string; deptName: string };
-  dataAll: boolean;
-};
-
-export type ApproverPool = { switchDate: string | null; before: DeptNode[]; after: DeptNode[]; employees: PoolEmployee[] };
 
 export type Candidate = Approver & { kana: string; deptName: string };
 

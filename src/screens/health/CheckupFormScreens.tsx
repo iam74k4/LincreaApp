@@ -24,7 +24,7 @@ import {
 } from '../../health/healthSource';
 import type { AgencyKind, CheckupForm } from '../../models/health';
 import { useSession } from '../../session/SessionContext';
-import { usePrivacyScreen } from '../../components/usePrivacyScreen';
+import { usePrivacyScreen } from '../../components/ui/usePrivacyScreen';
 
 /** 画面のもとの行を読み、所属か健診の行がなければ、その旨を出す */
 function useCheckupForm(year: string, kind: FormKind) {

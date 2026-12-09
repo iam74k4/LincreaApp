@@ -1,7 +1,12 @@
 // 給与・賞与の明細、源泉徴収票、住民税の通知書の形（どの外部 API から読んでも、この形に直してから渡す）。
 
 /** 明細の種類（取り込みの CSV の 1 列目） */
-export type PayslipKind = '給与' | '賞与' | 'SAP' | '源泉';
+export const PAYSLIP_KINDS = ['給与', '賞与', 'SAP', '源泉'] as const;
+export type PayslipKind = (typeof PAYSLIP_KINDS)[number];
+
+export function isPayslipKind(value: string): value is PayslipKind {
+  return (PAYSLIP_KINDS as readonly string[]).includes(value);
+}
 
 /** 一覧の 1 行 */
 export type PayslipEntry = {

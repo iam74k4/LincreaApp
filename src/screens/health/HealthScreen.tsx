@@ -9,7 +9,7 @@ import { todayString } from '../../core/clock';
 import { loadHealthHome, loadMarried } from '../../health/healthSource';
 import { useSession } from '../../session/SessionContext';
 import { dateLabel } from '../../components/ui/pickers';
-import { usePrivacyScreen } from '../../components/usePrivacyScreen';
+import { usePrivacyScreen } from '../../components/ui/usePrivacyScreen';
 
 export function HealthScreen() {
   usePrivacyScreen('health');

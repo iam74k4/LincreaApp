@@ -31,3 +31,26 @@ export type Employee = {
   /** だれかの承認者になっているか（承認の画面を出すか） */
   isApprover: boolean;
 };
+
+/** 組織の木の 1 つ（承認者を選ぶとき、上の組織をたどる） */
+export type DeptNode = { id: string; parentId: string; level: number };
+
+/** 有効な社員（承認者の候補を選ぶ元） */
+export type PoolEmployee = {
+  empNo: string;
+  name: string;
+  kana: string;
+  switchDate: string | null;
+  before: { empClass: string; deptId: string; deptName: string };
+  after: { empClass: string; deptId: string; deptName: string };
+  dataAll: boolean;
+};
+
+/** 承認者を選ぶ元（組織の木の切り替えの前と後と、有効な社員） */
+export type ApproverPool = {
+  /** 組織の切り替えの日（この日から after の木） */
+  switchDate: string | null;
+  before: DeptNode[];
+  after: DeptNode[];
+  employees: PoolEmployee[];
+};

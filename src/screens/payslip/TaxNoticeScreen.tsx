@@ -10,7 +10,7 @@ import type { TaxNoticeFile } from '../../models/payslip';
 import { loadTaxNotice, taxNoticeYear } from '../../payslip/payslipSource';
 import { fileName, mimeFor, openFile, saveIncoming } from '../../platform/files';
 import { useSession } from '../../session/SessionContext';
-import { usePrivacyScreen } from '../../components/usePrivacyScreen';
+import { usePrivacyScreen } from '../../components/ui/usePrivacyScreen';
 
 export function TaxNoticeScreen() {
   usePrivacyScreen('tax-notice');
