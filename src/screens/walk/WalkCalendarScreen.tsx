@@ -51,15 +51,19 @@ export function WalkCalendarScreen() {
                 return (
                   <Section key={w.week} title={`第${w.week}週 ${shortDate(w.from)}〜${shortDate(w.to)}`}>
                     <View style={styles.grid}>
-                      {days.map((d, i) => (
-                        <View key={d} style={styles.cell} accessible accessibilityLabel={`${shortDate(d)}（${WEEKDAYS[i]}）${comma(byDate.get(d) ?? 0)}歩`}>
-                          <Text style={[styles.weekday, { color: i >= 5 ? c.danger : c.textSecondary }]}>{WEEKDAYS[i]}</Text>
-                          <Text style={[styles.date, { color: c.textSecondary }]}>{shortDate(d)}</Text>
-                          <Text style={[styles.steps, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit>
-                            {byDate.has(d) ? comma(byDate.get(d)!) : '—'}
-                          </Text>
-                        </View>
-                      ))}
+                      {days.map((d, i) => {
+                        // まだ来ていない日は 0 歩でなく「—」（ページは 0 の行を返す）
+                        const n = d > today ? null : (byDate.get(d) ?? null);
+                        return (
+                          <View key={d} style={styles.cell} accessible accessibilityLabel={`${shortDate(d)}（${WEEKDAYS[i]}）${n === null ? '記録なし' : `${comma(n)}歩`}`}>
+                            <Text style={[styles.weekday, { color: i >= 5 ? c.danger : c.textSecondary }]}>{WEEKDAYS[i]}</Text>
+                            <Text style={[styles.date, { color: c.textSecondary }]}>{shortDate(d)}</Text>
+                            <Text style={[styles.steps, { color: n === null ? c.textSecondary : c.text }]} numberOfLines={1} adjustsFontSizeToFit>
+                              {n === null ? '—' : comma(n)}
+                            </Text>
+                          </View>
+                        );
+                      })}
                     </View>
                     <Row
                       label={open ? 'この週の歩数を入力' : 'まだ入力できません'}
@@ -81,7 +85,8 @@ export function WalkCalendarScreen() {
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', paddingHorizontal: 6, paddingVertical: 10 },
-  cell: { flex: 1, alignItems: 'center', gap: 2 },
+  // 5 桁の歩数が隣とくっつかないよう、少し空けて縮める
+  cell: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 2 },
   weekday: { fontSize: 12, fontWeight: '600' },
   date: { fontSize: 11, fontVariant: ['tabular-nums'] },
   steps: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },

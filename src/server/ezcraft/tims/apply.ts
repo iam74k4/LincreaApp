@@ -31,7 +31,8 @@ function toPending(r: Record<string, unknown>): PendingItem {
   const isMonth = countOf(r.apply_no) >= 20000000 || textOf(r.apply_tp) === '勤務表';
   const tmFrom = countOf(r.tm_from);
   const tmTo = countOf(r.tm_to);
-  const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  // 申請の詳細と同じ形（9:00〜18:00）
+  const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
   return {
     applyNo: countOf(r.apply_no),
     isMonth,
@@ -40,9 +41,9 @@ function toPending(r: Record<string, unknown>): PendingItem {
     empNo: textOf(r.emp_no),
     empName: textOf(r.emp_nm),
     applyDateTime: textOf(r.apply_dt),
-    target: textOf(r.target),
-    // ページの一覧の時間の列（開始だけ・開始~終了）
-    time: tmFrom && !tmTo ? hm(tmFrom) : tmFrom || tmTo ? `${hm(tmFrom)}~${hm(tmTo)}` : '',
+    target: textOf(r.target).replace('~', '〜'),
+    // ページの一覧の時間の列（開始だけ・開始〜終了）
+    time: tmFrom && !tmTo ? hm(tmFrom) : tmFrom || tmTo ? `${hm(tmFrom)}〜${hm(tmTo)}` : '',
     reason: textOf(r.reason),
     status: statusOf(r.apply_status),
     approver1: textOf(r.approver_id1) ? { empNo: textOf(r.approver_id1), name: textOf(r.approver1) } : null,

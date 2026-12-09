@@ -411,7 +411,8 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 17, width: 96 },
   fieldInput: { flex: 1, fontSize: 17, paddingVertical: 4 },
   multiline: { minHeight: 80, textAlignVertical: 'top' },
-  textBox: { borderRadius: 12, padding: 12 },
+  // 行の文字と左をそろえる（行は左右 16）
+  textBox: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },
   textArea: { fontSize: 17, minHeight: 72, textAlignVertical: 'top' },
   switchRow: { minHeight: 50, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   switchControl: { alignSelf: 'center' },

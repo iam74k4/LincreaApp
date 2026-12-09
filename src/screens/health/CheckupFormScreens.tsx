@@ -1,11 +1,11 @@
 // 健康診断の入力の画面: 予約登録・受診登録・配偶者受診登録。確かめと書く値は今のページと同じ（src/health/healthRules.ts）。
-import { router } from 'expo-router';
 import { Children, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Badge, Button, Empty, Field, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
 import { dateLabel, DateField, SelectField } from '../../components/ui/pickers';
 import { useServerData } from '../../components/ui/useServerData';
+import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
 import { AGENCIES, COURSES, fixedAgencyName, reservationLocked, resultActions, spouseActions, withinPeriod } from '../../health/healthRules';
@@ -57,6 +57,11 @@ function FormFrame({ state, ready }: { state: FormState; ready: (form: CheckupFo
 }
 
 /** 読み直したら、入力を読み直した値で始め直す（key に使う） */
+/** 開いたときから入力を変えたか（変えたまま戻ろうとしたら、捨ててよいか聞く） */
+function changed<T>(draft: T, initial: T): boolean {
+  return JSON.stringify(draft) !== JSON.stringify(initial);
+}
+
 function stamp(form: CheckupForm): string {
   return JSON.stringify(form.checkup);
 }
@@ -133,12 +138,14 @@ export function ReservationScreen({ year }: { year: string }) {
 
 function Reservation({ form, state }: { form: CheckupForm; state: FormState }) {
   const c = form.checkup;
-  const [draft, setDraft] = useState<ReservationDraft>({
+  const [initial] = useState<ReservationDraft>(() => ({
     course: c.course,
     dueDate: c.dueDate,
     agencyKind: c.reserveAgencyKind,
     agencyName: c.reserveAgencyName,
-  });
+  }));
+  const [draft, setDraft] = useState(initial);
+  const { leave } = useUnsavedGuard(changed(draft, initial));
   const { busy, run, guard } = useWrite();
   const locked = reservationLocked(c);
   const title = '健診予約';
@@ -159,14 +166,14 @@ function Reservation({ form, state }: { form: CheckupForm; state: FormState }) {
     if (!(await confirm(title, mode === 'new' ? '受診予約を登録しますか？' : '受診予約を更新しますか？'))) return;
     if (await run(title, () => submitReservation(state.session, form, draft, mode, state.today))) {
       await notify(title, 'データを保存しました');
-      router.back();
+      leave();
     }
   };
   const cancel = async () => {
     if (!(await confirm(title, '受診予約を取り消しますか？', '取り消す', true))) return;
     if (await run(title, () => cancelReservation(state.session, form, state.today))) {
       await notify(title, '予約を取り消しました');
-      router.back();
+      leave();
     }
   };
 
@@ -249,7 +256,9 @@ export function ResultScreen({ year }: { year: string }) {
 
 function Result({ form, state }: { form: CheckupForm; state: FormState }) {
   const c = form.checkup;
-  const [draft, setDraft] = useState<ResultDraft>(() => initialResult(form));
+  const [initial] = useState<ResultDraft>(() => initialResult(form));
+  const [draft, setDraft] = useState(initial);
+  const { leave } = useUnsavedGuard(changed(draft, initial));
   const { busy, run, guard } = useWrite();
   const actions = resultActions(c);
   const title = '受診結果登録';
@@ -270,7 +279,7 @@ function Result({ form, state }: { form: CheckupForm; state: FormState }) {
     if (!(await confirm(title, question))) return;
     if (await run(title, () => submitResult(state.session, form, draft, today))) {
       await notify(title, 'データを保存しました');
-      router.back();
+      leave();
     }
   };
   const cancel = async () => {
@@ -279,7 +288,7 @@ function Result({ form, state }: { form: CheckupForm; state: FormState }) {
     if (!(await confirm(title, '受診結果登録を取り消しますか？', '取り消す', true))) return;
     if (await run(title, () => cancelResult(state.session, form, today))) {
       await notify(title, '受診登録を取り消しました');
-      router.back();
+      leave();
     }
   };
 
@@ -355,12 +364,14 @@ export function SpouseScreen({ year }: { year: string }) {
 
 function Spouse({ form, state }: { form: CheckupForm; state: FormState }) {
   const s = form.checkup.spouse;
-  const [draft, setDraft] = useState<SpouseDraft>({
+  const [initial] = useState<SpouseDraft>(() => ({
     date: s.date,
     agencyKind: s.agencyKind,
     agencyName: s.agencyName,
     name: s.name,
-  });
+  }));
+  const [draft, setDraft] = useState(initial);
+  const { leave } = useUnsavedGuard(changed(draft, initial));
   const { busy, run, guard } = useWrite();
   const actions = spouseActions(form.checkup);
   const title = '配偶者受診結果登録';
@@ -379,7 +390,7 @@ function Spouse({ form, state }: { form: CheckupForm; state: FormState }) {
     if (!(await confirm(title, '配偶者受診結果を登録しますか？'))) return;
     if (await run(title, () => submitSpouse(state.session, form, draft, today))) {
       await notify(title, 'データを保存しました');
-      router.back();
+      leave();
     }
   };
   const cancel = async () => {
@@ -387,7 +398,7 @@ function Spouse({ form, state }: { form: CheckupForm; state: FormState }) {
     if (!(await confirm(title, '配偶者受診結果登録を取り消しますか？', '取り消す', true))) return;
     if (await run(title, () => cancelSpouse(state.session, form, today))) {
       await notify(title, '配偶者の受診登録を取り消しました');
-      router.back();
+      leave();
     }
   };
 

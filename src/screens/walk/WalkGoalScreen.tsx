@@ -56,12 +56,12 @@ function Goals({ goals }: { goals: WalkGoal[] }) {
 
   return (
     <>
-      <Section title="1日の目標歩数" footer="変更期限は、それぞれの日の 23:59 までです。過ぎた週は変えられません。">
+      <Section title="1日の目標歩数" footer="それぞれの週の目標は、かっこの日の 23:59 まで変えられます。過ぎた週は変えられません。">
         {WALK_WEEKS.map((w, i) => {
           const label = `${shortDate(w.from)}〜${shortDate(w.to)}`;
           if (!canChangeGoal(w, now)) {
             const n = stepsOfText(values[i], GOAL_MAX);
-            return <Row key={w.week} first={i === 0} label={label} detail="変更期限を過ぎています" value={values[i] ? `${comma(n)}歩` : '未設定'} />;
+            return <Row key={w.week} first={i === 0} label={label} detail={`変更期限（${shortDate(w.goalUntil)}）を過ぎています`} value={values[i] ? `${comma(n)}歩` : '未設定'} />;
           }
           return (
             <Field

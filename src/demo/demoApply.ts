@@ -72,7 +72,7 @@ function toItem(a: WorkApply): PendingItem {
     empNo: a.empNo,
     empName: a.empName,
     applyDateTime: `${slash(a.applyDate)} ${a.applyTime}`,
-    target: a.to && a.to !== a.from ? `${slash(a.from)}~${slash(a.to)}` : slash(a.from),
+    target: a.to && a.to !== a.from ? `${slash(a.from)}〜${slash(a.to)}` : slash(a.from),
     time: '',
     reason: a.reason,
     status: a.status,
