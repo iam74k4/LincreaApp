@@ -113,8 +113,9 @@ export function MyAppsScreen() {
           // 入り直すときにつながらなかっただけなら、ログアウトさせずに「つながりません」を出す
           if (!(e instanceof SessionExpiredError)) throw e;
           const again = await reauthenticate();
-          if (again === 'offline') throw new NetworkError();
-          if (again !== 'ok') throw e;
+          if (again.status === 'offline') throw new NetworkError();
+          // 入り直せなかった: その理由を出して、ログイン画面へ（handleError）
+          if (again.status === 'failed') throw new SessionExpiredError(again.message);
           result = await fetchMyApps();
         }
         if (focusedRef.current) {

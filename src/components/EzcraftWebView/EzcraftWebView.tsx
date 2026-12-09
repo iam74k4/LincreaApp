@@ -769,25 +769,40 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
 
   // ログインが切れた（ログイン画面に飛ばされた・401 が返った）。Face ID で入り直せたら、この画面を読み直して続ける。
   // できなければ、アプリ側もログアウトして、ログイン画面に戻す
+  // 入り直してすぐ、また切れた（Face ID では入れたのに、この画面ではログインが通らない）ときは、Face ID を出し続けないように止める。
+  // 止めたら「開けませんでした」と「もう一度読み込む」を出す。押したら、もう一度だけ入り直す（押すたびに Face ID は1回まで）
+  const reauthedAt = useRef(0);
   const handleExpired = () => {
     if (expiredShown.current) return;
     expiredShown.current = true;
     setShown(false); // EZCraft のログイン画面や 401 のページは見せない（読み込み中の印を出しておく）
+    if (Date.now() - reauthedAt.current < REAUTH_AGAIN_MS) {
+      reauthedAt.current = 0;
+      expiredShown.current = false;
+      setLaunching(false);
+      setFailure({
+        icon: 'error-filled',
+        title: 'この画面を開けませんでした',
+        message: 'ログインし直しても、EZCraft がこの画面を開きませんでした。少し待ってから、もう一度読み込んでください。',
+      });
+      return;
+    }
     reauthenticate().then((result) => {
-      if (result === 'ok') {
+      if (result.status === 'ok') {
         expiredShown.current = false;
+        reauthedAt.current = Date.now();
         reloadPage();
         return;
       }
       // 入り直すときにつながらなかっただけなら、ログインのまま「つながっていません」と「もう一度読み込む」を出す
       // （読み込み直したときにまだ切れていれば、もう一度ここに来る）
-      if (result === 'offline') {
+      if (result.status === 'offline') {
         expiredShown.current = false;
         setLaunching(false);
         setFailure(describeLoadError(-1009));
         return;
       }
-      Alert.alert('ログインが切れました', 'もう一度ログインしてください。');
+      Alert.alert('ログインが切れました', result.message);
       signOut();
     });
   };
@@ -1225,6 +1240,9 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
     </>
   );
 }
+
+/** Face ID で入り直してから、これより早くまた切れたら、入り直しても開けない画面とみなす（Face ID を出し続けない） */
+const REAUTH_AGAIN_MS = 60_000;
 
 /** 端末の歩数の記録から歩数を読めるか（開発ビルドで、ヘルスケア・ヘルスコネクトが使える端末） */
 const HEALTH = healthAvailable();

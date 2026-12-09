@@ -275,13 +275,37 @@ export function dismissBanner(): void {
   if (snapshot.banner && snapshot.banner.state !== 'saving') set(nextBanner());
 }
 
-/** ログアウトしたときなど、すべて忘れる */
-export function resetSaves(): void {
+/**
+ * ログインが切れてログイン画面に戻ったときに預かった、まだ見てもらっていない結果（失敗・申請ボタン付きの成功）と、その人。
+ * 同じ人がログインし直したら出す（restoreSaves）。別の人がログインしたら捨てる。アプリを閉じたら消える（端末には書かない）
+ */
+let kept: { user: string; saves: SaveStatus[] } | null = null;
+
+/**
+ * ログアウトしたときなど、すべて忘れる。
+ * keepFor（ログインが切れて戻るときの、その人）を渡したら、まだ見てもらっていない結果だけは預かっておく（restoreSaves で出す）
+ */
+export function resetSaves(keepFor: string | null = null): void {
   if (bannerTimer) clearTimeout(bannerTimer);
   bannerTimer = null;
   // 待たせていた画面は開かない（ログアウトした。前の人の画面・入れておく値を、あとから開かない）
   waiting = [];
   if (waitingTimer) clearTimeout(waitingTimer);
   waitingTimer = null;
+  const unseen = [snapshot.banner, ...snapshot.pending].filter(needsAck);
+  kept = keepFor && unseen.length > 0 ? { user: keepFor, saves: unseen } : null;
   set({ current: null, banner: null, pending: [] });
+}
+
+/** ログインした。ログインが切れる前に預かった結果が、同じ人のものなら出す（別の人のものは捨てる） */
+export function restoreSaves(user: string): void {
+  const saved = kept;
+  kept = null;
+  if (!saved || saved.user !== user) return;
+  if (snapshot.banner) {
+    set({ pending: [...snapshot.pending, ...saved.saves] });
+    return;
+  }
+  const [first, ...rest] = saved.saves;
+  set({ banner: first, pending: [...rest, ...snapshot.pending] });
 }
