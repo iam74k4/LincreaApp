@@ -56,7 +56,7 @@ async function load(): Promise<AttendanceDays> {
   return loaded;
 }
 
-/** 勤務表のページから、見ている月の日ごとの状態を受け取る（src/webview/bridge.ts の attendanceDays） */
+/** 見ている月の日ごとの状態を受け取る（勤務表の画面 src/screens/tims/AttendanceScreen.tsx と、Web 版の src/webview/bridge.ts の attendanceDays） */
 export function noteAttendanceDays(month: string, days: string): void {
   if (days.length !== daysInMonth(month)) return;
   run(async () => {

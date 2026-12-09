@@ -8,3 +8,13 @@ export const TIMS_TOP: RunScreen = { app: 'L_Tims', form: 'frmLTiMSTop' };
 export const HEALTH_MAIN: RunScreen = { app: 'L_HealthCare', form: 'L_HealthCare_Main' };
 /** 資格取得者の検索 */
 export const ITEE_MAIN: RunScreen = { app: 'L_ITEE', form: 'LIT_main' };
+/** 勤怠 TiMS の勤怠管理（勤務表）・勤怠実績登録（日の登録）・プロジェクトの選択 */
+export const TIMS_ATTENDANCE: RunScreen = { app: 'L_Tims', form: 'frmAttendance' };
+export const TIMS_DAY: RunScreen = { app: 'L_Tims', form: 'frmAttendanceDtl' };
+export const TIMS_PROJECT: RunScreen = { app: 'L_Tims', form: 'frmSelProj' };
+/** 勤怠 TiMS の勤怠申請（入口）と、申請の種類ごとの画面（frmApply_zangyo など） */
+export const TIMS_APPLY: RunScreen = { app: 'L_Tims', form: 'frmApply' };
+export function timsApplyForm(formId: string): RunScreen {
+  if (!/^frmApply_\w+$/.test(formId)) throw new Error('申請の画面の ID が正しくありません');
+  return { app: 'L_Tims', form: formId };
+}

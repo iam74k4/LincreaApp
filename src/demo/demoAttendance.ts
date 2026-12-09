@@ -1,0 +1,228 @@
+// 審査用のデモの勤怠（サーバーには聞かない。src/demo/demoAccount.ts）。日の行と申請を端末のメモリに持ち、計算は本物と同じ決まりを使う。
+import type { DayForm } from '../attendance/timsSource';
+import type { Candidate } from '../attendance/approverRules';
+import {
+  calendarDaysOf,
+  closingNotice,
+  dayChoicesOf,
+  daysOfMonth,
+  draftWorkMinutes,
+  healthHoursOf,
+  initialDraftFor,
+  isOffDay,
+  monthTotalsOf,
+  overMinutesOf,
+  packBreaks,
+  shiftMonth,
+  workTypeOf,
+  type DayDraft,
+} from '../attendance/timsRules';
+import type { AttendanceMonth, DayRecord, LeaveBalance, MonthSummary, ProjectLine, TimsPerson, WorkApply } from '../models/attendance';
+import { DEMO_PERSON, DEMO_USERNAME } from './demoAccount';
+import { DEMO_EMPLOYEE } from './demoEmployee';
+
+export const DEMO_TIMS_PERSON: TimsPerson = {
+  ...DEMO_EMPLOYEE,
+  before: { ...DEMO_EMPLOYEE.before, empClass: '一般' },
+  after: { ...DEMO_EMPLOYEE.after, empClass: '一般' },
+  email: '',
+  retireDate: null,
+  useStartDate: '2020-04-01',
+  isAdmin: false,
+  dataAll: false,
+  isApprover: false,
+};
+
+export const DEMO_APPROVERS: Candidate[] = [{ empNo: 'demo-boss', name: 'デモ 上司', kana: 'デモ ジョウシ', deptName: 'デモ部' }];
+
+export const DEMO_CONTENTS = [
+  { id: '101', major: '開発', mid: '製造', name: 'プログラミング' },
+  { id: '102', major: '開発', mid: '試験', name: 'テスト' },
+  { id: '127', major: 'その他', mid: 'その他', name: 'その他' },
+];
+
+const PROJECTS = [
+  { no: '12345', name: 'デモ 業務システム開発', endDate: '2030-03-31', customer: 'デモ商事', team: 'デモチーム', other: false },
+  { no: '901', name: '社内業務', endDate: '2030-03-31', customer: '', team: '', other: true },
+];
+
+export function demoProjects(query: string) {
+  const q = query.trim();
+  return PROJECTS.filter((p) => !q || p.no === q || p.name.includes(q));
+}
+
+const HOLIDAYS = new Set<string>();
+const records = new Map<string, DayRecord>();
+const lines = new Map<string, ProjectLine[]>();
+const months = new Map<string, MonthSummary>();
+export const demoApplies: WorkApply[] = [];
+let seeded = '';
+
+function seed(today: string): void {
+  if (seeded === today) return;
+  seeded = today;
+  records.clear();
+  lines.clear();
+  months.clear();
+  // 先月と今月の、昨日までの平日を 9:00〜18:00 で埋める（今月の最後の2日は未登録のまま）
+  const month = today.slice(0, 7);
+  const past = [...daysOfMonth(shiftMonth(month, -1)), ...daysOfMonth(month)].filter((d) => d < today && !isOffDay(d, HOLIDAYS));
+  for (const date of past.slice(0, Math.max(0, past.length - 2))) {
+    records.set(date, recordOf(date, 540, 1080));
+    lines.set(date, [{ projectNo: '12345', projectName: PROJECTS[0].name, contentId: '101', contentName: 'プログラミング', telework: false, minutes: 480, remark: '' }]);
+  }
+}
+
+function recordOf(date: string, start: number, end: number): DayRecord {
+  const workType = workTypeOf(date, '一般', isOffDay(date, HOLIDAYS), []);
+  const breaks = packBreaks([{ from: 720, to: 780 }]);
+  const draft: DayDraft = { start, end, breaks, leave1: '', leave1TimeUnit: false, leave1Span: { from: 0, to: 0 }, leave2: '', leave2Span: { from: 0, to: 0 }, lines: [], remarks: '' };
+  const work = draftWorkMinutes(draft);
+  return {
+    date,
+    workType,
+    start,
+    end,
+    breaks,
+    leave1: '',
+    leave1Span: { from: 0, to: 0 },
+    leave2: '',
+    leave2Span: { from: 0, to: 0 },
+    workMinutes: work,
+    overMinutes: overMinutesOf('一般', workType, work),
+    holidayWork1: 0,
+    holidayWork2: 0,
+    night1: 0,
+    night2: 0,
+    isLate: false,
+    isEarlyLeave: false,
+    isHolidayWork: workType.includes('休日'),
+    remarks: '',
+    telework: false,
+  };
+}
+
+function summaryOf(month: string): MonthSummary {
+  const s = months.get(month);
+  const recs = [...records.values()].filter((r) => r.date.startsWith(month));
+  return {
+    exists: recs.length > 0,
+    applyNo: s?.applyNo ?? 0,
+    applyDate: s?.applyDate ?? '',
+    applyTime: s?.applyTime ?? '',
+    status: s?.status ?? '',
+    approver1: s?.approver1 ?? null,
+    approve1Date: null,
+    approver2: s?.approver2 ?? null,
+    approve2Date: null,
+    comment: '',
+    empClass: '一般',
+    deptId: 'demo',
+    deptName: 'デモ部 見本課',
+    numbers: { ...monthTotalsOf(recs), paid_leave_remaining: 12, paid_leave_remaining_tm: 0, comp_day_gave: 0 },
+  };
+}
+
+export function demoMonth(month: string, today: string): AttendanceMonth {
+  seed(today);
+  const summary = summaryOf(month);
+  const prev = summaryOf(shiftMonth(month, -1));
+  const open = summary.status === '' || summary.status === '却下';
+  const closing = closingNotice(today, HOLIDAYS);
+  return {
+    person: DEMO_TIMS_PERSON,
+    month,
+    days: calendarDaysOf({
+      month,
+      empClass: '一般',
+      retireDate: null,
+      companyHolidays: HOLIDAYS,
+      specials: [],
+      records: [...records.values()].filter((r) => r.date.startsWith(month)),
+      applies: demoApplies.filter((a) => a.from.startsWith(month) && a.status !== '取消' && a.status !== '却下'),
+      furiApplies: [],
+      lsmartHolidays: new Set(),
+    }),
+    summary,
+    canApply: open && (!prev.exists || prev.status === '承認済' || month <= today.slice(0, 7)),
+    readOnly: !open,
+    healthHours: healthHoursOf(month),
+    notices: closing ? [closing] : [{ kind: 'お知らせ', date: today, text: 'これはデモです。登録・申請しても、会社のデータは変わりません。' }],
+  };
+}
+
+export function demoDayForm(date: string, today: string): DayForm {
+  seed(today);
+  const workType = workTypeOf(date, '一般', isOffDay(date, HOLIDAYS), []);
+  const applies = demoApplies.filter((a) => a.from <= date && date <= (a.to ?? a.from) && a.status !== '取消' && a.status !== '却下' && a.kind !== '残業');
+  const choices = dayChoicesOf(applies, workType, new Set(['有休（時間単位）']));
+  const record = records.get(date) ?? null;
+  const status = summaryOf(date.slice(0, 7)).status;
+  return {
+    person: DEMO_TIMS_PERSON,
+    date,
+    workType,
+    empClass: '一般',
+    exists: record !== null,
+    readOnly: status === '申請中' || status === '承認済',
+    readOnlyReason: status === '申請中' || status === '承認済' ? `この月の勤務表は${status}です。` : '',
+    choices,
+    draft: initialDraftFor(record, lines.get(date) ?? [], choices),
+    copyFrom: [...records.keys()].filter((d) => d < date).sort().pop() ?? null,
+    lateLabels: [],
+  };
+}
+
+export function demoCopy(from: string, current: DayDraft): DayDraft {
+  const r = records.get(from);
+  return { ...current, start: r?.start ?? 0, end: r?.end ?? 0, breaks: packBreaks(r?.breaks ?? []), lines: (lines.get(from) ?? []).map((l) => ({ ...l })), remarks: '' };
+}
+
+export async function saveDemoDay(form: DayForm, draft: DayDraft): Promise<void> {
+  const fullDay = draft.leave1 !== '' && !draft.leave1TimeUnit;
+  const d = fullDay ? { ...draft, start: 0, end: 0, breaks: packBreaks([]), lines: [] } : draft;
+  const work = draftWorkMinutes(d);
+  records.set(form.date, {
+    ...recordOf(form.date, d.start, d.end),
+    breaks: d.breaks,
+    leave1: d.leave1,
+    leave1Span: d.leave1Span,
+    leave2: d.leave2,
+    leave2Span: d.leave2Span,
+    workMinutes: work,
+    overMinutes: overMinutesOf('一般', form.workType, work),
+    isHolidayWork: form.workType.includes('休日') && d.leave1 !== '振休',
+    remarks: d.remarks,
+    telework: d.lines.some((l) => l.telework),
+  });
+  lines.set(form.date, d.lines);
+}
+
+export async function deleteDemoDay(date: string): Promise<void> {
+  records.delete(date);
+  lines.delete(date);
+}
+
+export function demoLeave(kind: string): LeaveBalance {
+  const days = kind === '有休' ? 12 : 0;
+  return {
+    kind,
+    grantDays: days,
+    grantHours: 0,
+    useDays: 0,
+    useHours: 0,
+    expireDays: 0,
+    expireHours: 0,
+    remainingDays: days,
+    remainingMinutes: 0,
+    usedHours: 0,
+    details: days ? [{ expire: '2027-03-31', days, hours: 0 }] : [],
+  };
+}
+
+export async function applyDemoMonth(month: string): Promise<{ applyNo: number; mailed: boolean }> {
+  months.set(month, { ...summaryOf(month), status: '申請中', applyNo: 20000001, approver1: { empNo: 'demo-boss', name: 'デモ 上司' } });
+  return { applyNo: 20000001, mailed: true };
+}
+
+export const DEMO_ME = { empNo: DEMO_USERNAME, name: DEMO_PERSON };

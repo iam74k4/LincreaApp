@@ -18,7 +18,7 @@ export type KnownApp = {
 };
 
 /** RN で作り替えたアプリの最初の画面 */
-export type NativeRoute = '/health' | '/qualifications';
+export type NativeRoute = '/tims' | '/health' | '/qualifications';
 
 export const KNOWN_APPS: Record<string, KnownApp> = {
   L_Tims: {
@@ -26,6 +26,7 @@ export const KNOWN_APPS: Record<string, KnownApp> = {
     subtitle: '勤務表・各種申請',
     icon: 'clock-person',
     order: 1,
+    route: '/tims',
   },
   L_Payslip: {
     name: '給与・賞与明細',

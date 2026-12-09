@@ -59,8 +59,8 @@ describe('assignmentOn（その日の所属）', () => {
     expect(assignmentOn(e, '2026-12-09').deptName).toBe('後の部');
     expect(assignmentOn(e, '2025-09-30').deptName).toBe('前の部');
   });
-  it('切り替えの日がなければ前の組', () => {
-    expect(assignmentOn({ ...e, switchDate: null }, '2026-12-09').deptName).toBe('前の部');
+  it('切り替えの日がなければ後の組（ページの getBeforeAfter と同じ）', () => {
+    expect(assignmentOn({ ...e, switchDate: null }, '2026-12-09').deptName).toBe('後の部');
   });
 });
 

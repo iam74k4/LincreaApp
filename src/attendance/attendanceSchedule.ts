@@ -95,6 +95,11 @@ function holidaysOf(year: number): Set<string> {
   return all;
 }
 
+/** 日本の祝日・振替休日・国民の休日か（勤怠の休日の判定に使う。会社の休日は s_holiday の表で別に見る） */
+export function isNationalHoliday(date: Date): boolean {
+  return holidaysOf(date.getFullYear()).has(`${date.getMonth() + 1}-${date.getDate()}`);
+}
+
 /**
  * 勤務日でないと見込む日: 土日・祝日と、年末年始（12/29〜1/3。多くの会社の休み）。
  * まだ勤務表を見ていない日だけに使う（会社の休みが違っても、勤務表を見れば勤務表の「休日」に従う）

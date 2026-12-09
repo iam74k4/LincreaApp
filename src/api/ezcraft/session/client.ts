@@ -122,7 +122,7 @@ export async function execSql(query: Sql, options: { screen: RunScreen; signal?:
 }
 
 /** 書き込み・トランザクションの返事（ページの Db の結果と同じ物） */
-export type WriteResult = { affectedRows: number; transId: number | null };
+export type WriteResult = { affectedRows: number; transId: number | null; autoNum: number | null };
 
 /** 書き込みの口（session/write.ts が使う）。plain は包まない欄、sealed は包む欄 */
 export async function postWrite(
@@ -272,7 +272,13 @@ function writeResultOf(json: unknown): WriteResult {
   const meta = isObject(json.meta) ? json.meta : {};
   const affected = Number(meta.affectedRows);
   const trans = Number(meta.transID);
-  return { affectedRows: Number.isFinite(affected) ? affected : -1, transId: Number.isFinite(trans) && trans > 0 ? trans : null };
+  // insert で採番した値（ページの Db の autoNum）。採番のない表や、ほかの書き込みでは null
+  const auto = meta.autoNum === null || meta.autoNum === undefined || meta.autoNum === '' ? NaN : Number(meta.autoNum);
+  return {
+    affectedRows: Number.isFinite(affected) ? affected : -1,
+    transId: Number.isFinite(trans) && trans > 0 ? trans : null,
+    autoNum: Number.isFinite(auto) && auto > 0 ? auto : null,
+  };
 }
 
 /** 失敗の返事の本文から、誤りの 1 行（ページの Ajax.js と同じく「Error:」から行の終わりまで）を取る。なければ空 */

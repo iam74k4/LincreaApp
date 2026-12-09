@@ -1,7 +1,7 @@
-// 選ぶ部品: 日付（月のカレンダー）・選択肢の一覧・時刻（HH:MM）。依存を足さずに、RN の部品だけで作る。
+// 選ぶ部品: 日付（月のカレンダー）・選択肢の一覧・時刻（HH:MM）・文字で探して選ぶ一覧。依存を足さずに、RN の部品だけで作る。
 // 日付は 'YYYY-MM-DD'、時刻は 'HH:MM' の文字でやりとりする（空は ''）。
-import { useMemo, useState, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Icon } from '../../platform/icons';
 import { sizes, useColors } from '../../core/theme';
@@ -22,7 +22,7 @@ function iso(y: number, m0: number, d: number): string {
 }
 
 /** 見出しと、押すとシートを開く欄（カードの1行） */
-function PickerRow({ label, value, placeholder, onPress, first, disabled }: { label: string; value: string; placeholder: string; onPress: () => void; first?: boolean; disabled?: boolean }) {
+export function PickerRow({ label, value, placeholder, onPress, first, disabled }: { label: string; value: string; placeholder: string; onPress: () => void; first?: boolean; disabled?: boolean }) {
   const c = useColors();
   return (
     <Pressable
@@ -41,7 +41,7 @@ function PickerRow({ label, value, placeholder, onPress, first, disabled }: { la
   );
 }
 
-function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const c = useColors();
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -231,6 +231,100 @@ export function SelectField<V extends string>({
   );
 }
 
+/** 探して選ぶ一覧の1件 */
+export type Found<T> = { key: string; label: string; detail?: string; value: T };
+
+/**
+ * 文字で探して選ぶ欄（プロジェクト・承認者など）。押すとシートが開き、打った文字で search を呼ぶ（空の文字でも呼ぶ）。
+ * search の失敗は、シートの中に文を出す
+ */
+export function SearchField<T>({
+  label,
+  value,
+  search,
+  onPick,
+  first,
+  placeholder = '選ぶ',
+  hint = '名前で探す',
+  disabled,
+}: {
+  label: string;
+  value: string;
+  search: (text: string, signal: AbortSignal) => Promise<Found<T>[]>;
+  onPick: (value: T) => void;
+  first?: boolean;
+  placeholder?: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [state, setState] = useState<{ items: Found<T>[]; error: string; loading: boolean }>({ items: [], error: '', loading: false });
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setState((s) => ({ ...s, loading: true, error: '' }));
+      search(text, controller.signal).then(
+        (items) => !controller.signal.aborted && setState({ items, error: '', loading: false }),
+        (e: unknown) => !controller.signal.aborted && setState({ items: [], error: e instanceof Error ? e.message : String(e), loading: false }),
+      );
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, text, search]);
+  return (
+    <>
+      <PickerRow label={label} value={value} placeholder={placeholder} onPress={() => setOpen(true)} first={first} disabled={disabled} />
+      <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
+        <View style={styles.searchBox}>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder={hint}
+            placeholderTextColor={c.textSecondary}
+            autoCorrect={false}
+            autoCapitalize="none"
+            clearButtonMode="while-editing"
+            returnKeyType="search"
+            accessibilityLabel={hint}
+            style={[styles.searchInput, { backgroundColor: c.card, color: c.text }]}
+          />
+        </View>
+        <ScrollView contentContainerStyle={styles.options} keyboardShouldPersistTaps="handled">
+          {state.loading ? <ActivityIndicator style={styles.searchSpinner} /> : null}
+          {state.error ? <Text style={[styles.searchNote, { color: c.danger }]}>{state.error}</Text> : null}
+          {!state.loading && !state.error && state.items.length === 0 ? <Text style={[styles.searchNote, { color: c.textSecondary }]}>見つかりません</Text> : null}
+          {state.items.length > 0 ? (
+            <View style={[styles.card, { backgroundColor: c.card }]}>
+              {state.items.map((o, i) => (
+                <Pressable
+                  key={o.key}
+                  onPress={() => {
+                    onPick(o.value);
+                    setOpen(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={[o.label, o.detail].filter(Boolean).join('、')}
+                  style={({ pressed }) => [styles.option, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }, pressed && { backgroundColor: c.pressed }]}
+                >
+                  <View style={styles.optionText}>
+                    <Text style={[styles.optionLabel, { color: c.text }]}>{o.label}</Text>
+                    {o.detail ? <Text style={[styles.optionDetail, { color: c.textSecondary }]}>{o.detail}</Text> : null}
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </ScrollView>
+      </Sheet>
+    </>
+  );
+}
+
 /** 'HH:MM' に直す。「930」「0930」「9:30」「9」を読む。読めなければ null（空は ''） */
 export function normalizeTime(text: string): string | null {
   const t = text.trim().replace(/[：]/g, ':').replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0));
@@ -315,4 +409,8 @@ const styles = StyleSheet.create({
   optionText: { flex: 1, gap: 2 },
   optionLabel: { fontSize: 17 },
   optionDetail: { fontSize: 13 },
+  searchBox: { paddingHorizontal: 16, paddingBottom: 4 },
+  searchInput: { fontSize: 17, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  searchSpinner: { marginVertical: 16 },
+  searchNote: { fontSize: 15, textAlign: 'center', paddingVertical: 16 },
 });
