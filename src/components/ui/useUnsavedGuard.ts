@@ -6,12 +6,12 @@ import { router, useNavigation, usePreventRemove } from 'expo-router';
 
 export function useUnsavedGuard(dirty: boolean): { leave: () => void } {
   const navigation = useNavigation();
-  // 止めを外したあとに行う移動（捨てて戻る・leave）。決まったら、入力が残っていても止めない
+  // 止めを外したあとに行う移動（戻る・leave）。決まったら、入力が残っていても止めない
   const [exit, setExit] = useState<(() => void) | null>(null);
   usePreventRemove(dirty && exit === null, ({ data }) => {
     Alert.alert('入力を捨てて戻りますか？', '保存していない入力は消えます。', [
       { text: '入力を続ける', style: 'cancel' },
-      { text: '捨てて戻る', style: 'destructive', onPress: () => setExit(() => () => navigation.dispatch(data.action)) },
+      { text: '戻る', style: 'destructive', onPress: () => setExit(() => () => navigation.dispatch(data.action)) },
     ]);
   });
   // 止めを外した知らせは、ナビの state として次の描画で届く。この描画の後の仕事が済んでから動く
