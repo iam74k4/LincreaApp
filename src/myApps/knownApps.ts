@@ -18,7 +18,7 @@ export type KnownApp = {
 };
 
 /** RN で作り替えたアプリの最初の画面 */
-export type NativeRoute = '/health';
+export type NativeRoute = '/health' | '/qualifications';
 
 export const KNOWN_APPS: Record<string, KnownApp> = {
   L_Tims: {
@@ -51,6 +51,7 @@ export const KNOWN_APPS: Record<string, KnownApp> = {
     subtitle: '情報処理技術者試験',
     icon: 'graduation',
     order: 5,
+    route: '/qualifications',
   },
   YIF_walk_the_talk: {
     name: 'Walk the Talk',

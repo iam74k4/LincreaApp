@@ -6,3 +6,5 @@ import type { RunScreen } from './session/client';
 export const TIMS_TOP: RunScreen = { app: 'L_Tims', form: 'frmLTiMSTop' };
 /** 健康診断のメイン画面（予約・受診の小さな画面も、この画面の中で開く） */
 export const HEALTH_MAIN: RunScreen = { app: 'L_HealthCare', form: 'L_HealthCare_Main' };
+/** 資格取得者の検索 */
+export const ITEE_MAIN: RunScreen = { app: 'L_ITEE', form: 'LIT_main' };
