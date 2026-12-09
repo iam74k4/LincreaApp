@@ -35,7 +35,8 @@ type TableObject = {
   _ezc_pageId: -1;
 };
 
-let owner: Owner | null = null;
+/** ログインした人（読み中の物も入れる） */
+let owner: Promise<Owner> | null = null;
 /** 表の定義（読み中の物も入れる。同時に同じ表を2度読まない） */
 const tables = new Map<string, Promise<TableObject>>();
 /** 捨てた回数。捨てる前に読み始めた物を、捨てたあとに覚えない */
@@ -48,15 +49,25 @@ export function forgetTables(): void {
   generation += 1;
 }
 
-async function ownerOf(screen: RunScreen): Promise<Owner> {
+function ownerOf(screen: RunScreen): Promise<Owner> {
   if (owner) return owner;
+  const gen = generation;
+  const loading = readOwner(screen);
+  owner = loading;
+  // 失敗したら覚えない
+  loading.catch(() => {
+    if (gen === generation && owner === loading) owner = null;
+  });
+  return loading;
+}
+
+async function readOwner(screen: RunScreen): Promise<Owner> {
   const json = await execSql(sql`select #ezc_user_info`, { screen });
   const info = Array.isArray(json) ? json[0] : json;
   if (typeof info !== 'object' || info === null) throw new ShapeError();
   const { id, organization_id: orgId } = info as Record<string, unknown>;
   if (typeof id !== 'string' || typeof orgId !== 'string' || !isId(id) || !isId(orgId)) throw new ShapeError();
-  owner = { userId: id, orgId };
-  return owner;
+  return { userId: id, orgId };
 }
 
 /** 表の定義を読む（覚えておく。読み中なら、その結果を待つ）。表の名前はコードに書いた物だけ */

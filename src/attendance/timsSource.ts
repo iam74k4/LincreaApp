@@ -76,6 +76,7 @@ import {
   isOffDay,
   isSunday,
   kyotei36Of,
+  timedLeaveProblem,
   leaveRanges,
   leaveTally,
   missingApplies,
@@ -315,7 +316,8 @@ export async function saveDay(session: Session, form: DayForm, draft: DayDraft, 
       isApprovedFuriSource(empNo, date, read),
       fetchCompDaySource(empNo, date, read),
     ]);
-    if (!fullDay) checkTimedLeaves(timedApplies, d);
+    const timedProblem = fullDay ? null : timedLeaveProblem(timedApplies, d);
+    if (timedProblem) throw new DayRuleError(timedProblem);
     // 代休の申請の休日出勤日なら、代休が付かない時間には減らせない（ページの daikyuChk）
     if (compApplied && base > work) throw new DayRuleError('代休申請の元日のため代休が減る操作はできません。\n申請を取り消すか代休が付与される時間で再度登録してください。');
 
@@ -378,29 +380,6 @@ async function manageCompDay(w: Writer, empNo: string, date: string, d: DayDraft
   if (d.leave1 === '代休' && source) await markCompDay(w, empNo, source, true);
   if (fullDay || base <= work) return;
   await removeCompDay(w, empNo, date);
-}
-
-/** 時間休が、申請した時間を超えていないか（ページの leaveCheck L12286-12415） */
-function checkTimedLeaves(applies: Awaited<ReturnType<typeof fetchTimedApplies>>, d: DayDraft): void {
-  if (applies.length === 0) return;
-  const len = (s: { from: number; to: number }) => s.to - s.from;
-  const over = '申請した時間を超えた休暇時間を選択しています。';
-  if (d.leave1 && d.leave1 === d.leave2) {
-    if (applies.length >= 2 && applies[0].kind !== applies[1].kind) throw new DayRuleError(`${d.leave1}は1つしか申請されていません。`);
-    const a = [...applies].sort((x, y) => x.from - y.from);
-    const inputs = [d.leave1Span, d.leave2Span].sort((x, y) => x.from - y.from);
-    // ページは申請が 1 件だと例外になる（U-25）。ある分だけ比べる
-    if (inputs.some((s, i) => a[i] && len(s) > len(a[i]))) throw new DayRuleError(over);
-    return;
-  }
-  if (applies.length >= 2 && applies[0].kind === applies[1].kind) {
-    if (Math.max(len(applies[0]), len(applies[1])) < len(d.leave1Span)) throw new DayRuleError(over);
-    return;
-  }
-  for (const a of applies) {
-    if (a.kind === d.leave1 && len(a) < len(d.leave1Span)) throw new DayRuleError(over);
-    if (d.leave2 && a.kind === d.leave2 && len(a) < len(d.leave2Span)) throw new DayRuleError(over);
-  }
 }
 
 /** 日を消す（ページの btnDel_onClick L10900-10958） */

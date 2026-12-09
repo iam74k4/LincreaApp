@@ -226,3 +226,27 @@ describe('inTransaction（ページの beginTrans → 書く → commit と同�
     expect((console.log as jest.Mock).mock.calls.flat().join('\n')).not.toContain('秘密の番号');
   });
 });
+
+describe('表の定義を読む回数', () => {
+  const sqlTexts = () =>
+    calls()
+      .filter((c) => c.url.pathname === '/tblCmn/execSql/')
+      .map((c) => unpack(new URLSearchParams(String(c.init.body)).get('kei') ?? '', passphrase).split(' where ')[0]);
+
+  it('人を 1 回読み、表ごとの定義は並べて読む。覚えた表は次から読まない', async () => {
+    serve();
+    await inTransaction(SCREEN, ['t_attendance', 't_attd_mon'], async () => undefined);
+    expect(sqlTexts()).toEqual(['select #ezc_user_info', 'select * from ez_table', 'select * from ez_column', 'select * from ez_table', 'select * from ez_column']);
+    await inTransaction(SCREEN, ['t_attendance', 't_attd_mon'], async () => undefined);
+    expect(sqlTexts()).toHaveLength(5);
+  });
+
+  it('同時に始めた書き込みも、人と同じ表を 2 度読まない', async () => {
+    serve();
+    await inTransaction(SCREEN, ['t_attendance'], async () => undefined);
+    forgetTables();
+    mockedFetch.mockClear();
+    await Promise.all([inTransaction(SCREEN, ['t_attendance'], async () => undefined), inTransaction(SCREEN, ['t_attendance'], async () => undefined)]);
+    expect(sqlTexts()).toEqual(['select #ezc_user_info', 'select * from ez_table', 'select * from ez_column']);
+  });
+});

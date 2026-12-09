@@ -7,7 +7,7 @@ import * as common from '../server/ezcraft/tims/common';
 import * as day from '../server/ezcraft/tims/day';
 import * as month from '../server/ezcraft/tims/month';
 import * as apply from '../server/ezcraft/tims/apply';
-import { applyMonth, deleteDay, saveDay, type DayForm } from '../attendance/timsSource';
+import { applyMonth, deleteDay, loadTimsMe, saveDay, type DayForm } from '../attendance/timsSource';
 import { monthTotalsOf, type DayDraft } from '../attendance/timsRules';
 import { approveApply, cancelApply, rejectApply, submitApply } from '../apply/applySource';
 import type { ApplyDraft } from '../apply/applyRules';
@@ -381,6 +381,59 @@ test.each<[string, Partial<ApplyDraft>, boolean]>([
   expect(log).toMatchSnapshot();
 });
 
+describe('申請を止める場合（何も書かない）', () => {
+  const writes = () => log.filter(([op]) => op !== 'transaction');
+
+  test.each<[string, Partial<ApplyDraft>, () => void, string]>([
+    ['代休: 休日出勤がない', { form: 'frmApply_daikyu', kind: '代休', from: '2026-12-10', transferDate: '2026-12-05' }, () => m(apply.hasHolidayWork).mockResolvedValue(false), '休日出勤日を入力してください'],
+    ['代休: 期限（翌月の末日）を過ぎた', { form: 'frmApply_daikyu', kind: '代休', from: '2027-02-01', transferDate: '2026-12-05' }, () => undefined, '休暇取得日が有効期限を超えています'],
+    [
+      '代休: 付与をもう使った',
+      { form: 'frmApply_daikyu', kind: '代休', from: '2026-12-10', transferDate: '2026-12-05' },
+      () => m(apply.fetchCompGrants).mockResolvedValue([{ leaveSetId: 1, grantDate: '2026-12-05', expire: '2027-01-31', grantDays: 1, numUse: 1, remaining: 0 }]),
+      'すでに申請されています',
+    ],
+    ['振休: 休日出勤日から 7 日を過ぎた', { form: 'frmApply_hurikyu', kind: '振休', from: '2026-12-14', transferDate: '2026-12-05' }, () => undefined, '７日以内のみ選択可能です'],
+    ['振休: もう出勤した日', { form: 'frmApply_hurikyu', kind: '振休', from: '2026-12-08', transferDate: '2026-12-05' }, () => m(apply.hasAttendance).mockResolvedValue(true), '既に出勤済み'],
+    ['有休: 残りが足りない', { form: 'frmApply_yukyu', kind: '有休', from: '2026-12-10', to: '2026-12-11' }, () => m(month.fetchLeaveInputs).mockResolvedValue({ grants: [], uses: [], applies: [] }), '残数不足'],
+    ['有休（時間単位）: 1 日 8 時間を超える', { form: 'frmApply_yukyu', kind: '有休（時間単位）', from: '2026-12-10', tmFrom: 540, tmTo: 660 }, () => m(apply.fetchHoursOfDay).mockResolvedValue(7), '１日時間数を超えています'],
+    ['有休（時間単位）: 1 時間単位でない', { form: 'frmApply_yukyu', kind: '有休（時間単位）', from: '2026-12-10', tmFrom: 540, tmTo: 570 }, () => undefined, '１時間単位で入力してください'],
+    ['勤務表を出した月', {}, () => m(apply.fetchMonthStatus).mockResolvedValue('申請中'), '勤務表申請中のため'],
+    ['残業: 休日を選んだ', { from: '2026-12-05' }, () => undefined, '対象日に休日が選択されています'],
+  ])('%s', async (_name, patch, setUp, message) => {
+    setUp();
+    await expect(submitApply(SESSION, ME, applyDraft(patch), FIRST, SECOND, NOW)).rejects.toThrow(message);
+    expect(writes()).toEqual([]);
+  });
+
+  test('取消: 権限がなければ、遅刻の印を外す前に止める', async () => {
+    m(apply.fetchApply).mockResolvedValue(workApply({ applyNo: 540, empNo: 'bs000077', kind: '遅刻', tmFrom: 600, tmTo: 0 }));
+    m(common.fetchTimsPerson).mockImplementation(async (empNo: string) => PEOPLE.find((p) => p.empNo === empNo) ?? person(empNo, 'ほか 花子'));
+    m(apply.fetchUsingRecords).mockResolvedValue([record('2026-12-01', { isLate: true })]);
+    await expect(cancelApply(SESSION, 540, ME, '間違えた', NOW)).rejects.toThrow('取消権限がない');
+    expect(writes()).toEqual([]);
+  });
+
+  test('取消: 勤務表に使われた休暇は、外すまで止める', async () => {
+    m(apply.fetchApply).mockResolvedValue(workApply({ applyNo: 541, kind: '有休', from: '2026-12-07', tmFrom: 0, tmTo: 0 }));
+    m(apply.fetchUsingRecords).mockResolvedValue([record('2026-12-07', { leave1: '有休' })]);
+    await expect(cancelApply(SESSION, 541, ME, '間違えた', NOW)).rejects.toThrow('2026/12/07の勤務表に有休が登録されています');
+    expect(writes()).toEqual([]);
+  });
+});
+
+test('日の登録: 代休を申請した休日出勤日は、代休が付かない時間に減らせない', async () => {
+  m(day.hasTransferApply).mockResolvedValue(true);
+  await expect(saveDay(SESSION, dayForm('2026-12-05', '一般・所定休日'), draft({ start: 600, end: 720, breaks: [none, none, none, none], lines: [] }), NOW)).rejects.toThrow('代休申請の元日のため');
+  expect(log.filter(([op]) => op !== 'transaction')).toEqual([]);
+});
+
+test('日の登録: 申請より長い時間休は止める', async () => {
+  m(day.fetchTimedApplies).mockResolvedValue([{ kind: '有休（時間単位）', from: 540, to: 600 }]);
+  await expect(saveDay(SESSION, dayForm('2026-12-01', '一般・平日'), draft({ leave1: '有休（時間単位）', leave1TimeUnit: true, leave1Span: { from: 540, to: 660 } }), NOW)).rejects.toThrow('申請した時間を超えた');
+  expect(log.filter(([op]) => op !== 'transaction')).toEqual([]);
+});
+
 // ---------------------------------------------------------------- 承認・却下・取消
 
 test('1 人目の承認（2 人目に承認依頼）', async () => {
@@ -462,4 +515,14 @@ test('一括承認（勤務表と申請）', async () => {
   const result = await bulkApprove(SESSION, items, BOSS1, NOW);
   expect(result).toEqual({ approved: 2, unsentMails: 0 });
   expect(log).toMatchSnapshot();
+});
+
+test('勤怠の自分は、ログインのあいだ日ごとに 1 回だけ読む（ログインし直したら読み直す）', async () => {
+  const session = { username: ME.empNo, demo: false };
+  await loadTimsMe(session, '2026-12-09');
+  await loadTimsMe(session, '2026-12-09');
+  expect(m(common.fetchTimsPerson)).toHaveBeenCalledTimes(1);
+  await loadTimsMe(session, '2026-12-10');
+  await loadTimsMe({ ...session }, '2026-12-10');
+  expect(m(common.fetchTimsPerson)).toHaveBeenCalledTimes(3);
 });

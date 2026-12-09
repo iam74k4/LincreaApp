@@ -176,6 +176,33 @@ export type DayChoices = {
 };
 
 /** その日を含む申請（申請中・承認済。リフレッシュ休暇は承認済だけ、残業・休日出勤は除く）から、選択肢を作る */
+/** 時刻を持つ申請（申請中・承認済。種類と時刻） */
+export type TimedApply = { kind: string; from: number; to: number };
+
+/** 時間休が、申請した時間を超えていないか（ページの leaveCheck L12286-12415）。超えていたら止める文、よければ null */
+export function timedLeaveProblem(applies: readonly TimedApply[], d: DayDraft): string | null {
+  if (applies.length === 0) return null;
+  const len = (s: { from: number; to: number }) => s.to - s.from;
+  const over = '申請した時間を超えた休暇時間を選択しています。';
+  if (d.leave1 && d.leave1 === d.leave2) {
+    if (applies.length >= 2 && applies[0].kind !== applies[1].kind) return `${d.leave1}は1つしか申請されていません。`;
+    const a = [...applies].sort((x, y) => x.from - y.from);
+    const inputs = [d.leave1Span, d.leave2Span].sort((x, y) => x.from - y.from);
+    // ページは申請が 1 件だと例外になる（U-25）。ある分だけ比べる
+    if (inputs.some((s, i) => a[i] && len(s) > len(a[i]))) return over;
+    return null;
+  }
+  if (applies.length >= 2 && applies[0].kind === applies[1].kind) {
+    if (Math.max(len(applies[0]), len(applies[1])) < len(d.leave1Span)) return over;
+    return null;
+  }
+  for (const a of applies) {
+    if (a.kind === d.leave1 && len(a) < len(d.leave1Span)) return over;
+    if (d.leave2 && a.kind === d.leave2 && len(a) < len(d.leave2Span)) return over;
+  }
+  return null;
+}
+
 /** 日の登録の画面の選び肢に使う申請（種類と時刻だけ） */
 export type DayApply = Pick<WorkApply, 'kind' | 'tmFrom' | 'tmTo'>;
 

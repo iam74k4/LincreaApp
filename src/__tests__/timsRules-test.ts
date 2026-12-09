@@ -5,6 +5,13 @@ import {
   baseMinutes,
   calendarDaysOf,
   closingNotice,
+  compDayGrantOf,
+  draftToSave,
+  healthHoursOf,
+  holidayWorkKindOf,
+  isMonthOpen,
+  kyotei36Of,
+  timedLeaveProblem,
   daysOfRange,
   draftWorkMinutes,
   fiscalYearOf,
@@ -23,6 +30,7 @@ import {
   type DayDraft,
 } from '../attendance/timsRules';
 import type { DayRecord, TimsPerson, WorkApply } from '../models/attendance';
+import { addMonths, dashed, daysInMonth, daysOfMonth, monthEnd, shiftMonth, slash } from '../core/calendar';
 
 const NO_HOLIDAYS = new Set<string>();
 
@@ -295,5 +303,123 @@ describe('leaveAmount', () => {
     expect(leaveAmount(19, 300)).toBe('19日＋5時間');
     expect(leaveAmount(2, 90)).toBe('2日＋1時間30分');
     expect(leaveAmount(0, 30)).toBe('0日＋30分');
+  });
+});
+
+describe('暦（core/calendar）', () => {
+  test('月を足すと、月末を越えたら月末にそろえる（ページの addMonth）', () => {
+    expect(addMonths('2026-01-31', 1)).toBe('2026-02-28');
+    expect(addMonths('2028-01-31', 1)).toBe('2028-02-29');
+    expect(addMonths('2026-03-31', -1)).toBe('2026-02-28');
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+  });
+
+  test('月の日数・末日・日の並び', () => {
+    expect(daysInMonth('2026-02')).toBe(28);
+    expect(monthEnd('2026-11')).toBe('2026-11-30');
+    expect(daysOfMonth('2026-02')).toHaveLength(28);
+    expect(daysOfMonth('2026-02')[27]).toBe('2026-02-28');
+  });
+
+  test('ページの形（YYYY/MM/DD）との行き来', () => {
+    expect(slash('2026-12-09')).toBe('2026/12/09');
+    expect(dashed('2026/12/09')).toBe('2026-12-09');
+    expect(slash('')).toBe('');
+  });
+});
+
+describe('書く値の決まり', () => {
+  test('36 協定の時間（週は土曜始まり。1 日 8 時間を超えた分と、週 40 時間を超えた分）', () => {
+    // 2026-12-01 は火曜。12/01〜04 で 1 週（10 時間ずつ）、12/05（土）からが次の週
+    const recs = [
+      record('2026-12-01', { workMinutes: 600 }),
+      record('2026-12-02', { workMinutes: 600 }),
+      record('2026-12-03', { workMinutes: 600 }),
+      record('2026-12-04', { workMinutes: 600 }),
+      record('2026-12-05', { workMinutes: 480 }),
+      record('2026-12-07', { workMinutes: 600 }),
+    ];
+    // 1 週目: 8 時間を超えた分 2×4 = 8 時間（週 40 時間は超えない）。2 週目: 2 時間
+    expect(kyotei36Of('2026-12', recs)).toBe(600);
+    expect(kyotei36Of('2026-12', [])).toBe(0);
+  });
+
+  test('36 協定の時間: 週 40 時間を超えた分も足す', () => {
+    // 12/07（月）〜12/11（金）に 9 時間ずつ: 8 時間超え 5 時間。週は 45−5 = 40 時間で超えない
+    const week = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'].map((d) => record(d, { workMinutes: 540 }));
+    expect(kyotei36Of('2026-12', week)).toBe(300);
+    // 12/12（土）は次の週。その日の 8 時間を超えた 1 時間だけ足す
+    expect(kyotei36Of('2026-12', [...week, record('2026-12-12', { workMinutes: 540 })])).toBe(360);
+    // 12/05（土）〜12/11（金）に 8 時間ずつ 6 日: 8 時間超えはなく、週 48−40 = 8 時間
+    const full = ['2026-12-05', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'].map((d) => record(d, { workMinutes: 480 }));
+    expect(kyotei36Of('2026-12', full)).toBe(480);
+  });
+
+  test('健康管理時間（ページ L8551-8565。2 月は 4 で割り切れる年を閏年にする）', () => {
+    expect(healthHoursOf('2028-02')).toBe(165);
+    expect(healthHoursOf('2026-02')).toBe(160);
+    expect(healthHoursOf('2026-04')).toBe(171);
+    expect(healthHoursOf('2026-12')).toBe(177);
+  });
+
+  test('代休の付与: 年度と、翌月の末日までの期限', () => {
+    expect(compDayGrantOf('100', '見本', '2026-03-15')).toEqual({ empNo: '100', empName: '見本', date: '2026-03-15', fiscalYear: 2025, expire: '2026-04-30' });
+    expect(compDayGrantOf('100', '見本', '2026-12-20')).toMatchObject({ fiscalYear: 2026, expire: '2027-01-31' });
+  });
+
+  test('休日に働いた時間の種類（管理監督者は書かない）', () => {
+    expect(holidayWorkKindOf('一般', '一般・所定休日')).toBe(1);
+    expect(holidayWorkKindOf('一般', '一般・法定休日')).toBe(2);
+    expect(holidayWorkKindOf('一般', '一般・平日')).toBeNull();
+    expect(holidayWorkKindOf('管理監督者', '監督・法定休日')).toBeNull();
+  });
+
+  test('直せる月（まだ出していない・却下された）', () => {
+    expect(isMonthOpen('')).toBe(true);
+    expect(isMonthOpen('却下')).toBe(true);
+    expect(isMonthOpen('申請中')).toBe(false);
+    expect(isMonthOpen('承認済')).toBe(false);
+  });
+
+  test('全日の休暇なら、出退勤・休憩・工数を空にして書く', () => {
+    const { d, fullDay } = draftToSave(draft({ leave1: '有休' }));
+    expect(fullDay).toBe(true);
+    expect(d).toMatchObject({ start: 0, end: 0, lines: [] });
+    expect(d.breaks.every((b) => b.from === 0 && b.to === 0)).toBe(true);
+    const timed = draftToSave(draft({ leave1: '有休（時間単位）', leave1TimeUnit: true }));
+    expect(timed.fullDay).toBe(false);
+    expect(timed.d.start).toBe(540);
+  });
+});
+
+describe('時間休が申請した時間を超えていないか（ページの leaveCheck）', () => {
+  const timed = (patch: Partial<DayDraft>) => draft({ leave1TimeUnit: true, ...patch });
+
+  test('申請がなければ見ない', () => {
+    expect(timedLeaveProblem([], timed({ leave1: '有休（時間単位）', leave1Span: { from: 540, to: 720 } }))).toBeNull();
+  });
+
+  test('申請より長い時間休は止める', () => {
+    const applies = [{ kind: '有休（時間単位）', from: 540, to: 600 }];
+    expect(timedLeaveProblem(applies, timed({ leave1: '有休（時間単位）', leave1Span: { from: 540, to: 600 } }))).toBeNull();
+    expect(timedLeaveProblem(applies, timed({ leave1: '有休（時間単位）', leave1Span: { from: 540, to: 660 } }))).toBe('申請した時間を超えた休暇時間を選択しています。');
+  });
+
+  test('同じ休暇を 2 つ選んだのに、申請が別の種類 2 つなら止める', () => {
+    const applies = [
+      { kind: '有休（時間単位）', from: 540, to: 600 },
+      { kind: '看護休暇（時間単位）', from: 1020, to: 1080 },
+    ];
+    const d = timed({ leave1: '有休（時間単位）', leave1Span: { from: 540, to: 600 }, leave2: '有休（時間単位）', leave2Span: { from: 1020, to: 1080 } });
+    expect(timedLeaveProblem(applies, d)).toBe('有休（時間単位）は1つしか申請されていません。');
+  });
+
+  test('同じ種類の申請が 2 つなら、長いほうと比べる', () => {
+    const applies = [
+      { kind: '有休（時間単位）', from: 540, to: 600 },
+      { kind: '有休（時間単位）', from: 960, to: 1080 },
+    ];
+    expect(timedLeaveProblem(applies, timed({ leave1: '有休（時間単位）', leave1Span: { from: 960, to: 1080 } }))).toBeNull();
+    expect(timedLeaveProblem(applies, timed({ leave1: '有休（時間単位）', leave1Span: { from: 900, to: 1080 } }))).toBe('申請した時間を超えた休暇時間を選択しています。');
   });
 });
