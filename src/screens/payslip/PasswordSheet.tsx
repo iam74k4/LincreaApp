@@ -35,8 +35,8 @@ export function PasswordSheet({ visible, onClose, onUnlocked }: { visible: boole
   const check = async (value: string) => withSession(() => checkPassword(session!, value));
 
   /** stamp は確かめを始める前に取ったもの（確かめのあいだにログアウトしたら開けない） */
-  const done = (stamp: number) => {
-    unlockPayslips(session!, stamp);
+  const done = (stamp: number, value: string) => {
+    unlockPayslips(session!, stamp, value);
     setPassword('');
     onUnlocked();
   };
@@ -54,7 +54,7 @@ export function PasswordSheet({ visible, onClose, onUnlocked }: { visible: boole
     }
     setBusy(true);
     try {
-      if (await check(read.password)) done(stamp);
+      if (await check(read.password)) done(stamp, read.password);
       else Alert.alert('開けませんでした', '覚えているパスワードが、いまのパスワードと違います。パスワードを入れてください。');
     } catch (e) {
       Alert.alert('開けませんでした', failureOf(e).message);
@@ -108,19 +108,39 @@ export function PasswordSheet({ visible, onClose, onUnlocked }: { visible: boole
       Alert.alert('開けませんでした', 'パスワードが違います。');
       return;
     }
-    done(stamp);
+    done(stamp, value);
     // 開けたあとに、次から Face ID を使うか聞く（使っていれば、覚えているものを新しくする）
     await renewPayslipPassword(username, value);
     const offer = await payslipBiometryToOffer(username);
     if (!offer) return;
-    Alert.alert(`次から ${offer} で開きますか？`, `パスワードを、この端末に ${offer} 付きで覚えます。`, [
-      { text: '使わない', style: 'cancel', onPress: () => declinePayslipFaceId(username) },
-      { text: `${offer} を使う`, onPress: () => enablePayslipFaceId(username, value, offer) },
-    ]);
+    // シートが閉じ終えてから聞く（iPhone は、閉じる途中に出した確かめを捨てる。src/platform/modal.ts）
+    askWhenClosed(() =>
+      Alert.alert(`次から ${offer} で開きますか？`, `パスワードを、この端末に ${offer} 付きで覚えます。`, [
+        { text: '使わない', style: 'cancel', onPress: () => declinePayslipFaceId(username) },
+        { text: `${offer} を使う`, onPress: () => enablePayslipFaceId(username, value, offer) },
+      ]),
+    );
+  };
+
+  // 閉じ終えたあとに出す確かめ（閉じ終える前に決まったら、ここで待つ）
+  const pendingAsk = useRef<(() => void) | null>(null);
+  const closed = useRef(!visible);
+  useEffect(() => {
+    if (visible) closed.current = false;
+  }, [visible]);
+  const askWhenClosed = (ask: () => void) => {
+    if (closed.current) ask();
+    else pendingAsk.current = ask;
+  };
+  const onClosed = () => {
+    closed.current = true;
+    const ask = pendingAsk.current;
+    pendingAsk.current = null;
+    ask?.();
   };
 
   return (
-    <Sheet visible={visible} title="閲覧パスワード" onClose={onClose}>
+    <Sheet visible={visible} title="閲覧パスワード" onClose={onClose} onClosed={onClosed}>
       <View style={styles.body}>
       <Section footer="イントラと同じパスワードを入れて、「開く」を押してください。">
         <Field

@@ -1,9 +1,10 @@
 // 選ぶ部品: 日付（月のカレンダー）・選択肢の一覧・時刻（HH:MM）・文字で探して選ぶ一覧。依存を足さずに、RN の部品だけで作る。
 // 日付は 'YYYY-MM-DD'、時刻は 'HH:MM' の文字でやりとりする（空は ''）。
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Icon } from '../../platform/icons';
+import { MODAL_REPORTS_DISMISS } from '../../platform/modal';
 import { sizes, useColors } from '../../core/theme';
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -41,10 +42,39 @@ export function PickerRow({ label, value, placeholder, onPress, first, disabled 
   );
 }
 
-export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({
+  visible,
+  title,
+  onClose,
+  onClosed,
+  children,
+}: {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  /** 閉じ終えた（確かめ〔Alert〕を出してよい。src/platform/modal.ts） */
+  onClosed?: () => void;
+  children: ReactNode;
+}) {
   const c = useColors();
+  const closedRef = useRef(onClosed);
+  useEffect(() => {
+    closedRef.current = onClosed;
+  }, [onClosed]);
+  const wasVisible = useRef(visible);
+  // 閉じ終えた知らせが届かない端末では、隠したときに知らせる
+  useEffect(() => {
+    if (wasVisible.current && !visible && !MODAL_REPORTS_DISMISS) closedRef.current?.();
+    wasVisible.current = visible;
+  }, [visible]);
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+      onDismiss={MODAL_REPORTS_DISMISS ? () => closedRef.current?.() : undefined}
+    >
       <View style={[styles.sheet, { backgroundColor: c.background }]}>
         <View style={styles.sheetHead}>
           <Text style={[styles.sheetTitle, { color: c.text }]} accessibilityRole="header">
