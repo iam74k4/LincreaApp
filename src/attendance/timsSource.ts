@@ -1,11 +1,11 @@
-// 勤怠 TiMS の勤務表と日の登録を、どこから読み・どこへ書くか（いまは EZCraft の内部の口。src/api/ezcraft/tims/）。
+// 勤怠 TiMS の勤務表と日の登録を、どこから読み・どこへ書くか（いまは EZCraft の内部の口。src/server/ezcraft/tims/）。
 // 読み先を替えるときは、このファイルだけを替える。審査用のデモは、サーバーに聞かずに見本を返す（src/demo/demoAttendance.ts）。
 //
 // 書き込みの順と書く列は、今のページ（frmAttendanceDtl の btnIns・btnDel、frmAttendance の btnApply）と同じ。
 // ただしページと違い、1 つのトランザクションにまとめる（ページは勤務表申請をトランザクションなしで書く）。
 // ページの誤りを直した所は、その場所に書いた（private/specs/tims-attendance.md の U-xx）。
-import { fetchApproverPool } from '../api/ezcraft/tims/approvers';
-import { companyHolidays, fetchFurikyu, fetchSpecials, fetchTimsPerson, nowStamp, sendTimsMail, TIMS_TABLES, timsUrl } from '../api/ezcraft/tims/common';
+import { fetchApproverPool } from '../server/ezcraft/tims/approvers';
+import { companyHolidays, fetchFurikyu, fetchSpecials, fetchTimsPerson, nowStamp, sendTimsMail, TIMS_TABLES, timsUrl } from '../server/ezcraft/tims/common';
 import {
   deleteDay as deleteDayRow,
   deleteProjectLines,
@@ -29,7 +29,7 @@ import {
   upsertMonth,
   type Project,
   type WorkContent,
-} from '../api/ezcraft/tims/day';
+} from '../server/ezcraft/tims/day';
 import {
   countCompDaysGranted,
   fetchAnnouncements,
@@ -44,9 +44,9 @@ import {
   insertMonthRow,
   startMonthApply,
   takeMonthApplyNo,
-} from '../api/ezcraft/tims/month';
-import { TIMS_ATTENDANCE, TIMS_DAY } from '../api/ezcraft/screens';
-import { inTransaction, type Writer } from '../api/ezcraft/session/write';
+} from '../server/ezcraft/tims/month';
+import { TIMS_ATTENDANCE, TIMS_DAY } from '../server/ezcraft/screens';
+import { inTransaction, type Writer } from '../server/ezcraft/session/write';
 import type { Session } from '../auth/login';
 import { todayString } from '../core/clock';
 import * as demo from '../demo/demoAttendance';

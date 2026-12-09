@@ -8,7 +8,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
-import { CanceledError, describeError, NetworkError, SessionExpiredError } from '../../api/http';
+import { CanceledError, describeError, NetworkError, SessionExpiredError } from '../../server/http';
 import { useSession } from '../../session/SessionContext';
 
 export type LoadFailure = { kind: 'offline' | 'server'; message: string };

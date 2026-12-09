@@ -4,7 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { EzcraftCipher } from '../../../platform/ezcraftCipher';
-import type { PageSeed } from '../server';
+import type { PageSeed } from '../serverRules';
 
 /** CryptoJS 4 の PBKDF2 の既定（SHA-256・25 万回）と、ページが頼む長さ（keySize 8 = 32 バイト） */
 const ITERATIONS = 250_000;

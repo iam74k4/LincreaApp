@@ -1,5 +1,5 @@
 // Walk the Talk のランキング: 個人と団体。名前で絞れる（順位は全員で付けたまま）。更新日は、ポイントの表の更新日。
-// 並びと順位はページと同じ SQL で読む（src/api/ezcraft/walk.ts）。
+// 並びと順位はページと同じ SQL で読む（src/server/ezcraft/walk.ts）。
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 

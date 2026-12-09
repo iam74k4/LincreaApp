@@ -17,7 +17,7 @@
 import { SERVER_URL } from '../../../core/config';
 import { ezcraftCipher, type EzcraftCipher } from '../../../platform/ezcraftCipher';
 import { serverFetch, SessionExpiredError, textWithin } from '../../http';
-import { forgetCsrf, landedOnLogin, recallCsrf, recallPageSeed, rememberCsrf, type PageSeed } from '../server';
+import { forgetCsrf, landedOnLogin, recallCsrf, recallPageSeed, rememberCsrf, type PageSeed } from '../serverRules';
 import { pack } from './pack';
 import { passphraseFor } from './passphrase';
 import type { Sql } from './sql';
@@ -53,7 +53,7 @@ export type GetDataResult = {
 
 type Page = { csrf: string; seed: PageSeed; fresh: boolean };
 
-/** 読み取りをする実行画面（アプリと画面の ID）。src/api/ezcraft/screens.ts に置く */
+/** 読み取りをする実行画面（アプリと画面の ID）。src/server/ezcraft/screens.ts に置く */
 export type RunScreen = { readonly app: string; readonly form: string };
 
 /**

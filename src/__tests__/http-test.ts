@@ -1,7 +1,7 @@
-// サーバーとの通信の道具（src/api/http.ts）: 待ちすぎ・つながらないときの失敗と、画面に出す文。
+// サーバーとの通信の道具（src/server/http.ts）: 待ちすぎ・つながらないときの失敗と、画面に出す文。
 import { fetch as expoFetch } from 'expo/fetch';
 
-import { CanceledError, describeError, NetworkError, pathOf, serverFetch, SessionExpiredError, TimeoutError } from '../api/http';
+import { CanceledError, describeError, NetworkError, pathOf, serverFetch, SessionExpiredError, TimeoutError } from '../server/http';
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 const mockedFetch = expoFetch as jest.MockedFunction<typeof expoFetch>;

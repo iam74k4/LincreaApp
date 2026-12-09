@@ -2,14 +2,14 @@
 // ログイン画面へ戻されたら、その画面から Cognito の設定を読んでおく（Face ID で入り直すとき、ログイン画面を読み直さない）。
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { NetworkError, serverFetch } from '../api/http';
+import { NetworkError, serverFetch } from '../server/http';
 import { restoreSession, saveSession } from '../auth/savedSession';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-jest.mock('../api/http', () => ({ ...jest.requireActual('../api/http'), serverFetch: jest.fn() }));
+jest.mock('../server/http', () => ({ ...jest.requireActual('../server/http'), serverFetch: jest.fn() }));
 const mockedFetch = serverFetch as jest.MockedFunction<typeof serverFetch>;
 
 type Res = Awaited<ReturnType<typeof serverFetch>>;

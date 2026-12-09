@@ -10,7 +10,7 @@
 import { SERVER_URL } from '../../core/config';
 import type { AppIconSpec, MyApp } from '../../models/myApp';
 import { NetworkError, serverFetch as fetch, SessionExpiredError, textWithin } from '../http';
-import { csrfOf, forgetCsrf, landedOnLogin, recallCsrf, rememberCsrf } from './server';
+import { csrfOf, forgetCsrf, landedOnLogin, recallCsrf, rememberCsrf } from './serverRules';
 
 // ---- サーバーが返す形（使う項目だけ） ----
 

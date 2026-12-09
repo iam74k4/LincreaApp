@@ -9,7 +9,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { SERVER_URL } from '../../../core/config';
 import { serverFetch as fetch, SessionExpiredError, textWithin } from '../../http';
-import { landedOnLogin, recallPageSeed } from '../server';
+import { landedOnLogin, recallPageSeed } from '../serverRules';
 import { runScreenUrl, ServerError, type RunScreen } from '../session/client';
 
 /** 閲覧パスワードを確かめる口（ページの Req.getUrlData に渡す URL の前半と appid） */

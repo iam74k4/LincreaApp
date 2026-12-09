@@ -8,7 +8,7 @@ import { SERVER_URL } from '../../../core/config';
 import type { TaxNoticeFile } from '../../../models/payslip';
 import { serverFetch as fetch, SessionExpiredError, textWithin } from '../../http';
 import { JUMINZEI_MAIN } from '../screens';
-import { landedOnLogin } from '../server';
+import { landedOnLogin } from '../serverRules';
 import { getData, runScreenUrl, ServerError, ShapeError } from '../session/client';
 import { sql } from '../session/sql';
 import { PageBlowfish } from './blowfish';

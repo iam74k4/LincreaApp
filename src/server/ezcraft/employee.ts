@@ -1,4 +1,4 @@
-// 社員の表（勤怠 TiMS の TMS_Emp）の行を、Employee に直す（読むのは src/api/ezcraft/tims/common.ts）。
+// 社員の表（勤怠 TiMS の TMS_Emp）の行を、Employee に直す（読むのは src/server/ezcraft/tims/common.ts）。
 //
 // ログインの名前が、そのまま社員番号（TMS_Emp.emp_no）になっている（2026-12-08 に、ページの「ログインした人」と社員の表で確かめた）。
 // 所属・社員区分・承認者は、組織替えの前（…1）と後（…2）の 2 組を持つ。どちらを使うかは src/employee/assignment.ts。

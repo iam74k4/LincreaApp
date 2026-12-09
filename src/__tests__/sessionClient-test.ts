@@ -1,16 +1,16 @@
-// ログインのセッションで内部の口を呼ぶ（src/api/ezcraft/session/）: ページと同じ形に包んで送り、返事を確かめて渡す。
+// ログインのセッションで内部の口を呼ぶ（src/server/ezcraft/session/）: ページと同じ形に包んで送り、返事を確かめて渡す。
 // 端末の暗号の部品は、同じ計算を Node の crypto・zlib でする物に置き換える（サーバーの側の戻し方で、送った SQL に戻ることを確かめる）。
 import { createDecipheriv, createHash } from 'crypto';
 import { inflateRawSync } from 'zlib';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetch as expoFetch } from 'expo/fetch';
 
-import { CHUNK_LENGTH, pack } from '../api/ezcraft/session/pack';
-import { CipherUnavailableError, getData, runScreenUrl, ServerError, ShapeError } from '../api/ezcraft/session/client';
-import { forgetPassphrasesForTest } from '../api/ezcraft/session/passphrase';
-import { sql } from '../api/ezcraft/session/sql';
-import { forgetCsrf, pageSeedOf, recallPageSeed, rememberCsrf } from '../api/ezcraft/server';
-import { SessionExpiredError } from '../api/http';
+import { CHUNK_LENGTH, pack } from '../server/ezcraft/session/pack';
+import { CipherUnavailableError, getData, runScreenUrl, ServerError, ShapeError } from '../server/ezcraft/session/client';
+import { forgetPassphrasesForTest } from '../server/ezcraft/session/passphrase';
+import { sql } from '../server/ezcraft/session/sql';
+import { forgetCsrf, pageSeedOf, recallPageSeed, rememberCsrf } from '../server/ezcraft/serverRules';
+import { SessionExpiredError } from '../server/http';
 import { ezcraftCipher, type EzcraftCipher } from '../platform/ezcraftCipher';
 
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));

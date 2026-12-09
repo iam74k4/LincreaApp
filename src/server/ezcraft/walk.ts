@@ -5,7 +5,7 @@ import { SERVER_URL } from '../../core/config';
 import type { WalkBonus, WalkGoal, WalkHome, WalkPersonRank, WalkStep, WalkTeamRank } from '../../models/walk';
 import { serverFetch as fetch } from '../http';
 import { WALK_CALENDAR, WALK_ENTRY, WALK_GOAL, WALK_MAIN, WALK_RANKING } from './screens';
-import { landedOnLogin } from './server';
+import { landedOnLogin } from './serverRules';
 import { getData, runScreenUrl, type Row } from './session/client';
 import { likeText, sql } from './session/sql';
 import { inTransaction } from './session/write';

@@ -1,12 +1,12 @@
 // 勤怠・申請・承認で DB に書く物（どの表に・どの順で・どの行・どの条件で）とメールを写し取り、変わっていないかを見る。
 // 読む関数は見本を返すように差し替え、書き込みの口（inTransaction の Writer）は呼ばれた中身を覚えるだけにする。
 // 書く列の組み立てを動かしたときに、送る物が 1 つも変わっていないことをこの写しで確かめる。
-import { getData } from '../api/ezcraft/session/client';
-import { inTransaction, type Writer } from '../api/ezcraft/session/write';
-import * as common from '../api/ezcraft/tims/common';
-import * as day from '../api/ezcraft/tims/day';
-import * as month from '../api/ezcraft/tims/month';
-import * as apply from '../api/ezcraft/tims/apply';
+import { getData } from '../server/ezcraft/session/client';
+import { inTransaction, type Writer } from '../server/ezcraft/session/write';
+import * as common from '../server/ezcraft/tims/common';
+import * as day from '../server/ezcraft/tims/day';
+import * as month from '../server/ezcraft/tims/month';
+import * as apply from '../server/ezcraft/tims/apply';
 import { applyMonth, deleteDay, saveDay, type DayForm } from '../attendance/timsSource';
 import { monthTotalsOf, type DayDraft } from '../attendance/timsRules';
 import { approveApply, cancelApply, rejectApply, submitApply } from '../apply/applySource';
@@ -18,25 +18,25 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-jest.mock('../api/ezcraft/session/client', () => ({ ...jest.requireActual('../api/ezcraft/session/client'), getData: jest.fn() }));
-jest.mock('../api/ezcraft/session/write', () => ({ ...jest.requireActual('../api/ezcraft/session/write'), inTransaction: jest.fn() }));
-jest.mock('../api/ezcraft/tims/common', () => ({
-  ...jest.requireActual('../api/ezcraft/tims/common'),
+jest.mock('../server/ezcraft/session/client', () => ({ ...jest.requireActual('../server/ezcraft/session/client'), getData: jest.fn() }));
+jest.mock('../server/ezcraft/session/write', () => ({ ...jest.requireActual('../server/ezcraft/session/write'), inTransaction: jest.fn() }));
+jest.mock('../server/ezcraft/tims/common', () => ({
+  ...jest.requireActual('../server/ezcraft/tims/common'),
   fetchTimsPerson: jest.fn(),
   companyHolidays: jest.fn(),
   fetchSpecials: jest.fn(),
   fetchFurikyu: jest.fn(),
   sendTimsMail: jest.fn(),
 }));
-jest.mock('../api/ezcraft/tims/day', () => ({
-  ...jest.requireActual('../api/ezcraft/tims/day'),
+jest.mock('../server/ezcraft/tims/day', () => ({
+  ...jest.requireActual('../server/ezcraft/tims/day'),
   fetchTimedApplies: jest.fn(),
   hasTransferApply: jest.fn(),
   isApprovedFuriSource: jest.fn(),
   fetchCompDaySource: jest.fn(),
 }));
-jest.mock('../api/ezcraft/tims/month', () => ({
-  ...jest.requireActual('../api/ezcraft/tims/month'),
+jest.mock('../server/ezcraft/tims/month', () => ({
+  ...jest.requireActual('../server/ezcraft/tims/month'),
   fetchMonthRecords: jest.fn(),
   fetchLastApprovedMonth: jest.fn(),
   fetchLeaveInputs: jest.fn(),
@@ -44,8 +44,8 @@ jest.mock('../api/ezcraft/tims/month', () => ({
   fetchMonthApplies: jest.fn(),
   fetchMonthApplyNo: jest.fn(),
 }));
-jest.mock('../api/ezcraft/tims/apply', () => ({
-  ...jest.requireActual('../api/ezcraft/tims/apply'),
+jest.mock('../server/ezcraft/tims/apply', () => ({
+  ...jest.requireActual('../server/ezcraft/tims/apply'),
   fetchApply: jest.fn(),
   fetchMonthApply: jest.fn(),
   fetchMonthStatus: jest.fn(),

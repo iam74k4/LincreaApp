@@ -1,6 +1,6 @@
 // 給与・賞与の明細と源泉徴収票（ページ L_Payslip の LP_main と帳票 LP_kyuyo・LP_syoyo・LP_gensen_*）の読み書き。
 // SQL と書く値は、ページと同じ（private/specs/payslip-juminzei.md）。明細の値と社員番号は Blowfish の暗号なので、
-// 自分の社員番号を同じ暗号にして引き、読んだ値は復号して返す（鍵は src/api/ezcraft/payslip/pageSecrets.ts）。
+// 自分の社員番号を同じ暗号にして引き、読んだ値は復号して返す（鍵は src/server/ezcraft/payslip/pageSecrets.ts）。
 // 値・SQL・URL はログに出さない。
 import { isPayslipKind, type PayslipCells, type PayslipEntry, type PayslipHeader, type WithholdingFields } from '../../../models/payslip';
 import { PAYSLIP_MAIN } from '../screens';

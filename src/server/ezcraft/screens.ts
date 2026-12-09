@@ -1,4 +1,4 @@
-// 内部の口の読み取りを、どの実行画面のものとしてするか（サーバーは Referer の実行画面を見る。src/api/ezcraft/session/client.ts）。
+// 内部の口の読み取りを、どの実行画面のものとしてするか（サーバーは Referer の実行画面を見る。src/server/ezcraft/session/client.ts）。
 // ページが同じ表を読んでいる画面を選ぶ。ID は EZCraft のアプリと画面の ID（マイアプリの一覧の logicName・formName と同じもの）。
 import type { RunScreen } from './session/client';
 

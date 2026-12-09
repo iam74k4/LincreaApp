@@ -1,5 +1,5 @@
 // アプリの中で使う「マイアプリ」の形。どの外部 API から取ってきても、この形に直してから渡す
-// （いまは EZCraft の一覧の問い合わせ。src/api/ezcraft/myApps.ts）。画面や機能は、サーバーの項目名や状態コードを知らなくてよい。
+// （いまは EZCraft の一覧の問い合わせ。src/server/ezcraft/myApps.ts）。画面や機能は、サーバーの項目名や状態コードを知らなくてよい。
 
 export type AppIconSpec = {
   /** FontAwesome のアイコン名（"desktop" など）。画面側で端末のアイコンに置き換える */

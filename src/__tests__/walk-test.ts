@@ -1,8 +1,8 @@
-// Walk the Talk（src/walk/walkRules.ts の決まりと、src/api/ezcraft/walk.ts の SQL・書く値）。
+// Walk the Talk（src/walk/walkRules.ts の決まりと、src/server/ezcraft/walk.ts の SQL・書く値）。
 // 書く値はページと同じか（歩数は 7 日まとめて upsert、目標は週ごとに update か insert）を確かめる。本番には書かない（真似で確かめる）。
-import { getData } from '../api/ezcraft/session/client';
-import { inTransaction, type Writer } from '../api/ezcraft/session/write';
-import { bsNoOf, fetchPersonRanking, fetchWalkHome, saveWalkGoals, saveWalkWeek } from '../api/ezcraft/walk';
+import { getData } from '../server/ezcraft/session/client';
+import { inTransaction, type Writer } from '../server/ezcraft/session/write';
+import { bsNoOf, fetchPersonRanking, fetchWalkHome, saveWalkGoals, saveWalkWeek } from '../server/ezcraft/walk';
 import { saveGoals } from '../walk/walkSource';
 import {
   arrivalText,
@@ -23,8 +23,8 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-jest.mock('../api/ezcraft/session/client', () => ({ getData: jest.fn(), runScreenUrl: jest.fn(() => '') }));
-jest.mock('../api/ezcraft/session/write', () => ({ inTransaction: jest.fn() }));
+jest.mock('../server/ezcraft/session/client', () => ({ getData: jest.fn(), runScreenUrl: jest.fn(() => '') }));
+jest.mock('../server/ezcraft/session/write', () => ({ inTransaction: jest.fn() }));
 
 const mockedGetData = getData as jest.MockedFunction<typeof getData>;
 const mockedTransaction = inTransaction as jest.MockedFunction<typeof inTransaction>;

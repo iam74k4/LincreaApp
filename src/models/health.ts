@@ -1,5 +1,5 @@
 // 健康診断（健診の予約・受診の登録・配偶者の受診）の形。どこから読んでも、この形に直して渡す
-// （いまは EZCraft の内部の口。src/api/ezcraft/health.ts）。日付は 'YYYY-MM-DD'（ないときは ''）。
+// （いまは EZCraft の内部の口。src/server/ezcraft/health.ts）。日付は 'YYYY-MM-DD'（ないときは ''）。
 
 /** 健診機関の種別。1 東中野保健センター・2 西新橋保健センター・3 その他の健診機関。選んでいなければ '' */
 export type AgencyKind = '1' | '2' | '3' | '';

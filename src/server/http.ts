@@ -1,5 +1,5 @@
 // 外部の API との通信で、どの相手にも使う小さな道具（待ちすぎ・つながらないの扱い、失敗の文）。
-// 相手ごとの決まり（ログイン画面への戻され方・合言葉など）は、相手ごとのフォルダに置く（EZCraft は src/api/ezcraft/）。
+// 相手ごとの決まり（ログイン画面への戻され方・合言葉など）は、相手ごとのフォルダに置く（EZCraft は src/server/ezcraft/）。
 import { fetch as expoFetch } from 'expo/fetch';
 
 import { clockOf } from '../core/clock';

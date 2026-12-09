@@ -32,7 +32,7 @@ Run lint, typecheck and `npm test` before declaring any task done.
 
 ## Architecture (layers under `src/`)
 
-A folder may import from its own layer and from lower layers, never from a higher one. `src/__tests__/architecture-test.ts` enforces this (and fails on a file placed outside these folders, on runtime import cycles, on a provider folder under `src/api/` imported from anywhere but `api/`, `auth/` or a feature's `*Source.ts`, and on a table name (`'t_...'`) or the `WriteRow` type outside `api/`).
+A folder may import from its own layer and from lower layers, never from a higher one. `src/__tests__/architecture-test.ts` enforces this (and fails on a file placed outside these folders, on runtime import cycles, on a provider folder under `src/server/` imported from anywhere but `api/`, `auth/` or a feature's `*Source.ts`, and on a table name (`'t_...'`) or the `WriteRow` type outside `server/`).
 
 | Layer | Folders | What lives there |
 | --- | --- | --- |
@@ -41,14 +41,14 @@ A folder may import from its own layer and from lower layers, never from a highe
 | 5 | `components/` | UI parts. Shared screen parts and hooks live in `components/ui/` (`kit.tsx`, `pickers.tsx`, `useServerData.ts`, `useWrite.ts`, `useUnsavedGuard.ts`, `usePrivacyScreen.ts`). |
 | 4 | `myApps/` `shortcuts/` `attendance/` `apply/` `approval/` `payslip/` `health/` `qualifications/` `walk/` `session/` `demo/` `employee/` | Features. Provider-independent: they work with `models/` types. The only file in a feature that may import a provider folder is its `*Source.ts`. `demo/` is the App Review demo mode (sample data, never touches the server; see below). |
 | 3 | `auth/` | The login flow and credential storage. |
-| 2 | `api/` | External APIs. `api/http.ts` is the transport shared by every API (timeouts, network errors, error text). Each provider has its own folder: `api/ezcraft/`. `api/ezcraft/session/` calls EZCraft's internal endpoints with the login session, the way its pages do: `sql` builds the query with escaped values, `pack` wraps the body like the pages, `client` sends it (`getData`). Use-case functions next to it (`api/ezcraft/holidays.ts`) hold the SQL and turn rows into `models/` types, and turn the write shapes in `models/` (`DayEntry`, `NewApply`, `ApplyChange`, …) into the rows they write; features never name a table or column. Never log SQL, rows or the passphrase. Plan: `docs/native-architecture.md`. |
+| 2 | `server/` | Talking to servers (named `server/`, not `api/`: the app uses no REST API key; EZCraft is called with the login session). `server/http.ts` is the transport shared by every API (timeouts, network errors, error text). Each provider has its own folder: `server/ezcraft/`. `server/ezcraft/session/` calls EZCraft's internal endpoints with the login session, the way its pages do: `sql` builds the query with escaped values, `pack` wraps the body like the pages, `client` sends it (`getData`). Use-case functions next to it (`server/ezcraft/holidays.ts`) hold the SQL and turn rows into `models/` types, and turn the write shapes in `models/` (`DayEntry`, `NewApply`, `ApplyChange`, …) into the rows they write; features never name a table or column. Never log SQL, rows or the passphrase. Plan: `docs/native-architecture.md`. |
 | 1 | `models/` `platform/` `core/` `shims/` | Provider-independent data types / per-device adapters / config, clock, theme / Metro shims. |
 
 Adding an external API (e.g. a new REST API next to EZCraft):
 
-1. Put its client in `src/api/<provider>/` and use `serverFetch` and the errors from `src/api/http.ts`. Provider-specific rules (auth headers, tokens, how it reports an expired login) stay in that folder, like `api/ezcraft/server.ts`.
-2. Convert responses into a type in `src/models/` inside the client; nothing outside `api/<provider>/` sees the raw response shape.
-3. Screens and components never import `src/api/<provider>/`. Expose the call through a feature module that names the source in one place — e.g. `src/myApps/myAppsSource.ts` re-exports today's EZCraft `fetchMyApps`; switching the list to another API means changing that file only.
+1. Put its client in `src/server/<provider>/` and use `serverFetch` and the errors from `src/server/http.ts`. Provider-specific rules (auth headers, tokens, how it reports an expired login) stay in that folder, like `server/ezcraft/server.ts`.
+2. Convert responses into a type in `src/models/` inside the client; nothing outside `server/<provider>/` sees the raw response shape.
+3. Screens and components never import `src/server/<provider>/`. Expose the call through a feature module that names the source in one place — e.g. `src/myApps/myAppsSource.ts` re-exports today's EZCraft `fetchMyApps`; switching the list to another API means changing that file only.
 4. Put base URLs and other endpoint settings in `src/core/config.ts`.
 
 ## Demo mode (App Review)

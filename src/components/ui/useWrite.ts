@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
-import { describeError, SessionExpiredError } from '../../api/http';
+import { describeError, SessionExpiredError } from '../../server/http';
 import { useWithSession } from './useServerData';
 
 /** はい・いいえを聞く。はいなら true */

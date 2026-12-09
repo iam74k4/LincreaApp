@@ -1,12 +1,12 @@
-// 「自分」を読む（src/api/ezcraft/employee.ts・src/employee/）: 社員の表の行を Employee に直し、その日の所属を選ぶ。
-import { toEmployee } from '../api/ezcraft/employee';
-import { getData } from '../api/ezcraft/session/client';
-import { countOf, flagOf, textOf } from '../api/ezcraft/values';
+// 「自分」を読む（src/server/ezcraft/employee.ts・src/employee/）: 社員の表の行を Employee に直し、その日の所属を選ぶ。
+import { toEmployee } from '../server/ezcraft/employee';
+import { getData } from '../server/ezcraft/session/client';
+import { countOf, flagOf, textOf } from '../server/ezcraft/values';
 import { assignmentOn } from '../employee/assignment';
 
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
-jest.mock('../api/ezcraft/session/client', () => ({
-  ...jest.requireActual('../api/ezcraft/session/client'),
+jest.mock('../server/ezcraft/session/client', () => ({
+  ...jest.requireActual('../server/ezcraft/session/client'),
   getData: jest.fn(),
 }));
 const mockedGetData = getData as jest.MockedFunction<typeof getData>;
@@ -61,7 +61,7 @@ describe('assignmentOn（その日の所属）', () => {
   });
 });
 
-describe('値の読み方（src/api/ezcraft/values.ts）', () => {
+describe('値の読み方（src/server/ezcraft/values.ts）', () => {
   it('真偽・文字・数', () => {
     expect([1, '1', true, 'true', 0, '0', null, 'x'].map(flagOf)).toEqual([true, true, true, true, false, false, false, false]);
     expect([' a ', 3, null, undefined, {}].map(textOf)).toEqual(['a', '3', '', '', '']);

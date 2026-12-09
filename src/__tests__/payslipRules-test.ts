@@ -1,5 +1,5 @@
-import { secretsOf } from '../api/ezcraft/payslip/pageSecrets';
-import { taxNoticeYear } from '../api/ezcraft/payslip/juminzei';
+import { secretsOf } from '../server/ezcraft/payslip/pageSecrets';
+import { taxNoticeYear } from '../server/ezcraft/payslip/juminzei';
 import { addComma, kyuyoSections, money, netPay, syoyoSections, withholdingSections } from '../payslip/payslipRules';
 
 jest.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 0 }));

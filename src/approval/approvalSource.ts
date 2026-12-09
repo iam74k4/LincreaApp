@@ -1,10 +1,10 @@
 // 勤怠の承認（承認待ちの一覧・一括承認・勤務表の承認と却下）を、どこから読み・どこへ書くか（いまは EZCraft の内部の口）。
 // 確かめの順と書く列・メールは、今のページ（frmApply の承認待ちタブ・bulkApprove、frmAttendance の承認・却下）と同じ。
 // 一括却下は作らない（ページは理由なしで却下する。却下は 1 件ずつ理由を書いて行う）。
-import { fetchApply, fetchMonthApply, fetchPending, updateApply, updateMonthApply } from '../api/ezcraft/tims/apply';
-import { fetchTimsPerson, nowStamp, sendTimsMail, TIMS_TABLES, timsUrl } from '../api/ezcraft/tims/common';
-import { TIMS_APPLY, TIMS_ATTENDANCE } from '../api/ezcraft/screens';
-import { inTransaction } from '../api/ezcraft/session/write';
+import { fetchApply, fetchMonthApply, fetchPending, updateApply, updateMonthApply } from '../server/ezcraft/tims/apply';
+import { fetchTimsPerson, nowStamp, sendTimsMail, TIMS_TABLES, timsUrl } from '../server/ezcraft/tims/common';
+import { TIMS_APPLY, TIMS_ATTENDANCE } from '../server/ezcraft/screens';
+import { inTransaction } from '../server/ezcraft/session/write';
 import type { Session } from '../auth/login';
 import { ApplyError, applyFurikyu, mailAfter } from '../apply/applySource';
 import { afterStep, ApproveRuleError, approveColumns, canApprove, requestMail, resultMail, resultRecipients, type MailFacts } from '../apply/applyRules';

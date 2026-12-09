@@ -1,5 +1,5 @@
-// 内部の口に送る SQL の組み立て（src/api/ezcraft/session/sql.ts）: 値は必ず文字・数・NULL に直して埋め、SQL を壊させない。
-import { joinSql, likeText, sql } from '../api/ezcraft/session/sql';
+// 内部の口に送る SQL の組み立て（src/server/ezcraft/session/sql.ts）: 値は必ず文字・数・NULL に直して埋め、SQL を壊させない。
+import { joinSql, likeText, sql } from '../server/ezcraft/session/sql';
 
 describe('sql`...`', () => {
   it('文字は \' で囲み、\' と \\ などを \\ で逃がす（mysqljs の escape と同じ）', () => {

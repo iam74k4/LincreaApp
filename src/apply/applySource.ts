@@ -1,4 +1,4 @@
-// 勤怠の申請（新規・詳細・承認・却下・取消）を、どこから読み・どこへ書くか（いまは EZCraft の内部の口。src/api/ezcraft/tims/）。
+// 勤怠の申請（新規・詳細・承認・却下・取消）を、どこから読み・どこへ書くか（いまは EZCraft の内部の口。src/server/ezcraft/tims/）。
 // 確かめの順と文言・書く列・メールは、今のページ（frmApply_* の processData・btnDone・btnCancel）と同じ。
 // ページと違い、どの操作も 1 つのトランザクションにまとめ、メールが送れなければ書き込みを戻す（14 節 怪しい 1）。
 // 審査用のデモは、サーバーに聞かずに端末のメモリで動く（src/demo/demoAttendance.ts）。
@@ -20,11 +20,11 @@ import {
   insertApply,
   updateApply,
   type ApplyType,
-} from '../api/ezcraft/tims/apply';
-import { companyHolidays, fetchFurikyu, fetchSpecials, fetchTimsPerson, nowStamp, sendTimsMail, TIMS_TABLES, timsUrl, type ReadOptions } from '../api/ezcraft/tims/common';
-import { grantCompDay, markCompDay, removeCompDay } from '../api/ezcraft/tims/day';
-import { TIMS_APPLY } from '../api/ezcraft/screens';
-import { inTransaction, type Writer } from '../api/ezcraft/session/write';
+} from '../server/ezcraft/tims/apply';
+import { companyHolidays, fetchFurikyu, fetchSpecials, fetchTimsPerson, nowStamp, sendTimsMail, TIMS_TABLES, timsUrl, type ReadOptions } from '../server/ezcraft/tims/common';
+import { grantCompDay, markCompDay, removeCompDay } from '../server/ezcraft/tims/day';
+import { TIMS_APPLY } from '../server/ezcraft/screens';
+import { inTransaction, type Writer } from '../server/ezcraft/session/write';
 import type { Session } from '../auth/login';
 import { computeLeaveBalance, rebuildMonth } from '../attendance/timsSource';
 import { addDays, baseMinutes, compDayGrantOf, daysOfRange, isAbsenceType, isOffDay, monthEnd, shiftMonth, workTypeOf } from '../attendance/timsRules';

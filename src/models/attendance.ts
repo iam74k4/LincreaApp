@@ -1,5 +1,5 @@
 // 勤怠 TiMS の勤務表・申請・承認で使う形。どの外部 API から読んでも、この形に直してから渡す
-// （いまは EZCraft の内部の口。src/api/ezcraft/tims/）。
+// （いまは EZCraft の内部の口。src/server/ezcraft/tims/）。
 //
 // 日付は 'YYYY-MM-DD'、年月は 'YYYY-MM'。時刻と時間は 0:00 からの分の数（ページの表と同じ。0 は「空」）。
 import type { Approver, Employee } from './employee';

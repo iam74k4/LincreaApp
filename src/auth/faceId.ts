@@ -14,7 +14,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 
-import { NetworkError } from '../api/http';
+import { NetworkError } from '../server/http';
 import { loginWithRefreshToken, RefreshExpiredError, type CognitoPool, type LoginResult, type Session } from './login';
 import { loadRememberedUsername } from './rememberedUsername';
 

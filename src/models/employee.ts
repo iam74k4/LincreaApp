@@ -1,5 +1,5 @@
 // アプリの中で使う「社員」の形（勤怠 TiMS の社員の表）。どの外部 API から読んでも、この形に直してから渡す
-// （いまは EZCraft の内部の口。src/api/ezcraft/employee.ts）。
+// （いまは EZCraft の内部の口。src/server/ezcraft/employee.ts）。
 
 /** 承認する人（社員番号と名前） */
 export type Approver = {

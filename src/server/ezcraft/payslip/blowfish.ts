@@ -7,7 +7,7 @@
 //   - ブロックの数は ceil((長さ+4)/8)。足りない所は 0。base64 は標準の字で、= は付けない
 //   - 復号したら、末尾の \0 を取り除く
 // 計算は JS の 32 ビットの演算（^ や >> が 32 ビットに丸める）に任せる。ページと同じ式なので、同じ値になる。
-// 鍵はページの JS にある（ここには持たない。src/api/ezcraft/payslip/pageSecrets.ts が実行時に読む）。
+// 鍵はページの JS にある（ここには持たない。src/server/ezcraft/payslip/pageSecrets.ts が実行時に読む）。
 import { P_INIT, S_INIT } from './blowfishTables';
 
 type Pair = { l: number; r: number };

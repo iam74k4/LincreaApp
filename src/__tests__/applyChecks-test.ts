@@ -1,6 +1,6 @@
 // 申請の確かめ（画面ごとのレビューで直したところ）: 時間単位の休暇の重なり・0 分の申請・デモでも入力を確かめる
-import { getData } from '../api/ezcraft/session/client';
-import { fetchOverlaps } from '../api/ezcraft/tims/apply';
+import { getData } from '../server/ezcraft/session/client';
+import { fetchOverlaps } from '../server/ezcraft/tims/apply';
 import { submitApply } from '../apply/applySource';
 import type { ApplyDraft } from '../apply/applyRules';
 import { DEMO_TIMS_PERSON } from '../demo/demoAttendance';
@@ -9,8 +9,8 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-jest.mock('../api/ezcraft/session/client', () => ({
-  ...jest.requireActual('../api/ezcraft/session/client'),
+jest.mock('../server/ezcraft/session/client', () => ({
+  ...jest.requireActual('../server/ezcraft/session/client'),
   getData: jest.fn(),
 }));
 

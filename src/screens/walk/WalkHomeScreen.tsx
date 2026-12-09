@@ -1,5 +1,5 @@
 // Walk the Talk の最初の画面: WTT ポイント・目標・累計・全社員の平均、いまいる所と次の目的地（写真つき）、各画面への入口。
-// 数字はページと同じ SQL で読む（src/api/ezcraft/walk.ts）。戻ってきたら読み直す（歩数や目標を変えたあと）。
+// 数字はページと同じ SQL で読む（src/server/ezcraft/walk.ts）。戻ってきたら読み直す（歩数や目標を変えたあと）。
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';

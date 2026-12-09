@@ -14,7 +14,7 @@ import {
   saveSpouse,
   sendHealthMail,
   updateReservation,
-} from '../api/ezcraft/health';
+} from '../server/ezcraft/health';
 import type { Session } from '../auth/login';
 import { demoCheckupForm, demoHealthHome, updateDemoCheckup } from '../demo/demoHealth';
 import type { AgencyKind, CheckupForm, CourseCode, HealthHome } from '../models/health';

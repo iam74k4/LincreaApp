@@ -1,15 +1,15 @@
-// 内部の口で DB に書く（src/api/ezcraft/session/write.ts）: ページの Db.getTable(...).insert などと同じ欄を、同じ形に包んで送る。
+// 内部の口で DB に書く（src/server/ezcraft/session/write.ts）: ページの Db.getTable(...).insert などと同じ欄を、同じ形に包んで送る。
 // 端末の暗号の部品は、同じ計算を Node の crypto・zlib でする物に置き換える（サーバーの側の戻し方で、送った中身に戻ることを確かめる）。
 import { createDecipheriv, createHash } from 'crypto';
 import { inflateRawSync } from 'zlib';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetch as expoFetch } from 'expo/fetch';
 
-import { forgetPassphrasesForTest } from '../api/ezcraft/session/passphrase';
-import { sql } from '../api/ezcraft/session/sql';
-import { forgetTables, inTransaction, WriteUnknownError } from '../api/ezcraft/session/write';
-import { forgetCsrf } from '../api/ezcraft/server';
-import { NetworkError } from '../api/http';
+import { forgetPassphrasesForTest } from '../server/ezcraft/session/passphrase';
+import { sql } from '../server/ezcraft/session/sql';
+import { forgetTables, inTransaction, WriteUnknownError } from '../server/ezcraft/session/write';
+import { forgetCsrf } from '../server/ezcraft/serverRules';
+import { NetworkError } from '../server/http';
 import { ezcraftCipher, type EzcraftCipher } from '../platform/ezcraftCipher';
 
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));

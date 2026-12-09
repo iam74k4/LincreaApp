@@ -4,7 +4,7 @@
 // 閉じるまでは、明細ごとに聞き直さない（unlock。端末の覚え（メモリ）だけ。保存はしない）。デモは聞かない。
 // 見た記録（LP_ope_log）は、ページと同じく一覧を開いたときと明細を開いたときに書く。開発中（__DEV__）とデモは書かない
 // （試しで会社の記録を増やさない）。記録が書けなくても先へ進む（ページも返事を見ない）。
-import { fetchTaxNotice, taxNoticeYear } from '../api/ezcraft/payslip/juminzei';
+import { fetchTaxNotice, taxNoticeYear } from '../server/ezcraft/payslip/juminzei';
 import {
   checkPayslipPassword,
   fetchIsPayslipAdmin,
@@ -15,7 +15,7 @@ import {
   fetchWithholding,
   insertPayslipLog,
   payslipCipher,
-} from '../api/ezcraft/payslip/payslip';
+} from '../server/ezcraft/payslip/payslip';
 import type { Session } from '../auth/login';
 import { DEMO_PAYSLIP_HEADER, demoKyuyoCells, demoPayslipList, demoSyoyoCells, demoTaxNotice } from '../demo/demoPayslip';
 import type { PayslipDetail, PayslipEntry, TaxNoticeFile } from '../models/payslip';

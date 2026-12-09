@@ -21,7 +21,7 @@
 // そのために、React Native 標準の fetch ではなく、redirect: 'manual' が効く expo/fetch を使う。
 //
 // パスワードとトークンは、画面にもログにも出さない。
-import { forgetTables } from '../api/ezcraft/session/write';
+import { forgetTables } from '../server/ezcraft/session/write';
 import {
   AuthenticationDetails,
   CognitoRefreshToken,
@@ -31,8 +31,8 @@ import {
 } from 'amazon-cognito-identity-js';
 import { NativeModules } from 'react-native';
 
-import { forgetCsrf, rememberCsrf } from '../api/ezcraft/server';
-import { NetworkError, pathOf, serverFetch as fetch } from '../api/http';
+import { forgetCsrf, rememberCsrf } from '../server/ezcraft/serverRules';
+import { NetworkError, pathOf, serverFetch as fetch } from '../server/http';
 import { SERVER_URL } from '../core/config';
 import { cognitoStorage, loadCognitoStorage } from './cognitoStorage';
 

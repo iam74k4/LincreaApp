@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
 
-import { describeError, NetworkError, SessionExpiredError } from '../api/http';
+import { describeError, NetworkError, SessionExpiredError } from '../server/http';
 import { fetchMyApps } from '../myApps/myAppsSource';
 import type { MyApp } from '../models/myApp';
 import { logout } from '../auth/login';

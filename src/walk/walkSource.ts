@@ -10,7 +10,7 @@ import {
   fetchWalkSteps,
   saveWalkGoals,
   saveWalkWeek,
-} from '../api/ezcraft/walk';
+} from '../server/ezcraft/walk';
 import type { Session } from '../auth/login';
 import {
   DEMO_BONUS_TABLE,

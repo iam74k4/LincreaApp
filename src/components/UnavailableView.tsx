@@ -1,6 +1,6 @@
 // 読めなかったときに、画面の中身の代わりに出す（「いま使えません」と、読み直すボタン）。
 // つながらない（電波・機内モード）か、サーバーで読めなかったか（サーバーの誤り・形が変わった）で、絵と見出しを変える。
-// 文は、呼ぶ側が describeError（src/api/http.ts）で作った日本語の文を渡す。
+// 文は、呼ぶ側が describeError（src/server/http.ts）で作った日本語の文を渡す。
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '../platform/icons';

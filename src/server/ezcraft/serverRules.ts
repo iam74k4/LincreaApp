@@ -1,5 +1,5 @@
 // EZCraft のサーバーだけの決まり（ログイン画面への戻され方と、なりすまし防止の合言葉）。
-// 通信そのもの（待ちすぎ・つながらないの扱い）は、どの相手にも使う src/api/http.ts。
+// 通信そのもの（待ちすぎ・つながらないの扱い）は、どの相手にも使う src/server/http.ts。
 import { pathOf } from '../http';
 
 /** リダイレクトをたどった結果、ログイン画面に着いたか（ログインが切れていると、EZCraft はログイン画面へ戻す） */
@@ -38,7 +38,7 @@ export function forgetCsrf(): void {
 }
 
 // ---- 内部の口（/procedure/BigData/...）に送る中身の、暗号の種 ----
-// ページは、<html envlabel="..." _ver="..."> の2つの値から暗号の合言葉を作る（src/api/ezcraft/session/passphrase.ts）。
+// ページは、<html envlabel="..." _ver="..."> の2つの値から暗号の合言葉を作る（src/server/ezcraft/session/passphrase.ts）。
 // 値は人によらず同じで、秘密ではない（ページを開けばだれでも読める）。合言葉と同じく、/main/ を読んだついでに覚える。
 export type PageSeed = { envlabel: string; version: string };
 

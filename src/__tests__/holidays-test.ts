@@ -1,9 +1,9 @@
-// 会社の休日を読む（src/api/ezcraft/holidays.ts）: ページと同じ表を読み、日付を日本の暦の 'YYYY-MM-DD' に直す（src/api/ezcraft/values.ts）。
-import { fetchHolidays } from '../api/ezcraft/holidays';
-import { calendarDateOf } from '../api/ezcraft/values';
-import { getData } from '../api/ezcraft/session/client';
+// 会社の休日を読む（src/server/ezcraft/holidays.ts）: ページと同じ表を読み、日付を日本の暦の 'YYYY-MM-DD' に直す（src/server/ezcraft/values.ts）。
+import { fetchHolidays } from '../server/ezcraft/holidays';
+import { calendarDateOf } from '../server/ezcraft/values';
+import { getData } from '../server/ezcraft/session/client';
 
-jest.mock('../api/ezcraft/session/client', () => ({ getData: jest.fn() }));
+jest.mock('../server/ezcraft/session/client', () => ({ getData: jest.fn() }));
 const mockedGetData = getData as jest.MockedFunction<typeof getData>;
 
 describe('calendarDateOf', () => {

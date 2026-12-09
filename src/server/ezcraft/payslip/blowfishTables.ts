@@ -1,5 +1,5 @@
 // Blowfish の初めの表（P と S-box）。ふつうの Blowfish の値（円周率の 16 進の桁。公開の定数で、秘密ではない）。
-// 明細のページの Blowfish（LP_common.blowfish）の表と同じものを写した（src/api/ezcraft/payslip/blowfish.ts が使う）。
+// 明細のページの Blowfish（LP_common.blowfish）の表と同じものを写した（src/server/ezcraft/payslip/blowfish.ts が使う）。
 
 export const P_INIT: readonly number[] = [
   0x243f6a88, 0x85a308d3, 0x13198a2e, 0x03707344, 0xa4093822, 0x299f31d0, 0x082efa98, 0xec4e6c89,

@@ -27,17 +27,17 @@
 機能（attendance/ ・ apply/ ・ payslip/ ・ health/ ・ walk/ ・ qualifications/ ・ employee/）
   │ 決まり（時間の計算・申請の状態・番号）。models/ の型だけを扱う。デモのときは demo/ のサンプルを返す
   ▼
-api/ezcraft/（使い道ごとの関数: 「勤務表の月を読む」「日の勤怠を書く」。SQL と、返事を models/ の型に直す所）
+server/ezcraft/（使い道ごとの関数: 「勤務表の月を読む」「日の勤怠を書く」。SQL と、返事を models/ の型に直す所）
   ▼
-api/ezcraft/session/（内部の口のクライアント。SQL を圧縮・暗号にして送る・返事の包みを確かめる）
+server/ezcraft/session/（内部の口のクライアント。SQL を圧縮・暗号にして送る・返事の包みを確かめる）
   │ ログインで受け取るもの: クッキー・CSRF の札・暗号の鍵（auth/ が持つ）
   ▼
 EZCraft の内部の口 ── DB（結合とトランザクションはサーバーで）
 ```
 
-- 画面と機能は SQL を知らない。表と列の名前・SQL は `api/ezcraft/` の使い道ごとの関数だけに置き（AGENTS.md の「返事の形は api の外に出さない」。
-  書くときも、機能は `models/` の形（`DayEntry`・`NewApply`・`ApplyChange` など）で渡し、列に直すのは api。`architecture-test` が見張る）、
-  送り方は `api/ezcraft/session/` だけが知る。機能は `*Source.ts` からそれを呼ぶ。
+- 画面と機能は SQL を知らない。表と列の名前・SQL は `server/ezcraft/` の使い道ごとの関数だけに置き（AGENTS.md の「返事の形は server の外に出さない」。
+  書くときも、機能は `models/` の形（`DayEntry`・`NewApply`・`ApplyChange` など）で渡し、列に直すのは server。`architecture-test` が見張る）、
+  送り方は `server/ezcraft/session/` だけが知る。機能は `*Source.ts` からそれを呼ぶ。
 - WebView・ページの JS・画面の定義（`/RunApp/initApp/`）は読まない。往復は DB への問い合わせだけになる。
 
 ## 内部の口（2026-12-08 にページの JS と通信から読んだ。資料はない）
@@ -50,7 +50,7 @@ EZCraft の内部の口 ── DB（結合とトランザクションはサー�
     人や画面で変わらない。読み取りはなくても通るが、ページと同じに付ける。ほかの値（開発者の画面の `USER`・`DEV`）は使わない。
   - `Referer`: サーバーは、どの実行画面（`/runapp/<アプリ>/<画面>/`）からの要求かを見る。ないと 500（本文は空）を返す
     （2026-12-08 に実行画面の中で、同じ読み取りを Referer ありとなしで送って確かめた）。アプリは、ページが同じ表を読んでいる画面を
-    `src/api/ezcraft/screens.ts` に書き、その URL を付ける。使う人が開ける画面と同じ所を言うだけで、権限はサーバーが決める。
+    `src/server/ezcraft/screens.ts` に書き、その URL を付ける。使う人が開ける画面と同じ所を言うだけで、権限はサーバーが決める。
 - 読むときの欄（`application/x-www-form-urlencoded`。ページの `Ajax.js` が SQL の欄 `sql` を `kei` に付け替える）:
   `transId=0`・`base64[target]=kei`・`base64[stringify]=false`・`authAccess=00`・`kei=<包んだ SQL>`。サーバーは `base64[target]` の欄を戻す。
 - 本文の包み方（読む SQL は `kei`、書く行は `ins_data` などの欄）:
@@ -100,12 +100,12 @@ EZCraft の内部の口 ── DB（結合とトランザクションはサー�
 
 - `modules/ezcraft-cipher`（自前の Expo の部品。iOS は CommonCrypto・Compression、Android は javax.crypto・java.util.zip）:
   PBKDF2-HMAC-SHA256、CryptoJS と同じ形の AES 暗号、raw deflate。`src/platform/` の 1 つの包みから呼び、部品がないとき（Expo Go）は `null` を返す。
-- `src/api/ezcraft/session/`
+- `src/server/ezcraft/session/`
   - 本文の包み方（圧縮 → base64 → 1 MiB ごとの暗号 → JSON の配列）。
-  - クライアント: `serverFetch`（`src/api/http.ts`）を使う。読む・書く・トランザクション、CSRF の札、ログインの切れ（401）、
+  - クライアント: `serverFetch`（`src/server/http.ts`）を使う。読む・書く・トランザクション、CSRF の札、ログインの切れ（401）、
     返事の包みの確かめ、誤りの型（ログインの切れ・サーバーの誤り・形の誤り・通信の誤り）。誤りの文は日本語で投げる。
   - SQL を組む部品: 値は決まった形に直して入れる（文字の連結で組まない）。テストで、値に `"`・`'`・`\`・`%` を入れても壊れないことを確かめる。
-  - 合言葉は `envlabel`・`_ver` ごとに作って覚える（`api/` の中のメモリと、端末の覚え書き）。CSRF の札と `envlabel`・`_ver` は、
+  - 合言葉は `envlabel`・`_ver` ごとに作って覚える（`server/` の中のメモリと、端末の覚え書き）。CSRF の札と `envlabel`・`_ver` は、
     ログインのあとに読むページ（`/main/`）の `<html>` から受け取る（今の `rememberCsrf` と同じ所）。
 - `src/models/` と、返事を型に直すときの確かめの決まった形（列がない・型が違う → 形の誤り）。新しい依存は足さない。
 - デモ: 各 `*Source.ts` が、デモのときは `src/demo/` のサンプルを返す決まった形。

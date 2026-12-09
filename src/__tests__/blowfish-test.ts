@@ -1,4 +1,4 @@
-import { PageBlowfish } from '../api/ezcraft/payslip/blowfish';
+import { PageBlowfish } from '../server/ezcraft/payslip/blowfish';
 
 describe('PageBlowfish（ページの明細の暗号と同じ物）', () => {
   it('ふつうの Blowfish の既知の値になる（鍵 0×8・平文 0 → 4EF997456198DD78）', () => {
