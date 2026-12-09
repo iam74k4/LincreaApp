@@ -1,4 +1,13 @@
-# Android で配る（準備はできている。まだ Google Play には出していない）
+# Android で配る（Google Play の内部テスト・クローズドテストで配る。一般には公開しない）
+
+iPhone の TestFlight にあたるのは、Google Play の「テスト」のトラック。このアプリは次の2つで配る（2026-12-10 に持ち主が決めた）:
+
+| トラック | API の名前 | 配れる人 | Google の審査 | 使い道 |
+|---|---|---|---|---|
+| 内部テスト | `internal` | 100 人まで（Play Console に書いたメール） | なし（数分で届く） | develop に入った版を、すぐ社内で試す |
+| クローズドテスト | `alpha` | メールの一覧・Google グループで決めた人 | あり | 広く社内に配る |
+
+テスターは、Play Console の「テスターを管理」の参加用リンクを開いて参加し、Play ストアからアプリを入れる（そのあとは自動で更新される）。
 
 iOS と同じコード（src/）で動く。端末ごとの違いは、決まった1か所ずつに閉じ込めてある（AGENTS.md の Rules）。
 Android のエミュレーター（Android 16・API 36）で、作って動かすところまでは確かめてある（下の「確かめたこと」）。
@@ -45,8 +54,13 @@ Google Play に出す前に、下の「Google Play に出す前にすること�
   - プルリクエスト: `build` … 作れるかだけを確かめる（デバッグ用の鍵。Secrets を使わない。20〜30 分ほど）
   - 手で始める（Actions →「Android の版を作る」→「Run workflow」で develop か hotfix/… を選ぶ）: `release` … チェック →
     アップロード鍵で署名した .aab を作る → デバッグ用の鍵・ちがう鍵で署名されていないかを確かめる → .aab を Actions の成果物（Artifacts）に 14 日残す
-    （ソースマップと R8 の対応表は、別の成果物に 90 日）。Google Play にはまだ自動では送らない。
-    リポジトリが Public なので、成果物は GitHub にログインしただれでも落とせる（中身はこのリポジトリのコードから作れるもので、鍵は入っていない）
+    （ソースマップと R8 の対応表は、別の成果物に 90 日）→ Google Play のテストのトラックに送る（送り先は「internal」「alpha」「none〔送らない〕」から選ぶ）
+  - develop に入ったとき: リポジトリの変数 `ANDROID_PLAY_AUTO` が `true` なら、上の `release` が動いて内部テストに送る（iPhone の TestFlight と同じ）。
+    `true` にするのは、下の「Google Play に出す前にすること」が済んでから
+  - 送るのは .github/android/upload-to-play.mjs（Node の組み込みだけで Google Play Developer API を呼ぶ。よその Action を鍵のそばで動かさない）。
+    テスターに見える版の説明は、コミットの1行目。Play Console でまだ一度も公開していないアプリは下書きしか置けないので、
+    そのときは下書きに置いて警告を出す（Play Console の「テスト」で手で公開する）
+  - リポジトリが Public のときは、成果物は GitHub にログインしただれでも落とせる（中身はこのリポジトリのコードから作れるもので、鍵は入っていない）
 
 ## Google Play に出す前にすること（持ち主がする）
 
@@ -68,17 +82,28 @@ Google Play に出す前に、下の「Google Play に出す前にすること�
    ```bash
    keytool -list -v -keystore ~/lincrea-upload.keystore -alias upload
    ```
-3. **.aab を作る**: Actions →「Android の版を作る」→「Run workflow」で develop を選ぶ。終わったら、実行のページの Artifacts から
+3. **Play Console の開発者アカウントを作る**（https://play.google.com/console 。登録料 25 ドル。本人確認がある）
+4. **.aab を作る**: Actions →「Android の版を作る」→「Run workflow」で develop を選び、送り先を **none** にする。終わったら、実行のページの Artifacts から
    `android-<versionCode>-<コミット>` を落とす（中身が app-release.aab）
-4. **Play Console に入れる**: アプリを作り（パッケージ名は上のもの）、「Play App Signing」を使う（Google が配る鍵を預かり、上の鍵はアップロード用になる）。
-   最初の .aab は「内部テスト」に手で入れる
-5. 送るのを自動にするなら（2回目から）: Google Cloud のサービスアカウントを Play Console に招き、その JSON を `google-play` の Secrets に足して、
-   android.yml の release の最後に「内部テストへ送る」手順を足す
+5. **Play Console に入れる**: アプリを作り（パッケージ名は上のもの）、「Play App Signing」を使う（Google が配る鍵を預かり、上の鍵はアップロード用になる）。
+   「テスト」→「内部テスト」で、テスターのメール（または Google グループ）を足し、最初の .aab を手で入れて公開する
+   （Google Play は、最初の1回を Play Console から入れる決まり。API ではアプリを作れない）
+6. **送るのを自動にする**（2回目から）:
+   1. Google Cloud のプロジェクトで「Google Play Android Developer API」を有効にし、サービスアカウントを作って、鍵（JSON）を作る
+   2. Play Console の「ユーザーと権限」でサービスアカウントのメールを招き、このアプリだけに「テスト トラックへのリリース」
+      （と、クローズドテストに送るなら同じくクローズドテストの）権限を付ける。本番への公開の権限は付けない
+   3. JSON の中身を、GitHub の Environment `google-play` の Secret `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` に入れる（ファイルはそのあと消す）
+   4. Actions →「Android の版を作る」→「Run workflow」で、送り先 internal で1回送って、Play Console に届くのを確かめる
+   5. develop に入るたびに送るなら、リポジトリの変数（Settings → Secrets and variables → Actions → Variables）に `ANDROID_PLAY_AUTO` = `true` を入れる
+7. **クローズドテスト**: Play Console の「クローズドテスト」でトラック（はじめからある「Alpha」）にテスターを足す。送るときは「Run workflow」で送り先 alpha を選ぶ
+   （クローズドテストの版は Google の審査を通ってから届く）
 
 ### Google Play の決まり
 
-- 社内の人だけに配るなら、Managed Google Play の「限定公開アプリ（private app）」が合う（一般の公開はしない）
-- 個人の開発者アカウントで一般に公開するには、12 人以上・14 日以上の「クローズドテスト」が先に要る
+- 内部テスト・クローズドテストは、Play Console で決めた人にだけ届く（一般の Play ストアには出ない）
+- 内部テストは 100 人まで。それより多い人に配るときは、クローズドテストにする（テスターは Google グループでまとめると楽）
+- 個人の開発者アカウントで本番（一般）に公開するには、12 人以上・14 日以上の「クローズドテスト」が先に要る（いまは本番に出す予定はない）
+- 会社の端末の管理（MDM）で配るなら、Managed Google Play の「限定公開アプリ（private app）」もある
 - 「データ セーフティ」の回答: 歩数（「健康とフィットネス」）を会社のサーバーに送る（Walk the Talk）。名前と結びつく。アプリの機能のため。
   プライバシーポリシーの URL も要る
 - **ヘルスコネクトの「プライバシー ポリシー」の画面**: ヘルスコネクトの許可の画面の「privacy policy」は、アプリの
