@@ -73,6 +73,7 @@ function makeSkinScript(appId: string): string {
   ${FIT_JS}
   ${DARK_JS}
   ${REVEAL_JS}
+  ${DIRTY_JS}
   ${CHECK_JS}
 })();
 true;
@@ -166,11 +167,50 @@ const CHECK_JS = `
 `;
 
 /**
+ * 端末の文字の大きさ（fontScale）から、ページの文字の大きさ（%）を決める。
+ * 大きくするのは文字だけで、EZCraft の部品（見出しの幅・欄の位置）は大きくならない。112%（iPhone の文字の大きさの
+ * 標準から2段上）までなら、どの画面も欄からはみ出さない。124%（3段上）では、勤怠実績登録の「勤務体系」・
+ * 有給休暇申請の「休暇取得日」や付与数の数字が、隣に重なった（2026-12-09）。そこで 112% までにする。
+ * 小さくする設定は、そのまま映す（85% まで）
+ */
+export function textScalePercent(fontScale: number): number {
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  return Math.round(Math.min(Math.max(scale, 0.85), 1.12) * 100);
+}
+
+/**
+ * ページの文字の大きさを percent（%）にする。開いたまま設定が変わったときも、同じスクリプトを入れ直す。
+ * adjustText: ページの CSS で文字を大きくするか（iPhone。Android は WebView の textZoom で大きくする。src/platform/webText.ts）。
+ * どちらの端末も、大きさを CSS の変数 --myapp-text-scale（1.12 など）で伝える。文字は大きくなっても部品の箱は大きくならないので、
+ * 文字のすぐ右に置いた部品（ⓘ など）は、この変数でずらす（layout.ts の textScaled）
+ */
+export function textScaleJs(percent: number, adjustText: boolean): string {
+  const scale = Math.round(percent) / 100;
+  const css = adjustText ? `html,body{-webkit-text-size-adjust:${Math.round(percent)}% !important}` : '';
+  return `(function () {
+  document.documentElement.style.setProperty('--myapp-text-scale', '${scale}');
+  var style = document.getElementById('myapp-text-scale');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'myapp-text-scale';
+    (document.head || document.documentElement).appendChild(style);
+  }
+  style.textContent = ${JSON.stringify(css)};
+})();
+`;
+}
+
+/**
  * ページが動き出す前に入れる。整える前の EZCraft の見た目（白い地・パソコン向けの並び）が一瞬見えないように、
  * 地の色だけ先に塗り、中身は隠しておく（整ったら REVEAL_JS が見せる）。background はアプリの地の色
  */
-export function bootJs(background: string): string {
-  const css = `html{background:${background} !important}html.myapp-booting body{visibility:hidden !important}`;
+export function bootJs(background: { light: string; dark: string }): string {
+  // 地の色は、ライトとダークの両方を入れて、ページの側で切り替える。開いたときの色だけを入れると、ページを開いたまま
+  // ダークからライトに切り替えたとき、一覧の下地が黒いまま残っていた（読み直すまで直らない。2026-12-08）
+  const css =
+    `html{background:${background.light} !important}` +
+    `@media (prefers-color-scheme: dark){html{background:${background.dark} !important}}` +
+    'html.myapp-booting body{visibility:hidden !important}';
   return `(function () {
   var root = document.documentElement;
   root.classList.add('myapp-booting');
@@ -220,6 +260,57 @@ true;
 
 /** 隠していたページを、すぐに見せる（REVEAL_JS の合図が来ないときに、アプリから使う） */
 export const SHOW_PAGE_JS = "document.documentElement.classList.remove('myapp-booting'); true;";
+
+// ---------------------------------------------------------------------------
+// 入力したか: 保存する画面（下に保存のボタンを並べる画面。CONFIG.bottomBars）の欄を、使う人が変えたら、アプリに知らせる。
+// アプリは、保存しないまま戻ろうとしたときに、入力を捨ててよいか聞く（EzcraftWebView.tsx の dirty）。
+// 数えるのは、使う人の入力（isTrusted）と、使う人が触ってすぐに、このアプリの部品（時刻のダイヤル・日付の候補・
+// プロジェクトの選択など）が書き込んだ値。開いたときにページやこのアプリが入れておく値（既定の時刻など）は数えない。
+// 保存できたら（myapp-saved）と、変えた欄がどれも見えなくなったら（保存しないで閉じたシートの欄。Walk the Talk の歩数入力）、
+// 入力していない状態に戻す
+// ---------------------------------------------------------------------------
+export const DIRTY_JS = `
+  (function () {
+    var forms = Object.keys(CONFIG.bottomBars || {});
+    if (!forms.length || !window.ReactNativeWebView) return;
+    var dirty = false;
+    var touchedAt = 0;
+    var edited = []; // 変えた欄。どれも画面から消えたら（保存しないでダイアログを閉じた）、入力していない状態に戻す
+    var watch = null;
+    function send(on) {
+      if (dirty === on) return;
+      dirty = on;
+      try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'dirty', on: on })); } catch (e) {}
+      if (!on) edited = [];
+      if (on && !watch) watch = setInterval(stillShown, 1000);
+      if (!on && watch) { clearInterval(watch); watch = null; }
+    }
+    function stillShown() {
+      edited = edited.filter(function (el) { return el.isConnected && el.getClientRects().length > 0; });
+      if (!edited.length) send(false);
+    }
+    function inForm(el) {
+      if (!el || !el.closest) return false;
+      for (var i = 0; i < forms.length; i++) if (el.closest('#' + forms[i])) return true;
+      return false;
+    }
+    function touched(e) { if (e.isTrusted !== false) touchedAt = Date.now(); }
+    ['touchstart', 'touchmove', 'touchend', 'mousedown', 'click', 'keydown'].forEach(function (type) {
+      document.addEventListener(type, touched, true);
+    });
+    function changed(e) {
+      var el = e.target;
+      if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.type === 'hidden') return;
+      if (!inForm(el)) return;
+      if (e.isTrusted === false && Date.now() - touchedAt > 1500) return;
+      if (edited.indexOf(el) < 0) edited.push(el);
+      send(true);
+    }
+    document.addEventListener('input', changed, true);
+    document.addEventListener('change', changed, true);
+    window.addEventListener('myapp-saved', function () { send(false); });
+  })();
+`;
 
 // ---------------------------------------------------------------------------
 // 整ってから見せる: EZCraft が画面を描き、こちらが一度整え直し（並べ直し・色）、読み込み中の表示が消えて
@@ -1369,14 +1460,32 @@ export const DARK_JS = `
   // 中身が変わるたびに、少し（0.06 秒）まとめてから整え直す（続けて描き直されるあいだに、何度も整え直さないように）。
   // 打っているあいだ（最後に打ってから 0.4 秒以内）は、打ち終わるまで（0.25 秒）待ってからにする。
   // 1文字ごとに整え直すと、打つのが重くなる（整え直しは iPhone で 1回 10〜45ms ほど。2026-11-21 に測った）
+  // アプリが欄に書き込んだあと（月の ‹ › で検索し直す。3 秒のあいだ）に描き直しが続くとき（検索の結果が少しずつ入る）は、
+  // 待ち直し続けて整えるのが遅れないよう、最初の変化から 0.3 秒たったら、続いていても一度整える（新しい月の結果が、
+  // 見出しの書き換えや空の欄の片づけの前の姿で 0.5 秒ほど見えていた。2026-12-09）。
+  // ページを開いたとき・タブを替えたときは、これまでどおり描き終わるのを待つ。描きかけで整えると、一度しか整えない所
+  // （timsSkin.ts の reflowSearch など）が欠けたまま残り、REVEAL_JS が描きかけのページを見せるおそれがあるため。
+  // ページを見せる前（myapp-booting）も待つ
   var typedAt = 0;
+  var appWroteAt = 0;
+  var pendingSince = 0;
+  function restyleDelay(now) {
+    if (now - typedAt < 400) return 250;
+    if (now - appWroteAt < 3000 && !root.classList.contains('myapp-booting')) return Math.max(0, Math.min(60, pendingSince + 300 - now));
+    return 60;
+  }
   function update() {
+    var now = Date.now();
+    if (!restylePending || !pendingSince) pendingSince = now;
     restylePending = true;
     clearTimeout(timer);
-    timer = setTimeout(restyle, Date.now() - typedAt < 400 ? 250 : 60);
+    timer = setTimeout(restyle, restyleDelay(now));
   }
-  function typed() {
-    typedAt = Date.now();
+  // 人が打ったときだけ「打っている」とみなす。アプリが欄に書き込んだ（isTrusted が false）ときは、打ち終わりを待たず、
+  // 続けて入る検索の結果を早めに整える
+  function typed(e) {
+    if (e.isTrusted === false) appWroteAt = Date.now();
+    else typedAt = Date.now();
     update();
   }
   // すぐに整え直す。描き直した一覧を、整える前の見た目で一度も見せたくないときに使う（bridgeJs.ts の childClosedJs）

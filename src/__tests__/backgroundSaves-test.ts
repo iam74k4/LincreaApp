@@ -9,6 +9,7 @@ import {
   moveSaveToBackground,
   onBackgroundSaveDone,
   resetSaves,
+  restoreSaves,
   savesSnapshot,
   savingElsewhere,
   noteScreenPage,
@@ -172,6 +173,45 @@ describe('見てもらう前の失敗の知らせは、別の保存の知らせ�
     beginSave('dtl-2', '残業申請', '保存しています（0/9）', '申請', null);
     moveSaveToBackground('dtl-2', 'list-1');
     resetSaves();
+    expect(savesSnapshot()).toMatchObject({ current: null, banner: null, pending: [] });
+    restoreSaves('u1');
+    expect(savesSnapshot()).toMatchObject({ banner: null, pending: [] });
+  });
+
+  test('ログインが切れて戻ったときは、まだ見ていない失敗を預かり、同じ人がログインし直したら古い順に出す', () => {
+    failFirst();
+    beginSave('dtl-2', '残業申請', '保存しています（0/9）', '申請', null);
+    moveSaveToBackground('dtl-2', 'list-1');
+    endSave('dtl-2', false, { error: null, reopen });
+    resetSaves('u1');
+    // ログイン画面では出さない
+    expect(savesSnapshot()).toMatchObject({ current: null, banner: null, pending: [] });
+    restoreSaves('u1');
+    expect(savesSnapshot().banner).toMatchObject({ id: 'dtl-2', state: 'failed', reopen });
+    expect(savesSnapshot().pending.map((p) => p.id)).toEqual(['dtl-1']);
+    // 出したら、預かりは空になる（もう一度ログインしても、二重に出さない）
+    dismissBanner();
+    dismissBanner();
+    restoreSaves('u1');
+    expect(savesSnapshot().banner).toBeNull();
+  });
+
+  test('預かった結果は、別の人がログインしたら捨てる', () => {
+    failFirst();
+    resetSaves('u1');
+    restoreSaves('u2');
+    expect(savesSnapshot().banner).toBeNull();
+    restoreSaves('u1');
+    expect(savesSnapshot().banner).toBeNull();
+  });
+
+  test('保存中のものと、ボタンのない成功は預からない', () => {
+    beginSave('dtl-1', '勤怠実績登録', '保存しています（0/9）', '登録', null);
+    moveSaveToBackground('dtl-1', 'list-1');
+    endSave('dtl-1', true);
+    beginSave('dtl-2', '勤怠実績登録', '保存しています（0/9）', '登録', null);
+    resetSaves('u1');
+    restoreSaves('u1');
     expect(savesSnapshot()).toMatchObject({ current: null, banner: null, pending: [] });
   });
 });

@@ -6,8 +6,9 @@ import { clockOf } from '../core/clock';
 
 /** ログインが切れている（サーバーにログイン画面へ戻された）ときの失敗 */
 export class SessionExpiredError extends Error {
-  constructor() {
-    super('ログインの有効期限が切れました。もう一度ログインしてください。');
+  /** message: 画面に出す文（Face ID で入り直せなかったときは、その理由。src/session/SessionContext.tsx） */
+  constructor(message = 'ログインの有効期限が切れました。もう一度ログインしてください。') {
+    super(message);
   }
 }
 

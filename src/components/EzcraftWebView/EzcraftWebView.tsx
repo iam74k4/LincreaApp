@@ -8,7 +8,7 @@
 //                開いた元の App.data と、画面に渡す引数も渡す（src/webview/page/bridgeJs.ts の 2）
 //   - その場で申請: ページが知らせた申請の画面を、シートで重ねる（src/webview/page/bridgeJs.ts の 7・src/shortcuts/openShortcut.ts）
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, Stack, useFocusEffect, useNavigation, usePreventRemove, useRoute } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
@@ -21,11 +21,12 @@ import { Icon } from '../../platform/icons';
 import { depositLaunch } from '../../shortcuts/launch';
 import { advanceApplyQueue, applyQueueActive, openApplication, startApplyQueue, stopApplyQueue } from '../../shortcuts/openShortcut';
 import { useSession } from '../../session/SessionContext';
-import { useColors } from '../../core/theme';
+import { BACKGROUNDS, useColors } from '../../core/theme';
 import { GlassButton } from '../GlassButton';
 import { SaveProgress } from '../SaveProgress';
 import { isSensitiveApp, usePrivacyScreen } from '../usePrivacyScreen';
 import { holdBackgroundTime } from '../../platform/backgroundTime';
+import { PAGE_TEXT_BY_CSS } from '../../platform/webText';
 import { confirmOpenOutside } from './openOutside';
 import { receivePageFile } from './receivePageFile';
 import { usePayslipPassword } from './usePayslipPassword';
@@ -40,20 +41,23 @@ import {
   joinScripts,
   NET_TRACE_JS,
   openerStubJs,
+  PERF_REPORT_JS,
   prefillJs,
   restoreScrollJs,
   safeAreaJs,
   SAVE_WATCH_JS,
   stepsReplyJs,
 } from '../../webview/page/bridgeJs';
-import { bootJs, buildSkinScript, SHOW_PAGE_JS } from '../../webview/page/ezcraftSkin';
+import { bootJs, buildSkinScript, SHOW_PAGE_JS, textScaleJs, textScalePercent } from '../../webview/page/ezcraftSkin';
 import { describeLoadError, isIgnorableLoadError, type LoadFailure } from '../../webview/loadErrors';
 import { CAN_PARK, Parkable } from '../SavePark';
 import { appDataKeyOfUrl, rememberAppData } from '../../webview/appDataCache';
 import { depositHandoff, type Handoff } from '../../webview/handoff';
-import { initAppJs, refModeJs } from '../../webview/page/initApp';
+import { initAppJs, PASSPHRASE_KEEP_JS, refModeJs } from '../../webview/page/initApp';
 import { isServerUrl, leavesForOtherApp, mayNavigate, onlyHashChanged, resolveTarget, runappOf, trustedSenderApp } from '../../webview/origin';
 import { initAppFormOfUrl, recallInitApp, rememberInitApp } from '../../webview/initAppCache';
+import { queryPlanJs } from '../../webview/page/queryPlan';
+import { recallQueryPlan, rememberQueryPlan } from '../../webview/queryPlanCache';
 import { recallRefModes, rememberRefMode } from '../../webview/refModeCache';
 import {
   attachApply,
@@ -71,6 +75,7 @@ import {
 } from '../../webview/backgroundSaves';
 import { SAVE_OUTCOME_UNKNOWN, SAVE_OUTCOME_UNKNOWN_HERE } from '../../webview/saveErrors';
 import { clockOf } from '../../core/clock';
+import { describePagePerf, type PerfMarks } from '../../webview/screenTiming';
 import { describeNet, describeSave, loadSaveSizes, rememberSaveSize, saveKey, saveSizeOf, savingText, type SaveSize } from '../../webview/saveSizes';
 import { noteClosedByPage, noteWrite, takeChildResult, writeCount } from '../../webview/writes';
 
@@ -101,6 +106,8 @@ const APPLY_DELAY_MS = 700;
 const ALL_URLS = ['*'];
 // 戻ってきた画面に、データだけの読み直しを頼んでから、返事を待つ長さ（来なければ、丸ごと読み直す）
 const REFRESH_REPLY_MS = 1500;
+/** 開発中だけ: ページが整ってから、時間の内訳を集めるまで（整ったあとに続く読み込みも数える。src/webview/screenTiming.ts） */
+const PERF_SETTLE_MS = 1500;
 // 保存の途中で戻ろうとしたとき、保存が終わってから、ページが自分で閉じるのを待つ長さ（閉じなければ、アプリが戻る）
 const BACK_AFTER_SAVE_MS = 800;
 // 裏で続けた保存が終わってから、ページが自分で閉じるのを待つ長さ（閉じなければ、アプリが片づける）。
@@ -156,6 +163,8 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
   const { session, signOut, reauthenticate } = useSession();
   const c = useColors();
   const insets = useSafeAreaInsets(); // 画面の下の、ホームに戻るバーの高さ。ページの下に固定するものを、その上に置く
+  // 端末の文字の大きさの設定を、ページの文字にも映す（112% まで。src/platform/webText.ts）
+  const textPercent = textScalePercent(useWindowDimensions().fontScale);
   const expiredShown = useRef(false);
   const openedChild = useRef(false);
   // 書き込みの回数（この画面のぶんを除く）。重ねて開いた画面から戻ったとき、増えていたら読み直す
@@ -182,12 +191,18 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
   const screenParams = handoff?.params && handoff.params !== '{}' && handoff.params !== 'null' ? handoff.params : '';
   const screenPage = `${uri.toLowerCase()}${screenParams ? `|${screenParams}` : ''}`;
   const loadedAt = useRef(0); // ページを読み終えた時刻（裏の保存の途中に読んだかを見る）
+  // 開発中だけ: 画面を開くまでの時間の内訳を測る（src/webview/screenTiming.ts）。画面を置いた・読み込みを始めた・整った時刻
+  const [mountedAt] = useState(() => Date.now());
+  const perfMarks = useRef<PerfMarks & { reported: boolean }>({ mountAt: mountedAt, loadStartAt: 0, readyAt: 0, reported: false });
   // この画面の定義（initApp）の控え。あれば、ページは読まずにこれを使う（src/webview/initAppCache.ts）。
   // 開いたとき（と読み直すとき）に決めて、そのあいだは変えない（変えると、ページに入れるスクリプトが入れ替わる）
   const [initApp, setInitApp] = useState(() => cachedInitApp(uri));
   // ログインした人の「参照モード」の返事の控え（src/webview/refModeCache.ts）。開いたとき（と読み直すとき）に決める。
   // 渡すのは、この画面のアプリのページが控えたものだけ（runapp でない画面には渡さない）
   const [refModes, setRefModes] = useState(() => recallRefModes(screenApp));
+  // 前にこの画面を（同じ引数で）開いたときに、ページが出した SQL の並び。ページは、これを先にまとめて問い合わせる
+  // （src/webview/queryPlanCache.ts）。開いたとき（と読み直すとき）に決める
+  const [queryPlan, setQueryPlan] = useState(() => recallQueryPlan(screenPage));
   // ページが整ったか。整うまでは中身を隠し（bootJs）、読み込み中の印を出しておく（整える前の見た目が一瞬見えないように）
   const [shown, setShown] = useState(false);
   // ページを読み込めなかったときに出す文（通信できない・サーバーが答えない）。「もう一度読み込む」で消す
@@ -292,6 +307,33 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
   // ここで止めるのは、それ以外の戻り方（ページの中から閉じるなど）
   const busy = saving !== null || waitingSave;
   const allowSaveRemove = usePreventRemove(busy, leaveDuringSave);
+  // 保存する画面の欄に入力した（ページが dirty で知らせる。src/webview/page/ezcraftSkin.ts の DIRTY_JS）。
+  // 保存しないまま戻ろうとしたら（‹・スワイプ・Android の戻る・シートを下げる）、入力を捨ててよいか聞く。
+  // 黙って戻ると、入れた時刻などが何も言わずに消えていた。保存のあいだとダイアログが開いているあいだは、上の2つが受け持つ。
+  // ページが自分で閉じた（保存のあと・ページの「キャンセル」）ときは聞かない（下の close と、ref で見る）
+  const [dirty, setDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  const markDirty = useCallback((on: boolean) => {
+    dirtyRef.current = on;
+    setDirty(on);
+  }, []);
+  usePreventRemove(dirty && !busy && !modalOpen, ({ repeat }) => {
+    if (!dirtyRef.current) {
+      repeat();
+      return;
+    }
+    Alert.alert('入力を捨てて戻りますか？', 'まだ保存していません。戻ると、入力した内容は消えます。', [
+      { text: '入力を続ける', style: 'cancel' },
+      {
+        text: '捨てて戻る',
+        style: 'destructive',
+        onPress: () => {
+          markDirty(false);
+          repeat();
+        },
+      },
+    ]);
+  });
   // 保存のあいだにアプリが裏に回っても、少しのあいだ保存を続けられるよう、端末に頼む（src/platform/backgroundTime.ts）
   // 裏に回した画面は、保存が終わってからページが閉じるのを待つあいだ（最大 10 秒）も、サーバーとやりとりしているので続ける
   const isSaving = saving !== null;
@@ -407,9 +449,23 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
     // completeBackground は、そのときの画面の重なりを読むので、最新のものでなくてよい
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savingLastAt, updateSaving, routeKey]);
-  const finishSave = (end: { ok: boolean; steps: number; writes: number; ms: number }) => {
+  const finishSave = (end: { ok: boolean; unknown: boolean; steps: number; writes: number; ms: number }) => {
     const run = savingRef.current;
     updateSaving(null);
+    // 確定を送ったが返事が来なかった（電波が切れた。bridgeJs.ts の unknown）: できたかどうか分からないと知らせる。
+    // 「取り消された」と言うと、入れ直して二重になりうる（返事が止まって見張りをやめたときと同じ知らせ）
+    if (end.unknown) {
+      userClosing.current = false;
+      if (inBackground.current) completeBackground(false, true);
+      else {
+        endSave(routeKey, false);
+        if (run) {
+          saveResultHaptic(false);
+          Alert.alert(SAVE_OUTCOME_UNKNOWN_HERE.title, SAVE_OUTCOME_UNKNOWN_HERE.message);
+        }
+      }
+      return;
+    }
     // 保存に失敗した: シートは閉じずに残る（ページが出したエラーを見て、直してもらう）。閉じようとしたしるしは外す
     if (!end.ok) userClosing.current = false;
     if (run) {
@@ -488,6 +544,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
   // ページが閉じた（登録のあと EZCraft が画面を閉じた）。待っている申請があれば、戻ってから開く。
   // まとめて申請の途中で、このシートで申請して閉じたのなら、次の1件を開く（src/shortcuts/openShortcut.ts）
   const close = () => {
+    dirtyRef.current = false; // ページが自分で閉じる: 入力を捨ててよいかは聞かない（上の usePreventRemove）
     const waiting = pendingApply.current;
     if (waiting) {
       clearTimeout(waiting.timer);
@@ -557,8 +614,9 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
     setShown(false);
     setInitApp(cachedInitApp(uri));
     setRefModes(recallRefModes(screenApp));
+    setQueryPlan(recallQueryPlan(screenPage));
     setReloadKey((k) => k + 1);
-  }, [uri, screenApp]);
+  }, [uri, screenApp, screenPage]);
   // データだけの読み直しを頼んで、返事を待っているあいだのタイマー（返事がなければ、丸ごと読み直す）
   const refreshWait = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -727,25 +785,40 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
 
   // ログインが切れた（ログイン画面に飛ばされた・401 が返った）。Face ID で入り直せたら、この画面を読み直して続ける。
   // できなければ、アプリ側もログアウトして、ログイン画面に戻す
+  // 入り直してすぐ、また切れた（Face ID では入れたのに、この画面ではログインが通らない）ときは、Face ID を出し続けないように止める。
+  // 止めたら「開けませんでした」と「もう一度読み込む」を出す。押したら、もう一度だけ入り直す（押すたびに Face ID は1回まで）
+  const reauthedAt = useRef(0);
   const handleExpired = () => {
     if (expiredShown.current) return;
     expiredShown.current = true;
     setShown(false); // EZCraft のログイン画面や 401 のページは見せない（読み込み中の印を出しておく）
+    if (Date.now() - reauthedAt.current < REAUTH_AGAIN_MS) {
+      reauthedAt.current = 0;
+      expiredShown.current = false;
+      setLaunching(false);
+      setFailure({
+        icon: 'error-filled',
+        title: 'この画面を開けませんでした',
+        message: 'ログインし直しても、EZCraft がこの画面を開きませんでした。少し待ってから、もう一度読み込んでください。',
+      });
+      return;
+    }
     reauthenticate().then((result) => {
-      if (result === 'ok') {
+      if (result.status === 'ok') {
         expiredShown.current = false;
+        reauthedAt.current = Date.now();
         reloadPage();
         return;
       }
       // 入り直すときにつながらなかっただけなら、ログインのまま「つながっていません」と「もう一度読み込む」を出す
       // （読み込み直したときにまだ切れていれば、もう一度ここに来る）
-      if (result === 'offline') {
+      if (result.status === 'offline') {
         expiredShown.current = false;
         setLaunching(false);
         setFailure(describeLoadError(-1009));
         return;
       }
-      Alert.alert('ログインが切れました', 'もう一度ログインしてください。');
+      Alert.alert('ログインが切れました', result.message);
       signOut();
     });
   };
@@ -841,16 +914,26 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
       joinScripts([
         // 開発中だけ: ページの通信を1回ずつ Metro のログに出す（保存の遅さを調べるため。src/webview/page/bridgeJs.ts の NET_TRACE_JS）
         __DEV__ ? NET_TRACE_JS : '',
-        bootJs(background),
+        bootJs(BACKGROUNDS),
+        textScaleJs(textPercent, PAGE_TEXT_BY_CSS),
         HISTORY_WATCH_JS,
         openerStubJs(handoff),
         prefillJs(prefill),
         initAppJs(initApp),
+        PASSPHRASE_KEEP_JS,
         refModeJs(refModes),
+        queryPlanJs(queryPlan),
         healthFlagJs(HEALTH, healthSourceName()),
       ]),
-    [background, handoff, prefill, initApp, refModes],
+    [handoff, prefill, initApp, refModes, queryPlan, textPercent],
   );
+  // 開いたまま文字の大きさの設定を変えたとき（設定から戻ってきたとき）は、読み直さずに、いまのページに入れ直す
+  const textPercentShown = useRef(textPercent);
+  useEffect(() => {
+    if (textPercentShown.current === textPercent) return;
+    textPercentShown.current = textPercent;
+    webRef.current?.injectJavaScript(textScaleJs(textPercent, PAGE_TEXT_BY_CSS));
+  }, [textPercent]);
   const firstStep = autoClick && autoClick.steps.length > 0 ? autoClick.steps[0] : null;
   const readyKey = autoClick?.ready ?? '';
   const afterLoadJs = useMemo(
@@ -887,6 +970,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
           bounces={false}
           overScrollMode="never"
           injectedJavaScriptBeforeContentLoaded={beforeLoadJs}
+          textZoom={textPercent} // Android: ページの文字の大きさ（iPhone では使われない。src/platform/webText.ts）
           injectedJavaScript={afterLoadJs}
           // iOS では onMessage を渡さないと injectedJavaScript が実行されない（react-native-webview の既知の動き）
           // 画面全体は、会社のサイトのページだけを出す。ほかのサイトへのリンクは、アプリの外（Safari）で開く
@@ -922,9 +1006,19 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
             if (message?.type === 'ready') {
               setShown(true);
               payslipPassword.onPageReady();
+              // 開発中だけ: 整うまでの時間の内訳を出す。整ったあとに続く読み込みも数えるため、少し待ってから集める
+              if (__DEV__ && perfMarks.current.readyAt === 0) {
+                perfMarks.current.readyAt = Date.now();
+                setTimeout(() => webRef.current?.injectJavaScript(PERF_REPORT_JS), PERF_SETTLE_MS);
+              }
+            }
+            if (message?.type === 'perf' && __DEV__ && !perfMarks.current.reported) {
+              perfMarks.current.reported = true;
+              console.log(describePagePerf(message, perfMarks.current, heading || title || pageTitle || uri));
             }
             if (message?.type === 'pwFaceId') payslipPassword.fillPassword();
             if (message?.type === 'pwTyped') payslipPassword.notePasswordTyped(message.value);
+            if (message?.type === 'dirty') markDirty(message.on);
             if (message?.type === 'modal') {
               setModalOpen(message.open);
               // 保存の途中でページが開いた確かめのダイアログ（残業申請の「承認者確認フォーム」など）に答えた:
@@ -1028,6 +1122,9 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
             if (message?.type === 'refMode' && trustedApp) {
               rememberRefMode(trustedApp, message.key, { text: message.text, type: message.contentType });
             }
+            // 開いたときに出た SQL の並び。この画面のページ（開いた URL と同じ画面）が知らせたものだけ覚える
+            // （同じアプリのほかの画面へ移ったあとの並びを、この画面のものとして覚えないように）
+            if (message?.type === 'queryPlan' && trustedApp && sameForm(uri, e.nativeEvent.url)) rememberQueryPlan(screenPage, message.sqls);
             if (message?.type === 'initApp' && trustedApp && message.app.toLowerCase() === trustedApp.toLowerCase()) {
               rememberInitApp({ app: message.app, form: message.form }, message.id, message.text);
             }
@@ -1052,20 +1149,32 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
               docUrl.current = url;
               return;
             }
+            // 開発中だけ: 測り終えた画面がページを読み直したら、そこから測り直す
+            if (__DEV__) {
+              const marks = perfMarks.current;
+              if (marks.reported) perfMarks.current = { mountAt: Date.now(), loadStartAt: Date.now(), readyAt: 0, reported: false };
+              else if (marks.loadStartAt === 0) marks.loadStartAt = Date.now();
+            }
             if (loadReset.current) clearTimeout(loadReset.current.timer);
             loadReset.current = {
               url,
               timer: setTimeout(() => {
                 loadReset.current = null;
-                // 読み直したら、ダイアログは閉じていて、保存も終わっている（保存の途中なら、切れている）
+                // 読み直したら、ダイアログは閉じていて、保存も終わっている（保存の途中なら、切れている）。入力も残っていない
                 setModalOpen(false);
+                markDirty(false);
                 setWaitingSave(false);
                 userClosing.current = false; // 読み直したページは、閉じようとしていた保存の続きではない
                 if (savingRef.current) {
                   updateSaving(null);
-                  // 確定（commit）まで届いていたかもしれないので、結果が分からなかったとして片づける
+                  // 確定（commit）まで届いていたかもしれないので、結果が分からなかったとして片づける。
+                  // 見えている画面でも、覆いが黙って消えると、できたのか分からず押し直して二重になる（返事が止まったときと同じ知らせ）
                   if (inBackground.current) completeBackground(false, true);
-                  else endSave(routeKey, false);
+                  else {
+                    endSave(routeKey, false);
+                    saveResultHaptic(false);
+                    Alert.alert(SAVE_OUTCOME_UNKNOWN_HERE.title, SAVE_OUTCOME_UNKNOWN_HERE.message);
+                  }
                 }
               }, SAME_DOC_WAIT_MS),
             };
@@ -1177,6 +1286,9 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
   );
 }
 
+/** Face ID で入り直してから、これより早くまた切れたら、入り直しても開けない画面とみなす（Face ID を出し続けない） */
+const REAUTH_AGAIN_MS = 60_000;
+
 /** 端末の歩数の記録から歩数を読めるか（開発ビルドで、ヘルスケア・ヘルスコネクトが使える端末） */
 const HEALTH = healthAvailable();
 
@@ -1229,6 +1341,13 @@ const styles = StyleSheet.create({
  */
 function saveResultHaptic(ok: boolean): void {
   Haptics.notificationAsync(ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => {});
+}
+
+/** 2つの URL が、同じアプリの同じ画面（/runapp/<アプリ>/<画面>/）か */
+function sameForm(a: string, b: string): boolean {
+  const x = runappOf(a);
+  const y = runappOf(b);
+  return !!x && !!y && x.app.toLowerCase() === y.app.toLowerCase() && x.form.toLowerCase() === y.form.toLowerCase();
 }
 
 /** この URL の画面の定義の控え（なければ null） */

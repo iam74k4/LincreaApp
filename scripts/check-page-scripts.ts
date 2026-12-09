@@ -14,7 +14,7 @@
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 import { APP_SKINS } from '../src/webview/page/appStyles';
-import { bootJs, buildSkinScript, SHOW_PAGE_JS } from '../src/webview/page/ezcraftSkin';
+import { bootJs, buildSkinScript, SHOW_PAGE_JS, textScaleJs } from '../src/webview/page/ezcraftSkin';
 import {
   autoClickJs,
   BRIDGE_JS,
@@ -23,13 +23,15 @@ import {
   joinScripts,
   NET_TRACE_JS,
   openerStubJs,
+  PERF_REPORT_JS,
   prefillJs,
   restoreScrollJs,
   safeAreaJs,
   SAVE_WATCH_JS,
   stepsReplyJs,
 } from '../src/webview/page/bridgeJs';
-import { initAppJs, refModeJs } from '../src/webview/page/initApp';
+import { initAppJs, PASSPHRASE_KEEP_JS, refModeJs } from '../src/webview/page/initApp';
+import { queryPlanJs } from '../src/webview/page/queryPlan';
 
 // \ が落ちた正規表現によくある形（前の文字が \ でない d{ や s* など）
 const LOST_ESCAPE = /[^\\a-zA-Z](?:d\{\d|d\+\)|s\*\[|d日)|\|d\+\)|\^d\{|\^s\*|\(d\{|[^\\]s\*\$|[^\\]s\+\/|\[s\]/g;
@@ -43,9 +45,15 @@ const scripts: [string, string][] = [
   ['bridge', BRIDGE_JS],
   ['save-watch', SAVE_WATCH_JS],
   ['net-trace', NET_TRACE_JS],
-  ['boot', bootJs('#ffffff')],
+  ['perf-report', PERF_REPORT_JS],
+  ['boot', bootJs({ light: '#F2F2F7', dark: '#000000' })],
+  ['textScale', textScaleJs(112, true)],
+  ['textScale（Android）', textScaleJs(112, false)],
   ['show-page', SHOW_PAGE_JS],
   ['initApp（控えなし）', initAppJs(null)],
+  ['passphrase', PASSPHRASE_KEEP_JS],
+  ['queryPlan（並びなし）', queryPlanJs(null)],
+  ['queryPlan（並びあり）', queryPlanJs(['SELECT * FROM t WHERE a = "</script>"', "select 1"])],
   ['refMode（控えなし）', refModeJs({})],
   ['refMode（控えあり）', refModeJs({ 'POST appId=L_Tims': { text: '{"refMode":"0"}', type: 'application/json; charset=utf-8' } })],
   ['initApp（控えあり）', initAppJs({ app: 'L_Tims', form: 'frmAttendance', id: 'abc=', text: '/*<![CDATA[*/ var x = "</script> "; /*]]>*/' })],
@@ -63,7 +71,7 @@ const scripts: [string, string][] = [
     `WebView に入れる形 ${id || '(なし)'}`,
     joinScripts([safeAreaJs(34), BRIDGE_JS, SAVE_WATCH_JS, buildSkinScript(id), autoClickJs('b1', 'K'), restoreScrollJs(position)]),
   ]),
-  ['WebView に入れる形（読み込みの前）', joinScripts([bootJs('#000000'), openerStubJs(handoff), prefillJs({ a: 'b' }), initAppJs(null), refModeJs({}), healthFlagJs(true)])],
+  ['WebView に入れる形（読み込みの前）', joinScripts([bootJs({ light: '#F2F2F7', dark: '#000000' }), openerStubJs(handoff), prefillJs({ a: 'b' }), initAppJs(null), refModeJs({}), healthFlagJs(true)])],
 ];
 
 let failed = 0;
@@ -120,7 +128,7 @@ for (const id of apps) {
   w.matchMedia = () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} });
   try {
     // つなぎ方（joinScripts）が例外を飲み込むので、ここでは1本ずつ動かして確かめる
-    for (const js of [bootJs('#ffffff'), BRIDGE_JS, SAVE_WATCH_JS, buildSkinScript(id)]) w.eval(js);
+    for (const js of [bootJs({ light: '#F2F2F7', dark: '#000000' }), BRIDGE_JS, SAVE_WATCH_JS, buildSkinScript(id)]) w.eval(js);
   } catch (e) {
     ng(`skin ${id || '(なし)'} を動かす`, String(e));
   }

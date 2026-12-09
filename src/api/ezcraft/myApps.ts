@@ -9,7 +9,7 @@
 
 import { SERVER_URL } from '../../core/config';
 import type { AppIconSpec, MyApp } from '../../models/myApp';
-import { NetworkError, serverFetch as fetch, SessionExpiredError } from '../http';
+import { NetworkError, serverFetch as fetch, SessionExpiredError, textWithin } from '../http';
 import { csrfOf, forgetCsrf, landedOnLogin, recallCsrf, rememberCsrf } from './server';
 
 // ---- サーバーが返す形（使う項目だけ） ----
@@ -67,8 +67,15 @@ async function findApps(csrf: string): Promise<MyApp[] | null> {
   if (landedOnLogin(res) || res.status === 401) throw new SessionExpiredError();
   if (!res.ok) throw new Error(`一覧を読み込めませんでした（HTTP ${res.status}）`);
 
-  const json = (await res.json()) as { data?: RawApp[] };
-  if (!Array.isArray(json.data)) return null;
+  // 本文も、待てる長さのうちに読む（返事の頭のあと本文が届かないと、一覧が「読み込み中」のまま止まっていた）
+  let json: { data?: RawApp[] } | null;
+  try {
+    json = JSON.parse(await textWithin(res)) as { data?: RawApp[] } | null;
+  } catch (e) {
+    if (e instanceof NetworkError) throw e;
+    return null; // JSON でない（合言葉が古くて、ページが返ってきたなど）
+  }
+  if (!Array.isArray(json?.data)) return null;
   return json.data.map(toMyApp);
 }
 
@@ -76,7 +83,7 @@ async function findApps(csrf: string): Promise<MyApp[] | null> {
 async function fetchCsrfToken(): Promise<string> {
   const res = await fetch(`${SERVER_URL}/main/`, { credentials: 'include' });
   if (landedOnLogin(res)) throw new SessionExpiredError();
-  const html = await res.text();
+  const html = await textWithin(res);
   const token = csrfOf(html);
   if (!token) throw new Error('サーバーの合言葉（CSRF トークン）を読めませんでした。');
   rememberCsrf(html);

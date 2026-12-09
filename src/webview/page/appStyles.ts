@@ -19,7 +19,7 @@
 // データの項目は消さない。
 
 import type { AppSkin } from './appSkin';
-import { cardGrid, fillButton, fillInput, fillLabel, fullWidth, mobileDialog, place, row, searchField, sheetDialog, text } from './layout';
+import { cardGrid, fillButton, fillInput, fillLabel, fullWidth, mobileDialog, place, row, searchField, sheetDialog, text, textScaled } from './layout';
 import { TIMS_SKIN } from './timsSkin';
 
 /** 役割ごとの見た目（どのアプリでも同じ） */
@@ -1261,8 +1261,12 @@ ${fillButton('LIT_main_btn_Execel')}
         if (!att) return;
         var none = /files\\s*[:：]\\s*0(?![\\d.])|ファイル 0 件/.test(att.textContent || '');
         if (att.style.visibility !== (none ? 'hidden' : '')) att.style.visibility = none ? 'hidden' : '';
-        // 一覧の見出し（EZCraft の「files：2, total size：0.40MB」）を、日本語で「ファイル 2 件（0.40MB）」に
-        var head = att.querySelector('#att-header');
+        // 取得したら、下の説明を「名前を押すと開きます」からにする（layout の ::after）
+        var main = document.getElementById('LPJZ_Main');
+        if (main && main.hasAttribute('data-myapp-files') === none) main.toggleAttribute('data-myapp-files', !none);
+        // 一覧の見出し（EZCraft の「files：2, total size：0.40MB」）を、日本語で「ファイル 2 件（0.40MB）」に。
+        // 字は、開け閉めの印（#att-header）ではなく、その隣の #att-info にある（2026-12-09 に見た。#att-header を探していて、英語のままだった）
+        var head = att.querySelector('#att-info');
         if (!head) return;
         var walker = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
         var node;
@@ -1293,8 +1297,9 @@ ${fullWidth('LPJZ_Main')}
 }
 ${row('LPJZ_Main_lbl_name', 16, 24)}
 /* 「2026年度分」: 年と「年度分」は別の部品。すきまをあけずに続けて、太字の1つの見出しに見せる */
-${place('LPJZ_Main_lbl_main_year', '16px', 52, '42px', 36)}
-${place('LPJZ_Main_lbl_nend_main', '58px', 52, '80px', 36)}
+/* 年の箱の幅は、文字の大きさに合わせて伸ばす（端末の文字の大きさの設定で、「2026」が「年度分」に重ならないように） */
+${place('LPJZ_Main_lbl_main_year', '16px', 52, textScaled(42), 36)}
+${place('LPJZ_Main_lbl_nend_main', `calc(16px + ${textScaled(42)})`, 52, '96px', 36)}
 ${fillLabel('LPJZ_Main_lbl_main_year')}
 ${fillLabel('LPJZ_Main_lbl_nend_main')}
 #LPJZ_Main_lbl_main_year .tcc-label,
@@ -1347,6 +1352,9 @@ ${row('LPJZ_Main_lbl_kome', 90, 32)}
   border-top: 1px solid var(--myapp-border) !important;
 }
 #LPJZ_Main_att_file > .att-body [id*="_att-fileName_"] .tcc-label-text { color: var(--myapp-accent) !important; text-decoration: none !important; }
+/* ファイルの右のゴミ箱（EZCraft の添付ファイルを消すボタン。…_att-icon_N）は出さない。会社が出した通知書を見るだけの画面で、
+   押せる所にあると、誤って消しかねない（2026-12-09） */
+#LPJZ_Main_att_file [id*="_att-icon_"] { display: none !important; }
 /* カードの下に、何ができる画面かの説明（年度は、会社のシステムがその年のものを出す。ほかの年度は選べない） */
 #LPJZ_Main::after {
   content: '「通知書を取得する」を押すと、この年度の特別徴収税額の通知書のファイルが並びます。名前を押すと開きます。保存や印刷は、開いた画面の共有ボタンから。';
@@ -1356,6 +1364,8 @@ ${row('LPJZ_Main_lbl_kome', 90, 32)}
   line-height: 1.5;
   color: var(--myapp-text2);
 }
+/* 取得したあとは、押し方の説明だけにする（「『通知書を取得する』を押すと…並びます」は、もう並んでいるので言わない） */
+#LPJZ_Main[data-myapp-files]::after { content: '名前を押すと開きます。保存や印刷は、開いた画面の共有ボタンから。'; }
 /* 取得する前（添付ファイルの欄が空で隠れている）は、その欄のぶん上に詰めて、カードのすぐ下に */
 #LPJZ_Main:has(#LPJZ_Main_att_file[style*="visibility: hidden"])::after { margin-top: -10px; }
 `,
@@ -1664,7 +1674,7 @@ ${['mainMenu_id_2026Walk_btn_walk', 'mainMenu_id_2026Walk_button_button_ranking_
 
 /* ポイント */
 /* 「現在のWTTポイント」「0」「Pt」の3つは、文字の下の線（ベースライン）をそろえる（数字の下の線は、上から 118px ほど） */
-${place('mainMenu_id_2026Walk_lbl_word_now_wtt_point', '16px', 89, '150px', 36)}
+${place('mainMenu_id_2026Walk_lbl_word_now_wtt_point', '16px', 89, textScaled(150), 36)}
 ${text('mainMenu_id_2026Walk_lbl_word_now_wtt_point', 15, { muted: true })}
 /* 「現在のWTTポイント」と右の「Pt」は、どちらも画面の端から 20pt（ほかの画面の小見出しと同じ位置） */
 #mainMenu_id_2026Walk_lbl_word_now_wtt_point .tcc-label { padding-left: 0 !important; border-left-width: 0 !important; }
@@ -1679,7 +1689,8 @@ ${text('mainMenu_id_2026Walk_lbl_wtt_point', 30, { bold: true, align: 'right' })
 #mainMenu_id_2026Walk_lbl_word_Pt * { line-height: 72px !important; overflow: visible !important; }
 ${text('mainMenu_id_2026Walk_lbl_word_Pt', 15, { muted: true, align: 'right' })}
 /* ポイントの説明（ⓘ）: 「現在のWTTポイント」のすぐ右に小さく。押すと、EZCraft が説明の吹き出しを出す */
-${place('mainMenu_id_2026Walk_lbl19', '152px', 95, '24px', 24)}
+/* 文字の大きさの設定で「現在のWTTポイント」が伸びても、「ト」に重ならないように、そのぶん右へ */
+${place('mainMenu_id_2026Walk_lbl19', `calc(16px + ${textScaled(136)})`, 95, '24px', 24)}
 #mainMenu_id_2026Walk_lbl19 { overflow: visible !important; z-index: 40 !important; }
 #mainMenu_id_2026Walk_lbl19 :is(.tcc-label, .tcc-label-text) {
   width: 24px !important; height: 24px !important; padding: 0 !important; overflow: visible !important;

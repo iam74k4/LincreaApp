@@ -374,8 +374,24 @@ export const NET_TRACE_JS = compactJs(`
     var q = url.indexOf('?');
     var path = (q >= 0 ? url.slice(0, q) : url).replace(/^https?:\\/\\/[^/]+/, '');
     var keys = q >= 0 ? url.slice(q + 1).split('&').map(function (kv) { return kv.split('=')[0]; }).join(',') : '';
-    post({ type: 'net', m: net.method, p: path, q: keys, at: net.at, ms: Date.now() - net.at, s: status, n: net.sent, r: received, h: net.hint });
+    var ms = Date.now() - net.at;
+    // 画面を開くまでの時間の内訳（PERF_REPORT_JS）のために、パスと時刻だけ覚えておく
+    if (netLog.length < 500) netLog.push({ p: path, at: net.at, ms: ms });
+    post({ type: 'net', m: net.method, p: path, q: keys, at: net.at, ms: ms, s: status, n: net.sent, r: received, h: net.hint });
   }
+  var netLog = window.__myappNetLog = [];
+  // EZCraft の画面の枠（.form-content）が初めて出た時刻（PERF_REPORT_JS）
+  new MutationObserver(function (records, observer) {
+    if (!document.querySelector('.form-content')) return;
+    window.__myappFormAt = Date.now();
+    observer.disconnect();
+  }).observe(document, { childList: true, subtree: true });
+  // 読み込んだ JS が動き終えた時刻（script の load は、実行の直後に来る）。どの JS の実行が重いかを見るため（PERF_REPORT_JS）
+  var scriptLog = window.__myappScriptLog = [];
+  document.addEventListener('load', function (e) {
+    var el = e.target;
+    if (el && el.tagName === 'SCRIPT' && el.src && scriptLog.length < 500) scriptLog.push({ s: el.src, at: Date.now() });
+  }, true);
   // ページで起きたエラー・警告（EZCraft の画面が動かないときに、理由を探すため）
   var log = function (level, parts) {
     try {
@@ -439,6 +455,86 @@ true;
 `);
 
 /**
+ * 開発中だけ（EzcraftWebView.tsx が、画面が整ったあとに入れる）: 画面を開くまでの時間の内訳をアプリに知らせる。
+ * アプリが Metro のログに1行で出す（src/webview/screenTiming.ts）。DB を直に読めば、どれだけ縮むかを見積もるため。
+ * ページの読み込みの節目（Navigation Timing）・JS と CSS の読み込み（Resource Timing）・NET_TRACE_JS が覚えた通信から、
+ * 時刻と数だけを送る（中身は送らない）。時刻は端末の時計のミリ秒（アプリの Date.now() と同じ物差し）
+ */
+export const PERF_REPORT_JS = compactJs(`
+(function () {
+  try {
+    var origin = performance.timeOrigin || (performance.timing && performance.timing.navigationStart) || 0;
+    var at = function (t) { return t > 0 ? Math.round(origin + t) : 0; };
+    var nav = (performance.getEntriesByType('navigation') || [])[0] || {};
+    // ページが読み込む JS と CSS。控え（HTTP のキャッシュ）から来たものは、送受信の大きさが 0
+    var res = { n: 0, cached: 0, ms: 0, end: 0, fast: 0, med: 0, first: 0 };
+    var durations = [];
+    (performance.getEntriesByType('resource') || []).forEach(function (r) {
+      if (!/\\.(js|css)(\\?|$)/.test(r.name)) return;
+      res.n++;
+      if (r.transferSize === 0 && r.decodedBodySize > 0) res.cached++;
+      // 30 ミリ秒もかからなかったもの（控えから来たか、すぐ届いた）
+      if (r.duration < 30) res.fast++;
+      durations.push(r.duration);
+      res.ms += r.duration;
+      res.first = res.first ? Math.min(res.first, at(r.startTime)) : at(r.startTime);
+      res.end = Math.max(res.end, at(r.responseEnd));
+    });
+    // JS の実行: 前の JS が動き終えた時刻か、自分が届いた時刻の遅い方から、動き終えた時刻まで。重い順に 8 本
+    var ends = {};
+    (performance.getEntriesByType('resource') || []).forEach(function (r) { ends[r.name] = at(r.responseEnd); });
+    var js = { n: 0, exec: 0, wait: 0, top: [] };
+    var prev = at(nav.responseEnd);
+    (window.__myappScriptLog || []).forEach(function (x) {
+      var arrived = ends[x.s] || 0;
+      var from = Math.max(prev, arrived);
+      js.n++;
+      js.wait += Math.max(0, arrived - prev);
+      js.exec += Math.max(0, x.at - from);
+      js.top.push({ n: x.s.split('?')[0].split('/').slice(-2).join('/').slice(-60), ms: Math.max(0, x.at - from) });
+      prev = Math.max(prev, x.at);
+    });
+    js.top.sort(function (a, b) { return b.ms - a.ms; });
+    js.top = js.top.slice(0, 8);
+    durations.sort(function (a, b) { return a - b; });
+    res.med = durations.length ? Math.round(durations[durations.length >> 1]) : 0;
+    res.ms = Math.round(res.ms);
+    // 通信を種類ごとに: 数・最初に始めた時刻・最後に終わった時刻・重なりを除いた待ちの合計
+    function sum(test) {
+      var list = (window.__myappNetLog || []).filter(function (x) { return test.test(x.p); }).map(function (x) { return [x.at, x.at + x.ms]; });
+      list.sort(function (a, b) { return a[0] - b[0]; });
+      var out = { n: list.length, first: list.length ? list[0][0] : 0, last: 0, busy: 0 };
+      var s = -1, e = -1;
+      list.forEach(function (iv) {
+        out.last = Math.max(out.last, iv[1]);
+        if (iv[0] > e) { if (e > s) out.busy += e - s; s = iv[0]; e = iv[1]; } else e = Math.max(e, iv[1]);
+      });
+      if (e > s) out.busy += e - s;
+      return out;
+    }
+    window.ReactNativeWebView.postMessage(JSON.stringify({
+      type: 'perf',
+      start: Math.round(origin),
+      resp: at(nav.responseStart),
+      html: at(nav.responseEnd),
+      dcl: at(nav.domContentLoadedEventEnd),
+      load: at(nav.loadEventEnd),
+      form: window.__myappFormAt || 0,
+      now: Date.now(),
+      res: res,
+      js: js,
+      qp: window.__myappQueryPlan || { planned: 0, served: 0, missed: 0 },
+      init: sum(/\\/RunApp\\/initApp/i),
+      data: sum(/\\/procedure\\/BigData\\/getData/i),
+      db: sum(/\\/(procedure\\/BigData|tblCmn)\\//i),
+      all: sum(/./)
+    }));
+  } catch (e) {}
+})();
+true;
+`);
+
+/**
  * 9. 保存の進み具合を、アプリに知らせる（ページを読み込んだあとに入れる）。
  *
  * EZCraft の保存は、トランザクションの始め（beginTrans）→ 読む・書く通信を1つずつ順に → 確定（commit）か取り消し（rollBack）。
@@ -496,13 +592,13 @@ export const SAVE_WATCH_JS = compactJs(`
     document.documentElement.classList.add('myapp-saving');
     post({ type: 'saveStart' });
   }
-  function end(ok) {
+  function end(ok, unknown) {
     if (!saving) return;
     clearTimeout(saving.idle);
     var wrote = saving.wrote;
     // アプリがもうあきらめた保存（quiet）は、アプリには知らせない（ページの中の知らせは、ふつうどおり）
     var quiet = saving.quiet;
-    if (!quiet) post({ type: 'saveEnd', ok: ok, steps: saving.steps, writes: saving.writes, ms: Date.now() - saving.at });
+    if (!quiet) post({ type: 'saveEnd', ok: ok, unknown: unknown === true, steps: saving.steps, writes: saving.writes, ms: Date.now() - saving.at });
     saving = null;
     document.documentElement.classList.remove('myapp-saving');
     // ページの中にも、保存が終わったと知らせる（失敗なら、登録を押して控えたものを捨てる。timsSkin.ts の dropOnFailedSave）。
@@ -511,7 +607,7 @@ export const SAVE_WATCH_JS = compactJs(`
     // 書き込んで、うまく終わった: ページの中に「保存した」と知らせる（BRIDGE_JS の 5。保存ごとに1回。残業申請を開くなど）
     if (ok && wrote) { try { window.dispatchEvent(new Event('myapp-saved')); } catch (e) {} }
     // 失敗したら、EZCraft が出したエラーの知らせの文を、少し待ってから知らせる（裏で保存していたとき、アプリが理由として出す）
-    if (!ok && !quiet) setTimeout(function () { post({ type: 'saveError', text: errorText() }); }, 400);
+    if (!ok && !unknown && !quiet) setTimeout(function () { post({ type: 'saveError', text: errorText() }); }, 400);
   }
   // アプリが、返事の来ない保存をあきらめた（src/components/EzcraftWebView/EzcraftWebView.tsx）。
   // 見張りは続ける（ページの保存は、まだ続いているかもしれない。続きの書き込みを保存の外とすると、確定の前に「保存した」が出る）が、
@@ -562,10 +658,15 @@ export const SAVE_WATCH_JS = compactJs(`
     saving.pending -= 1;
     saving.steps += 1;
     if (db.cmd === 'beginTrans' || db.cmd === 'commit' || WRITE_CMD.test(db.cmd)) saving.writes += 1;
-    if (WRITE_CMD.test(db.cmd) && !ok) saving.failed = true;
+    // 書き込みと、保存の始まり（beginTrans）が通らなかったら、失敗。電波が切れていると beginTrans は返事なし（status 0）で
+    // 終わり、トランザクションの番号も取れない。そのまま止まった EZCraft を、下の1秒待ちが成功として終えていた（2026-12-09）
+    if ((WRITE_CMD.test(db.cmd) || db.cmd === 'beginTrans') && !ok) saving.failed = true;
     if (db.cmd === 'beginTrans' && !saving.trans) saving.trans = (/"transID"\\s*:\\s*"?(\\d+)/.exec(head) || [])[1] || '';
     if (!saving.quiet) post({ type: 'saveStep', cmd: db.cmd, ms: Date.now() - db.at, ok: ok, steps: saving.steps, writes: saving.writes });
     if ((db.cmd === 'commit' || db.cmd === 'rollBack') && (!saving.trans || db.trans === saving.trans)) {
+      // 確定（commit）を送ったが、返事が来なかった（電波が切れた・status 0）: サーバーで確定したかは分からない。
+      // 「取り消された」と言うと入れ直して二重になりうるので、結果が分からないと知らせる（unknown）
+      if (db.cmd === 'commit' && xhr.status === 0) { end(false, true); return; }
       end(db.cmd === 'commit' && ok);
       return;
     }

@@ -2,7 +2,8 @@
 //
 // EZCraft の保存は、通信を1つずつ順に送るので、長いと 10 秒ほどかかる。そのあいだ、くるくるだけだと
 // 止まっているのか進んでいるのか分からないので、段の数と棒で進み具合を見せる（src/webview/page/bridgeJs.ts の SAVE_WATCH_JS）。
-//   - 5 秒を超えたら、待ってよいことを伝える
+//   - 5 秒たっても次の段に進まないときは、待ってよいことを伝える（段が進んでいるあいだは言わない。ふつうの 6 段の保存でも
+//     5 秒ほどかかり、始めからの時間で決めると、順調なのに毎回「時間がかかっています」と出ていた。2026-12-09）
 //   - 保存を裏で続けられないとき、‹ で戻ろうとしたら、すぐには戻らず、終わってから戻る（途中で戻ると保存が切れるため）
 //   - 保存を裏で続けられるとき（onLeave。ページを置き場へ移せるアプリだけ。src/components/SavePark.tsx）は、‹ で戻っても保存は続くことを伝える。
 //     右へなぞっても戻れる（保存のあいだは iOS の戻るスワイプを止めているため）
@@ -14,12 +15,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, PanResponder, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '../core/theme';
-import { saveProgress, savingText, type SaveSize } from '../webview/saveSizes';
+import { nextStepMark, saveProgress, saveStalled, savingText, type SaveSize, type SaveStepMark } from '../webview/saveSizes';
 
 /** すぐ終わる保存で、ちらっと出ないように、少し待ってから出す */
 const SHOW_AFTER_MS = 300;
-/** これを超えたら、待ってよいことを伝える */
-const SLOW_AFTER_MS = 5000;
 
 type Props = {
   startedAt: number;
@@ -66,6 +65,11 @@ export function SaveProgress({ startedAt, writes, steps, size, backAfter, waitin
     return () => clearInterval(timer);
   }, []);
   const elapsed = now - startedAt;
+  // 最後に段が進んだとき（進んだのに気づいた、時計の刻み。保存が始まり直したら、その時から。src/webview/saveSizes.ts）
+  const [mark, setMark] = useState<SaveStepMark>(() => ({ startedAt, writes, at: startedAt }));
+  const nextMark = nextStepMark(mark, startedAt, writes, now);
+  if (nextMark !== mark) setMark(nextMark);
+  const stalled = saveStalled(nextMark, now);
   const progress = saveProgress(steps, size);
   const shown = elapsed >= SHOW_AFTER_MS || backAfter;
   const wait = waiting ? WAITING_TEXT[waiting] : null;
@@ -86,7 +90,7 @@ export function SaveProgress({ startedAt, writes, steps, size, backAfter, waitin
             )}
             {wait && <Text style={[styles.note, { color: c.textSecondary }]}>{wait.note}</Text>}
             {/* 戻っても保存が続くときは「このままお待ちください」とは言わない（下の「戻っても、保存は続きます」と食い違うので） */}
-            {!wait && elapsed >= SLOW_AFTER_MS && (
+            {!wait && stalled && (
               <Text style={[styles.note, { color: c.textSecondary }]}>{onLeave ? '通信に時間がかかっています' : '通信に時間がかかっています。\nこのままお待ちください'}</Text>
             )}
             {backAfter && (

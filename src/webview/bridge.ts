@@ -2,6 +2,8 @@
 // 知らせを送るのは、ページに入れるスクリプト（src/webview/page/bridgeJs.ts。番号 1〜9 の説明もそこにある）。
 import { shortValues } from '../core/shortValues';
 import type { Handoff } from './handoff';
+import { PLAN_MAX, SQL_MAX } from './page/queryPlan';
+import { parsePagePerf, type PagePerf } from './screenTiming';
 
 /** ページからアプリへの知らせ */
 export type BridgeMessage =
@@ -16,6 +18,7 @@ export type BridgeMessage =
   | { type: 'initApp'; app: string; form: string; id: string; text: string }
   | { type: 'applyQueue'; form: string; items: Record<string, string>[] }
   | { type: 'modal'; open: boolean }
+  | { type: 'dirty'; on: boolean }
   | { type: 'tick' }
   | { type: 'skinMissing'; form: string; ids: string[] }
   | { type: 'steps'; id: string; day: string }
@@ -26,10 +29,12 @@ export type BridgeMessage =
   | { type: 'saveWait' }
   | { type: 'saveError'; text: string }
   | { type: 'saveStep'; cmd: string; ms: number; ok: boolean; steps: number; writes: number }
-  | { type: 'saveEnd'; ok: boolean; steps: number; writes: number; ms: number }
+  | { type: 'saveEnd'; ok: boolean; unknown: boolean; steps: number; writes: number; ms: number }
   | { type: 'net'; method: string; path: string; keys: string; at: number; ms: number; status: number; sent: number; received: number; hint: string }
   | { type: 'refMode'; key: string; text: string; contentType: string }
+  | { type: 'queryPlan'; sqls: string[] }
   | { type: 'pageLog'; level: 'error' | 'warn'; text: string }
+  | ({ type: 'perf' } & PagePerf)
   | { type: 'urlChange'; url: string; moved: boolean }
   | { type: 'ready' };
 
@@ -76,6 +81,11 @@ export function parseBridgeMessage(data: string): BridgeMessage | null {
         hint: str(message.h, 300),
       };
     }
+    // 開発中だけ: 画面を開くまでの時間の内訳（PERF_REPORT_JS）。時刻と数だけ
+    if (message.type === 'perf') {
+      const perf = parsePagePerf(message);
+      return perf ? { type: 'perf', ...perf } : null;
+    }
     // 保存の進み具合（SAVE_WATCH_JS）。通信の種類・数・かかった時間だけ
     if (message.type === 'saveStart') return { type: 'saveStart' };
     // ほかの画面の保存が終わるのを待たせた（SAVE_WATCH_JS）
@@ -94,11 +104,19 @@ export function parseBridgeMessage(data: string): BridgeMessage | null {
       const steps = count(message.steps, 10_000);
       const writes = count(message.writes, 10_000);
       if (ms === null || steps === null || writes === null) return null;
-      return { type: 'saveEnd', ok: message.ok === true, steps, writes, ms };
+      const ok = message.ok === true;
+      return { type: 'saveEnd', ok, unknown: !ok && message.unknown === true, steps, writes, ms };
     }
     // ログインした人の「参照モード」の返事（initApp.ts の refModeJs）。小さいものだけ控える（src/webview/refModeCache.ts）
     if (message.type === 'refMode' && typeof message.key === 'string' && message.key.length <= 1000 && typeof message.text === 'string' && message.text.length <= 2000) {
       return { type: 'refMode', key: message.key, text: message.text, contentType: typeof message.contentType === 'string' ? message.contentType.slice(0, 200) : '' };
+    }
+    // 画面を開いたときに出た SQL の並び（page/queryPlan.ts）。SELECT だけを、数と長さを切って受け取る（src/webview/queryPlanCache.ts）
+    if (message.type === 'queryPlan' && Array.isArray(message.sqls)) {
+      const sqls = message.sqls
+        .slice(0, PLAN_MAX)
+        .filter((sql): sql is string => typeof sql === 'string' && sql.length <= SQL_MAX && /^\s*select\s/i.test(sql));
+      return sqls.length > 0 ? { type: 'queryPlan', sqls } : null;
     }
     // 開発中だけ: ページで起きたエラー・警告（NET_TRACE_JS）
     if (message.type === 'pageLog' && (message.level === 'error' || message.level === 'warn') && typeof message.text === 'string') {
@@ -126,6 +144,7 @@ export function parseBridgeMessage(data: string): BridgeMessage | null {
     // 時刻のダイヤル（timsSkin.ts の openDial）を1目もり回した
     if (message.type === 'tick') return { type: 'tick' };
     if (message.type === 'modal') return { type: 'modal', open: message.open === true };
+    if (message.type === 'dirty') return { type: 'dirty', on: message.on === true };
     // 画面の定義（src/webview/page/initApp.ts）。名前と ID の形を確かめる（中身は initAppCache が確かめる）
     if (
       message.type === 'initApp' &&
