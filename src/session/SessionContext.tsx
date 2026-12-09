@@ -141,7 +141,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     forgetCachedApps(); // マイアプリの一覧の控えも
     // 使う人がログアウトしたときは、明細のパスワード（イントラのパスワード）も消す。ログアウトが、覚えさせたパスワードを消す方法になる。
     // ログインが切れて戻るときは消さない。ログインの Face ID の鍵は、どちらでも残す（次から Face ID でログインできるように。docs/device-testing.md）
-    if (options?.byUser) forgetPayslipPassword();
+    // 審査用のデモからのログアウトでは消さない（デモは明細のパスワードを覚えない。消すと、この端末で前にログインしていた人のものが消える）
+    if (options?.byUser && !isDemoSession(sessionRef.current)) forgetPayslipPassword();
     rememberDemo(false); // 審査用のデモの印と、デモで登録した見本も消す
     resetDemo();
     setSession(null);
