@@ -26,7 +26,7 @@ import { grantCompDay, markCompDay, removeCompDay } from '../server/ezcraft/tims
 import { TIMS_APPLY } from '../server/ezcraft/screens';
 import { inTransaction, type Writer } from '../server/ezcraft/session/write';
 import type { Session } from '../auth/login';
-import { computeLeaveBalance, rebuildMonth } from '../attendance/timsSource';
+import { computeLeaveBalance, computeLeaveBalances, rebuildMonth } from '../attendance/timsSource';
 import { addDays, baseMinutes, compDayGrantOf, daysOfRange, isAbsenceType, isOffDay, monthEnd, shiftMonth, workTypeOf } from '../attendance/timsRules';
 import { todayString } from '../core/clock';
 import * as demo from '../demo/demoApply';
@@ -43,6 +43,7 @@ import {
   requestMail,
   resultMail,
   resultRecipients,
+  type DecidedSteps,
   type ApplyDraft,
   type ApplyForm,
   type MailFacts,
@@ -78,7 +79,7 @@ export function balanceKindsOf(form: ApplyForm): string[] {
 
 export async function loadBalances(session: Session, person: TimsPerson, kinds: readonly string[], baseDate: string, options: { signal?: AbortSignal } = {}): Promise<LeaveBalance[]> {
   if (session.demo) return kinds.map((k) => demo.demoBalance(k));
-  return Promise.all(kinds.map((k) => computeLeaveBalance(person, k, baseDate, options)));
+  return computeLeaveBalances(person, kinds, baseDate, options);
 }
 
 /** 代休の画面の付与（休日出勤日に付いた代休の行の合計） */
@@ -128,6 +129,9 @@ export async function submitApply(session: Session, person: TimsPerson, draft: A
   const today = todayString(now);
   return inTransaction(TIMS_APPLY, TIMS_TABLES.apply, async (w) => {
     const read = { transId: w.transId };
+    // 承認依頼の宛先と画面の URL は、確かめと並べて読んでおく
+    const targetP = early(fetchTimsPerson(first.empNo, today, TIMS_APPLY, read));
+    const formP = early(applyTypes(read));
     const { fields, compGrant } = await checkNewApply(person, draft, read);
     const title = applyTitle(draft, person.name);
     const applyNo = await insertApply(w, {
@@ -149,7 +153,8 @@ export async function submitApply(session: Session, person: TimsPerson, draft: A
       second,
     });
     if (compGrant) await markCompDay(w, person.empNo, compGrant, true);
-    const target = await fetchTimsPerson(first.empNo, today, TIMS_APPLY, read);
+    await formP;
+    const target = await targetP;
     if (!target?.email) throw new ApplyError('メール送信に失敗しました');
     const facts: MailFacts = { applyNo, kind: draft.kind, title, empName: person.name, applyDate: today, applyTime: stamp.time, remarks: draft.remarks, comment: '' };
     const mail = requestMail(facts, await applyUrl(draft.kind, `apply_no=${applyNo}&mode=approve&emp_no=${person.empNo}`, read));
@@ -159,6 +164,15 @@ export async function submitApply(session: Session, person: TimsPerson, draft: A
 }
 
 const slashed = (day: string) => day.replace(/-/g, '/');
+
+/**
+ * 先に送っておく読み取り。互いに関係ない読み取りを並べて送り、結果はページと同じ順に確かめる（待ちは一番長い物の分だけ）。
+ * 前の確かめで止まって待たなかった物の失敗も、拾い損ねない
+ */
+function early<T>(p: Promise<T>): Promise<T> {
+  p.catch(() => undefined);
+  return p;
+}
 
 /** 申請区分の画面 id（ページの getFormid。勤務表は frmAttendance） */
 async function applyUrl(kind: string, query: string, read: ReadOptions): Promise<string> {
@@ -191,15 +205,36 @@ async function checkNewApply(person: TimsPerson, draft: ApplyDraft, read: ReadOp
 
 
   const days = f.to ? daysOfRange(from, draft.to) : [from];
-  const types = await workTypes(person, form === 'frmApply_hurikyu' ? [...days, draft.transferDate] : days, read);
+  // 確かめに使う読み取りは、種類ごとに先にまとめて送る（確かめる順はページと同じ）
+  const typesP = early(workTypes(person, form === 'frmApply_hurikyu' ? [...days, draft.transferDate] : days, read));
+  const statusP = new Map<string, Promise<string>>();
+  const statusOf = (target: string) => {
+    let p = statusP.get(target);
+    if (!p) statusP.set(target, (p = early(fetchMonthStatus(empNo, target, read))));
+    return p;
+  };
+  statusOf(from);
+  if (form === 'frmApply_hurikyu') statusOf(draft.transferDate);
+  const overlapQ = overlapQuery(person, draft, days);
+  const overlapsP = overlapQ ? early(fetchOverlaps(overlapQ, read)) : Promise.resolve([]);
+  const balanceP = form === 'frmApply_yukyu' || form === 'frmApply_tokkyu' ? early(checkLeaveBalance(person, draft, days.length, read)) : null;
+  const holidayWorkP = form === 'frmApply_daikyu' ? early(hasHolidayWork(empNo, draft.transferDate, read)) : null;
+  const grantsP = form === 'frmApply_daikyu' ? early(fetchCompGrants(empNo, { grantDate: draft.transferDate }, read)) : null;
+  const attendedP = form === 'frmApply_hurikyu' ? early(hasAttendance(empNo, from, read)) : null;
+
+  const types = await typesP;
   const typeOf = (d: string) => types.get(d) ?? '';
-  const common = async (target: string) => {
+  const common = (target: string) => {
     if (person.retireDate !== null && person.retireDate < target) throw new ApplyError('退職日以降は申請できません');
     if (isAbsenceType(typeOf(target))) throw new ApplyError(`${typeOf(target)}中のため、申請できません。`);
   };
   const monthOpen = async (target: string) => {
-    const status = await fetchMonthStatus(empNo, target, read);
+    const status = await statusOf(target);
     if (status === '承認済' || status === '申請中') throw new ApplyError(`勤務表${status}のため、申請できません。`);
+  };
+  const noOverlaps = async () => {
+    const hits = await overlapsP;
+    if (hits.length > 0) throw new ApplyError(overlapMessage(draft, hits));
   };
   const row: ApplyFields = { workType: typeOf(from) };
   let compGrant: string | null = null;
@@ -208,12 +243,11 @@ async function checkNewApply(person: TimsPerson, draft: ApplyDraft, read: ReadOp
     case 'frmApply_zangyo':
     case 'frmApply_chikokuSotai':
     case 'frmApply_kyuzitu': {
-      await common(from);
+      common(from);
       await monthOpen(from);
       const holiday = typeOf(from).includes('休日');
       if (form === 'frmApply_kyuzitu' ? !holiday : holiday) throw new ApplyError(form === 'frmApply_kyuzitu' ? '対象日に平日が選択されています' : '対象日に休日が選択されています');
-      const hits = await fetchOverlaps({ empNo, days: [from], kind: draft.kind, leaveTp: 'attd' }, read);
-      if (hits.length > 0) throw new ApplyError(overlapMessage(draft, hits));
+      await noOverlaps();
       row.tmFrom = draft.tmFrom;
       if (form !== 'frmApply_chikokuSotai') row.tmTo = draft.tmTo;
       break;
@@ -222,16 +256,12 @@ async function checkNewApply(person: TimsPerson, draft: ApplyDraft, read: ReadOp
     case 'frmApply_tokkyu': {
       for (const d of days) {
         if (typeOf(d).includes('休日')) throw new ApplyError('対象日に休日が選択されています');
-        await common(d);
+        common(d);
       }
       await monthOpen(from);
       row.workType = typeOf(days[days.length - 1]);
-      await checkLeaveBalance(person, draft, days.length, read);
-      const hits = await fetchOverlaps(
-        { empNo, days, kind: draft.kind, leaveTp: f.timeUnit ? 'tm' : undefined, tmFrom: f.timeUnit ? draft.tmFrom : undefined, tmTo: f.timeUnit ? draft.tmTo : undefined },
-        read,
-      );
-      if (hits.length > 0) throw new ApplyError(overlapMessage(draft, hits));
+      await balanceP;
+      await noOverlaps();
       row.to = f.timeUnit ? '' : draft.to;
       row.tmFrom = f.timeUnit ? draft.tmFrom : null;
       row.tmTo = f.timeUnit ? draft.tmTo : null;
@@ -239,17 +269,16 @@ async function checkNewApply(person: TimsPerson, draft: ApplyDraft, read: ReadOp
     }
     case 'frmApply_daikyu': {
       const transfer = draft.transferDate;
-      await common(from);
+      common(from);
       await monthOpen(from);
       if (typeOf(from).includes('休日')) throw new ApplyError('平日を選択してください');
-      if (!(await hasHolidayWork(empNo, transfer, read))) throw new ApplyError('休日出勤日を入力してください');
+      if (!(await holidayWorkP)) throw new ApplyError('休日出勤日を入力してください');
       if (from <= transfer) throw new ApplyError('休日出勤日より後の日付を入力してください');
-      const grant = (await fetchCompGrants(empNo, { grantDate: transfer }, read))[0];
+      const grant = (await grantsP)?.[0];
       if (!grant) throw new ApplyError('休日出勤日が不正です');
       if (from > grant.expire || from > monthEnd(shiftMonth(transfer.slice(0, 7), 1))) throw new ApplyError('休暇取得日が有効期限を超えています');
       if (grant.remaining === 0) throw new ApplyError('入力された休日出勤日に付与された代休は、すでに申請されています。');
-      const hits = await fetchOverlaps({ empNo, days: [from], kind: draft.kind, transferDate: transfer }, read);
-      if (hits.length > 0) throw new ApplyError(overlapMessage(draft, hits));
+      await noOverlaps();
       row.transferDate = transfer;
       row.tmFrom = null;
       row.tmTo = null;
@@ -258,20 +287,42 @@ async function checkNewApply(person: TimsPerson, draft: ApplyDraft, read: ReadOp
     }
     case 'frmApply_hurikyu': {
       const transfer = draft.transferDate;
-      await common(from);
+      common(from);
       for (const d of [from, transfer]) await monthOpen(d);
       if (!typeOf(transfer).includes('休日')) throw new ApplyError('対象日に平日が選択されています');
       if (!typeOf(from).includes('平日')) throw new ApplyError('平日を入力してください');
       if (from <= transfer) throw new ApplyError('休日出勤日より後の日付を入力してください');
       if (addDays(transfer, 7) < from) throw new ApplyError('休日出勤日より７日以内のみ選択可能です');
-      const hits = await fetchOverlaps({ empNo, days: [from], kind: '振休', transferDate: transfer }, read);
-      if (hits.length > 0) throw new ApplyError(overlapMessage(draft, hits));
-      if (await hasAttendance(empNo, from, read)) throw new ApplyError('既に出勤済みのため、申請できません。');
+      await noOverlaps();
+      if (await attendedP) throw new ApplyError('既に出勤済みのため、申請できません。');
       row.transferDate = transfer;
       break;
     }
   }
   return { fields: row, compGrant };
+}
+
+/** 重なる申請を探す条件（申請の種類ごと。ページの各画面の chkDuplicate） */
+function overlapQuery(person: TimsPerson, draft: ApplyDraft, days: string[]): Parameters<typeof fetchOverlaps>[0] | null {
+  const empNo = person.empNo;
+  const { from } = draft;
+  switch (draft.form) {
+    case 'frmApply_yukyu':
+    case 'frmApply_tokkyu': {
+      const timeUnit = fieldsOf(draft.form, draft.kind).timeUnit;
+      return { empNo, days, kind: draft.kind, leaveTp: timeUnit ? 'tm' : undefined, tmFrom: timeUnit ? draft.tmFrom : undefined, tmTo: timeUnit ? draft.tmTo : undefined };
+    }
+    case 'frmApply_daikyu':
+      return { empNo, days: [from], kind: draft.kind, transferDate: draft.transferDate };
+    case 'frmApply_hurikyu':
+      return { empNo, days: [from], kind: '振休', transferDate: draft.transferDate };
+    case 'frmApply_zangyo':
+    case 'frmApply_chikokuSotai':
+    case 'frmApply_kyuzitu':
+      return { empNo, days: [from], kind: draft.kind, leaveTp: 'attd' };
+    default:
+      return null;
+  }
 }
 
 /** 休暇の残りの確かめ（ページの有給・特別休暇の processData 5.） */
@@ -333,30 +384,57 @@ function factsOf(a: WorkApply, comment: string): MailFacts {
   return { applyNo: a.applyNo, kind: a.kind, title: a.title, empName: a.empName, applyDate: a.applyDate, applyTime: a.applyTime, remarks: a.remarks, comment };
 }
 
+export type Mail = { to: string[]; subject: string; text: string };
+
+/** 社員番号からメールの宛先を引く（同じ人を 2 度読まない。一括承認では 1 つを使い回す） */
+export type EmailOf = (empNo: string) => Promise<string>;
+
+export function emailLookup(today: string, screen: Parameters<typeof fetchTimsPerson>[2], read: ReadOptions): EmailOf {
+  const known = new Map<string, Promise<string>>();
+  return (empNo) => {
+    let email = known.get(empNo);
+    if (!email) known.set(empNo, (email = fetchTimsPerson(empNo, today, screen, read).then((p) => p?.email ?? '')));
+    return email;
+  };
+}
+
 /**
  * 承認・却下・取消のあとのメール（ページの approveMail）。状態が申請中のまま（1 人目の承認）なら第 2 承認者に承認依頼、
- * ほかは申請者と承認者に結果のお知らせ
+ * ほかは申請者と承認者に結果のお知らせ。申請と勤務表の申請で同じ物を使う（url は申請の画面の URL を作る）
  */
-export async function mailAfter(
+export async function decisionMail(d: {
+  facts: MailFacts;
+  applicantEmpNo: string;
+  after: DecidedSteps & { status: string };
+  wasRejected: boolean;
+  by: TimsPerson;
+  stamp: { date: string; time: string };
+  emailOf: EmailOf;
+  url: (query: string) => string | Promise<string>;
+}): Promise<Mail> {
+  const { facts, after } = d;
+  if (after.status === '申請中') {
+    const to = after.approver2 ? await d.emailOf(after.approver2.empNo) : '';
+    if (!to) throw new ApplyError('メール送信に失敗しました');
+    return { to: [to], ...requestMail(facts, await d.url(`apply_no=${facts.applyNo}&mode=approve&emp_no=${d.applicantEmpNo}`)) };
+  }
+  const state = after.status.slice(0, 2);
+  const ids = resultRecipients({ ...after, empNo: d.applicantEmpNo }, state, d.wasRejected);
+  const to = (await Promise.all(ids.map(d.emailOf))).filter(Boolean);
+  return { to, ...resultMail(facts, state, d.by.name, d.stamp, await d.url(`apply_no=${facts.applyNo}`)) };
+}
+
+/** 申請の承認・却下・取消のあとのメール */
+export function mailAfter(
   a: WorkApply,
-  after: { approver1: Approver | null; approver2: Approver | null; approve1Date: string | null; approve2Date: string | null; status: string },
+  after: DecidedSteps & { status: string },
   comment: string,
   by: TimsPerson,
   stamp: { date: string; time: string },
   read: ReadOptions,
-): Promise<{ to: string[]; subject: string; text: string }> {
-  const today = stamp.date.replace(/\//g, '-');
-  const facts = factsOf(a, comment);
-  const emailOf = async (empNo: string) => (await fetchTimsPerson(empNo, today, TIMS_APPLY, read))?.email ?? '';
-  if (after.status === '申請中') {
-    const to = after.approver2 ? await emailOf(after.approver2.empNo) : '';
-    if (!to) throw new ApplyError('メール送信に失敗しました');
-    return { to: [to], ...requestMail(facts, await applyUrl(a.kind, `apply_no=${a.applyNo}&mode=approve&emp_no=${a.empNo}`, read)) };
-  }
-  const state = after.status.slice(0, 2);
-  const ids = resultRecipients({ ...after, status: after.status as WorkApply['status'], empNo: a.empNo }, state, a.status === '却下');
-  const to = (await Promise.all(ids.map(emailOf))).filter(Boolean);
-  return { to, ...resultMail(facts, state, by.name, stamp, await applyUrl(a.kind, `apply_no=${a.applyNo}`, read)) };
+  emailOf: EmailOf = emailLookup(stamp.date.replace(/\//g, '-'), TIMS_APPLY, read),
+): Promise<Mail> {
+  return decisionMail({ facts: factsOf(a, comment), applicantEmpNo: a.empNo, after, wasRejected: a.status === '却下', by, stamp, emailOf, url: (q) => applyUrl(a.kind, q, read) });
 }
 
 /** 承認する（ページの btnDone、mode approve）。振休が承認済になったら勤務表を直す */
@@ -400,31 +478,36 @@ export async function cancelApply(session: Session, applyNo: number, me: TimsPer
     const a = await fetchApply(applyNo, read);
     if (!a) throw new ApplyError('申請データが見つかりません');
     if (a.status === '取消') throw new ApplyError('既に取消されています');
-    if ((await fetchMonthStatus(a.empNo, a.from, read)) === '承認済') throw new ApplyError('既に申請日の勤務表が承認されています');
-    const person = await fetchTimsPerson(a.empNo, todayString(now), TIMS_APPLY, read);
+    // 確かめに使う読み取りを先にまとめて送る（確かめる順と止めるときの文はページと同じ）
+    const checkDays = a.kind === '振休' && a.transferDate ? [a.from, a.transferDate] : [a.from];
+    const statusesP = early(Promise.all(checkDays.map((d) => fetchMonthStatus(a.empNo, d, read))));
+    const personP = early(fetchTimsPerson(a.empNo, todayString(now), TIMS_APPLY, read));
+    const days = a.to ? daysOfRange(a.from, a.to) : [a.from];
+    const usingP = early(fetchUsingRecords(a, days, read));
+    const blockersP = a.kind === '振休' ? early(fetchFuriBlockers(a, read)) : Promise.resolve([]);
+    const statuses = await statusesP;
+    if (statuses[0] === '承認済') throw new ApplyError('既に申請日の勤務表が承認されています');
+    const person = await personP;
     if (!person) throw new ApplyError('申請者が社員マスタに見つかりません');
     // 勤務表に使われていれば止める（遅刻・早退は印を外して進む。ページの chkAttendance）
-    const days = a.to ? daysOfRange(a.from, a.to) : [a.from];
-    const using = await fetchUsingRecords(a, days, read);
-    if (using.length > 0) {
-      if (a.kind !== '遅刻' && a.kind !== '早退') {
-        throw new ApplyError(`${slashed(using[0].date)}の勤務表に${a.kind}が登録されています。\n勤務表の登録から外した後、再度取消してください`);
-      }
+    const using = await usingP;
+    if (using.length > 0 && a.kind !== '遅刻' && a.kind !== '早退') {
+      throw new ApplyError(`${slashed(using[0].date)}の勤務表に${a.kind}が登録されています。\n勤務表の登録から外した後、再度取消してください`);
+    }
+    const blockers = await blockersP;
+    if (blockers.length > 0) throw new ApplyError(`振替日に${blockers[0].kind}申請済みのため、振休申請を取消できません。\n該当の申請を取り消してから、再度取り消してください。`);
+    // 取消の権限と、対象日の勤務表（ページの chkCancel）。ページは遅刻・早退の印を外したあとで確かめるが、
+    // 確かめてから書く（止めるときの文と順は同じ。月の集計を書いても勤務表の状態は変わらない）
+    const allowed = me.isAdmin || a.empNo === me.empNo || a.approver1?.empNo === me.empNo || a.approver2?.empNo === me.empNo;
+    if (!allowed) throw new ApplyError('取消権限がないため、取消できません。');
+    for (const status of statuses) {
+      if (status === '承認済' || status === '申請中') throw new ApplyError(`勤務表${status}のため、取消できません。`);
+    }
+    if (using.length > 0 && (a.kind === '遅刻' || a.kind === '早退')) {
       const type = (await workTypes(person, [a.from], read)).get(a.from) ?? '';
       const r = using[0];
       await clearLateMark(w, { date: r.date, empNo: a.empNo, empName: person.name, workType: type, empClass: assignmentOn(person, r.date).empClass, kind: a.kind });
       await rebuildMonth(w, person, a.from.slice(0, 7), now);
-    }
-    if (a.kind === '振休') {
-      const blockers = await fetchFuriBlockers(a, read);
-      if (blockers.length > 0) throw new ApplyError(`振替日に${blockers[0].kind}申請済みのため、振休申請を取消できません。\n該当の申請を取り消してから、再度取り消してください。`);
-    }
-    // 取消の権限と、対象日の勤務表（ページの chkCancel）
-    const allowed = me.isAdmin || a.empNo === me.empNo || a.approver1?.empNo === me.empNo || a.approver2?.empNo === me.empNo;
-    if (!allowed) throw new ApplyError('取消権限がないため、取消できません。');
-    for (const d of a.kind === '振休' && a.transferDate ? [a.from, a.transferDate] : [a.from]) {
-      const status = await fetchMonthStatus(a.empNo, d, read);
-      if (status === '承認済' || status === '申請中') throw new ApplyError(`勤務表${status}のため、取消できません。`);
     }
     await updateApply(w, applyNo, { status: '取消', comment });
     // 代休は付与を戻す（却下のあとはもう戻してある）
@@ -442,9 +525,10 @@ export async function cancelApply(session: Session, applyNo: number, me: TimsPer
 export async function applyFurikyu(w: Writer, a: WorkApply, mode: 'approve' | 'cancel', now: Date = new Date()): Promise<void> {
   if (!a.transferDate) return;
   const read = { transId: w.transId };
+  const rowsP = early(fetchFuriRecords(a.empNo, a.from, a.transferDate, read));
   const person = await fetchTimsPerson(a.empNo, todayString(now), TIMS_APPLY, read);
   if (!person) throw new ApplyError('申請者が社員マスタに見つかりません');
-  const rows = await fetchFuriRecords(a.empNo, a.from, a.transferDate, read);
+  const rows = await rowsP;
   const types = await workTypes(person, [a.from, a.transferDate], read);
   const fixed: FuriDayFix[] = [];
   for (const { record, empClass: rowClass } of rows) {

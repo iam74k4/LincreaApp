@@ -2,12 +2,12 @@
 // 確かめの順と書く列・メールは、今のページ（frmApply の承認待ちタブ・bulkApprove、frmAttendance の承認・却下）と同じ。
 // 一括却下は作らない（ページは理由なしで却下する。却下は 1 件ずつ理由を書いて行う）。
 import { fetchApply, fetchMonthApply, fetchPending, updateApply, updateMonthApply } from '../server/ezcraft/tims/apply';
-import { fetchTimsPerson, nowStamp, sendTimsMail, TIMS_TABLES, timsUrl } from '../server/ezcraft/tims/common';
+import { nowStamp, sendTimsMail, TIMS_TABLES, timsUrl } from '../server/ezcraft/tims/common';
 import { TIMS_APPLY, TIMS_ATTENDANCE } from '../server/ezcraft/screens';
 import { inTransaction } from '../server/ezcraft/session/write';
 import type { Session } from '../auth/login';
-import { ApplyError, applyFurikyu, mailAfter } from '../apply/applySource';
-import { afterStep, ApproveRuleError, approveColumns, canApprove, requestMail, resultMail, resultRecipients, type MailFacts } from '../apply/applyRules';
+import { ApplyError, applyFurikyu, decisionMail, emailLookup, mailAfter, type EmailOf, type Mail } from '../apply/applySource';
+import { afterStep, ApproveRuleError, approveColumns, canApprove, type DecidedSteps, type MailFacts } from '../apply/applyRules';
 import * as demo from '../demo/demoApply';
 import type { MonthSummary, PendingItem, TimsPerson } from '../models/attendance';
 
@@ -17,19 +17,16 @@ export async function loadPending(session: Session, me: TimsPerson, withApproved
   return fetchPending(me.empNo, me.isAdmin, withApproved, text, options);
 }
 
-type Mail = { to: string[]; subject: string; text: string };
-
 /** 勤務表の申請のメール（承認依頼・結果のお知らせ。タイトルはページと同じく 今日_名前_勤務表） */
-async function monthMail(
+function monthMail(
   applyNo: number,
   m: { empNo: string; empName: string; summary: MonthSummary },
-  after: { approver2: { empNo: string } | null; approve1Date: string | null; approve2Date: string | null; approver1: { empNo: string } | null; status: string },
+  after: DecidedSteps & { status: string },
   comment: string,
   me: TimsPerson,
   stamp: { date: string; time: string },
-  read: { transId: number },
+  emailOf: EmailOf,
 ): Promise<Mail> {
-  const today = stamp.date.replace(/\//g, '-');
   const facts: MailFacts = {
     applyNo,
     kind: '勤務表',
@@ -40,17 +37,10 @@ async function monthMail(
     remarks: '',
     comment,
   };
-  const emailOf = async (empNo: string) => (await fetchTimsPerson(empNo, today, TIMS_ATTENDANCE, read))?.email ?? '';
-  if (after.status === '申請中') {
-    const to = after.approver2 ? await emailOf(after.approver2.empNo) : '';
-    if (!to) throw new ApplyError('メール送信に失敗しました');
-    return { to: [to], ...requestMail(facts, timsUrl('frmAttendance', `apply_no=${applyNo}&mode=approve&emp_no=${m.empNo}`)) };
-  }
-  const state = after.status.slice(0, 2);
-  const ids = resultRecipients({ ...after, approver1: after.approver1 ? { empNo: after.approver1.empNo, name: '' } : null, approver2: after.approver2 ? { empNo: after.approver2.empNo, name: '' } : null, status: after.status as MonthSummary['status'], empNo: m.empNo }, state, false);
-  const to = (await Promise.all(ids.map(emailOf))).filter(Boolean);
-  return { to, ...resultMail(facts, state, me.name, stamp, timsUrl('frmAttendance', `apply_no=${applyNo}`)) };
+  return decisionMail({ facts, applicantEmpNo: m.empNo, after, wasRejected: false, by: me, stamp, emailOf, url: (q) => timsUrl('frmAttendance', q) });
 }
+
+const todayOf = (stamp: { date: string }) => stamp.date.replace(/\//g, '-');
 
 /** 勤務表を承認・却下する（ページの frmAttendance の btnApprove / 却下。却下は理由が要る） */
 export async function decideMonth(session: Session, applyNo: number, me: TimsPerson, reject: boolean, comment: string, now: Date = new Date()): Promise<void> {
@@ -64,7 +54,7 @@ export async function decideMonth(session: Session, applyNo: number, me: TimsPer
     if (m.summary.status !== '申請中') throw new ApplyError('申請中から更新されています');
     const step = approveColumns(m.summary, me, me.isAdmin, stamp, reject);
     await updateMonthApply(w, applyNo, reject ? { ...step, comment } : step);
-    const mail = await monthMail(applyNo, m, afterStep(m.summary, step), reject ? comment : m.summary.comment, me, stamp, read);
+    const mail = await monthMail(applyNo, m, afterStep(m.summary, step), reject ? comment : m.summary.comment, me, stamp, emailLookup(todayOf(stamp), TIMS_ATTENDANCE, read));
     await sendTimsMail({ cc: [], ...mail }, TIMS_ATTENDANCE);
   });
 }
@@ -90,40 +80,49 @@ export async function bulkApprove(session: Session, items: readonly PendingItem[
   const stamp = nowStamp(now);
   const mails = await inTransaction(TIMS_APPLY, TIMS_TABLES.apply, async (w) => {
     const read = { transId: w.transId };
-    const out: Mail[] = [];
+    const numbered = (i: number, e: unknown) =>
+      // 決まりで止まったときだけ何件目かを付ける（ログイン切れなどは、そのまま上へ）
+      e instanceof ApplyError || e instanceof ApproveRuleError ? new ApplyError(`${i + 1}件目失敗\n${e.message}`) : e;
+    // 申請は先にまとめて読む（承認で書くのはそれぞれの申請の行なので、ほかの申請の読み取りは変わらない）
+    const loaded = await Promise.allSettled(items.map((item) => (item.isMonth ? fetchMonthApply(item.applyNo, read) : fetchApply(item.applyNo, read))));
+    const today = todayOf(stamp);
+    // 宛先は同じ人を 2 度読まない（勤務表と申請で、ページと同じ画面として読む）
+    const monthEmail = emailLookup(today, TIMS_ATTENDANCE, read);
+    const applyEmail = emailLookup(today, TIMS_APPLY, read);
+    const mailJobs: (() => Promise<Mail>)[] = [];
     for (const [i, item] of items.entries()) {
       try {
+        const got = loaded[i];
+        if (got.status === 'rejected') throw got.reason;
         if (item.isMonth) {
-          const m = await fetchMonthApply(item.applyNo, read);
+          const m = got.value as Awaited<ReturnType<typeof fetchMonthApply>>;
           if (!m) throw new ApplyError('勤務表の申請が見つかりません');
           if (m.summary.status !== '申請中') throw new ApplyError(`「${item.title}」は、既に${m.summary.status.slice(0, 2)}されています`);
           const step = approveColumns(m.summary, me, me.isAdmin, stamp, false);
           await updateMonthApply(w, item.applyNo, step);
-          out.push(await monthMail(item.applyNo, m, afterStep(m.summary, step), m.summary.comment, me, stamp, read));
+          mailJobs.push(() => monthMail(item.applyNo, m, afterStep(m.summary, step), m.summary.comment, me, stamp, monthEmail));
         } else {
-          const a = await fetchApply(item.applyNo, read);
+          const a = got.value as Awaited<ReturnType<typeof fetchApply>>;
           if (!a) throw new ApplyError('申請データが見つかりません');
           if (a.status !== '申請中') throw new ApplyError(`「${a.title}」は、既に${a.status.slice(0, 2)}されています`);
           const step = approveColumns(a, me, me.isAdmin, stamp, false);
           await updateApply(w, item.applyNo, step);
           if (step.status === '承認済' && a.kind === '振休') await applyFurikyu(w, a, 'approve', now);
-          out.push(await mailAfter(a, afterStep(a, step), a.comment, me, stamp, read));
+          mailJobs.push(() => mailAfter(a, afterStep(a, step), a.comment, me, stamp, read, applyEmail));
         }
       } catch (e) {
-        // 決まりで止まったときだけ何件目かを付ける（ログイン切れなどは、そのまま上へ）
-        if (e instanceof ApplyError || e instanceof ApproveRuleError) throw new ApplyError(`${i + 1}件目失敗\n${e.message}`);
-        throw e;
+        throw numbered(i, e);
       }
     }
-    return out;
+    // メールは書き終えてから並べて作る（宛先を読むだけ。作れなければ何件目かを付けて全部戻す）
+    const built = await Promise.allSettled(mailJobs.map((job) => job()));
+    return built.map((b, i) => {
+      if (b.status === 'rejected') throw numbered(i, b.reason);
+      return b.value;
+    });
   });
-  let unsent = 0;
-  for (const m of mails) {
-    try {
-      await sendTimsMail({ cc: [], ...m }, TIMS_APPLY);
-    } catch {
-      unsent += 1;
-    }
-  }
+  // 送るのは並べて（送れなくても承認は戻さない）
+  const sent = await Promise.allSettled(mails.map((m) => sendTimsMail({ cc: [], ...m }, TIMS_APPLY)));
+  const unsent = sent.filter((r) => r.status === 'rejected').length;
   return { approved: items.length, unsentMails: unsent };
 }

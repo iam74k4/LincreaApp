@@ -103,7 +103,7 @@ export async function searchProjects(query: string, from: string, to: string, op
         : q
           ? sql`select * from vm_proj where ${period} and (PRJ_NM like ${like} or CUST_INC_NM like ${like} or TEAM_NM like ${like}) order by PRJ_NO`
           : sql`select * from vm_proj where ${period} order by PRJ_NO`,
-      { screen: TIMS_PROJECT, ...options },
+      { screen: TIMS_PROJECT, ...options, allowPartial: true },
     ),
     getData(
       byNo
@@ -111,7 +111,7 @@ export async function searchProjects(query: string, from: string, to: string, op
         : q
           ? sql`select * from m_proj_int where ${period} and PRJ_NM like ${like} order by PRJ_NO`
           : sql`select * from m_proj_int where ${period} order by PRJ_NO`,
-      { screen: TIMS_PROJECT, ...options },
+      { screen: TIMS_PROJECT, ...options, allowPartial: true },
     ),
   ]);
   const toProject = (other: boolean) => (r: Record<string, unknown>) => ({

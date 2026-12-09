@@ -45,6 +45,7 @@ import {
   startMonthApply,
   takeMonthApplyNo,
 } from '../server/ezcraft/tims/month';
+import { CanceledError } from '../server/http';
 import { TIMS_ATTENDANCE, TIMS_DAY } from '../server/ezcraft/screens';
 import { inTransaction, type Writer } from '../server/ezcraft/session/write';
 import type { Session } from '../auth/login';
@@ -53,6 +54,7 @@ import * as demo from '../demo/demoAttendance';
 import { assignmentOn } from '../employee/assignment';
 import type { Approver } from '../models/employee';
 import type { AttendanceMonth, LeaveBalance, MonthDayFill, ProjectLine, TimsPerson } from '../models/attendance';
+import { requestMail } from '../apply/applyRules';
 import { approverCandidates, type Candidate } from './approverRules';
 import {
   addDays,
@@ -96,10 +98,49 @@ export class NotInTimsError extends Error {
   }
 }
 
+/**
+ * ログインした人を、ログインのあいだ日ごとに覚える（勤怠の画面は開くたび・戻るたびに読むので、2回目から待たない）。
+ * セッションごとに持つので、ログアウトしてほかの人が入っても混ざらない
+ */
+const meCache = new WeakMap<Session, Map<string, Promise<TimsPerson | null>>>();
+
+function cachedMe(session: Session, today: string): Promise<TimsPerson | null> {
+  let byDay = meCache.get(session);
+  if (!byDay) meCache.set(session, (byDay = new Map()));
+  let me = byDay.get(today);
+  if (!me) {
+    // 画面を閉じても読み終える（ほかの画面も同じ結果を待つので、取り消さない）
+    me = fetchTimsPerson(session.username, today, TIMS_ATTENDANCE);
+    byDay.set(today, me);
+    const days = byDay;
+    me.then(
+      (p) => (p ? undefined : days.delete(today)),
+      () => days.delete(today),
+    );
+  }
+  return me;
+}
+
+/** 画面を閉じたら待つのをやめる（読み取りは続ける） */
+function untilAborted<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  if (signal.aborted) return Promise.reject(new CanceledError());
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(new CanceledError());
+    signal.addEventListener('abort', stop, { once: true });
+    p.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
+/** 勤怠の社員を読む。自分なら覚えた物を使う */
+function personOf(session: Session, empNo: string, today: string, screen: Parameters<typeof fetchTimsPerson>[2], options: { signal?: AbortSignal }): Promise<TimsPerson | null> {
+  return empNo === session.username ? untilAborted(cachedMe(session, today), options.signal) : fetchTimsPerson(empNo, today, screen, options);
+}
+
 /** ログインした人（勤怠の社員） */
 export async function loadTimsMe(session: Session, today: string, options: { signal?: AbortSignal } = {}): Promise<TimsPerson> {
   if (session.demo) return demo.DEMO_TIMS_PERSON;
-  const me = await fetchTimsPerson(session.username, today, TIMS_ATTENDANCE, options);
+  const me = await untilAborted(cachedMe(session, today), options.signal);
   if (!me) throw new NotInTimsError();
   return me;
 }
@@ -111,7 +152,7 @@ export async function loadMonth(session: Session, empNo: string, month: string, 
   const from = `${month}-01`;
   const to = monthEnd(month);
   const [person, [summary, prevSummary], records, { applies, furiApplies }, holidays, lsmart, specials, notices] = await Promise.all([
-    fetchTimsPerson(empNo, today, screen, options),
+    personOf(session, empNo, today, screen, options),
     fetchMonthSummaries(empNo, [month, shiftMonth(month, -1)], screen, options),
     fetchMonthRecords(empNo, month, screen, options),
     fetchMonthApplies(empNo, month, screen, options),
@@ -170,7 +211,7 @@ export async function loadDay(session: Session, empNo: string, date: string, tod
   const screen = TIMS_DAY;
   const month = date.slice(0, 7);
   const [person, holidays, specials, furikyu, applies, record, lines, latest, [summary]] = await Promise.all([
-    fetchTimsPerson(empNo, today, screen, options),
+    personOf(session, empNo, today, screen, options),
     companyHolidays(options),
     fetchSpecials(empNo, date, date, screen, options),
     fetchFurikyu(empNo, date, date, screen, options),
@@ -292,9 +333,15 @@ export async function saveDay(session: Session, form: DayForm, draft: DayDraft, 
   const base = baseMinutes(empClass);
   await inTransaction(TIMS_DAY, TIMS_TABLES.day, async (w) => {
     const read = { transId: w.transId };
-    if (!fullDay) await checkTimedLeaves(empNo, date, d, read);
+    // 申請の表（t_work_apply）はここで書かないので、使う読み取りを先にまとめて並べて送る
+    const [timedApplies, compApplied, furiSource, compSource] = await Promise.all([
+      fullDay ? Promise.resolve([]) : fetchTimedApplies(empNo, date, read),
+      hasTransferApply(empNo, date, ['代休'], read),
+      isApprovedFuriSource(empNo, date, read),
+      fetchCompDaySource(empNo, date, read),
+    ]);
+    if (!fullDay) checkTimedLeaves(timedApplies, d);
     // 代休の申請の休日出勤日なら、代休が付かない時間には減らせない（ページの daikyuChk）
-    const compApplied = await hasTransferApply(empNo, date, ['代休'], read);
     if (compApplied && base > work) throw new DayRuleError('代休申請の元日のため代休が減る操作はできません。\n申請を取り消すか代休が付与される時間で再度登録してください。');
 
     const a = assignmentOn(person, todayString(now));
@@ -334,33 +381,32 @@ export async function saveDay(session: Session, form: DayForm, draft: DayDraft, 
     } else {
       await replaceProjectLines(w, { empNo, empName: person.name, date }, d.lines);
       // 休日に働いたら代休を付ける（ページの daikyuAdd。振出の日と、代休を申請済みの日は付け直さない）
-      if (!compApplied && workType.includes('休日') && !(await isApprovedFuriSource(empNo, date, read))) {
+      if (!compApplied && workType.includes('休日') && !furiSource) {
         if (base <= work) await grantCompDay(w, compDayGrantOf(empNo, person.name, date));
         else await removeCompDay(w, empNo, date);
       }
     }
-    await manageCompDay(w, empNo, date, d, fullDay, base, work);
+    await manageCompDay(w, empNo, date, d, compSource, fullDay, base, work);
     await rebuildMonth(w, person, date.slice(0, 7), now);
   });
 }
 
-/** 振休・代休を取った日の、代休の付与の始末（ページの daikyuManage L11844-11993） */
-async function manageCompDay(w: Writer, empNo: string, date: string, d: DayDraft, fullDay: boolean, base: number, work: number): Promise<void> {
-  const read = { transId: w.transId };
+/**
+ * 振休・代休を取った日の、代休の付与の始末（ページの daikyuManage L11844-11993）。source はその日の代休の申請の元の日。
+ * ページはここで「代休を申請しているか」をもう一度読んで止めるが、その場合は saveDay の始めで止まっているので読まない
+ */
+async function manageCompDay(w: Writer, empNo: string, date: string, d: DayDraft, source: string | null, fullDay: boolean, base: number, work: number): Promise<void> {
   if (d.leave1 === '振休') {
     await removeCompDay(w, empNo, date);
     return;
   }
-  const source = await fetchCompDaySource(empNo, date, read);
   if (d.leave1 === '代休' && source) await markCompDay(w, empNo, source, true);
   if (fullDay || base <= work) return;
-  if (await hasTransferApply(empNo, date, ['代休'], read)) throw new DayRuleError('代休を申請しているため代休を減らす操作はできません');
   await removeCompDay(w, empNo, date);
 }
 
 /** 時間休が、申請した時間を超えていないか（ページの leaveCheck L12286-12415） */
-async function checkTimedLeaves(empNo: string, date: string, d: DayDraft, read: { transId: number }): Promise<void> {
-  const applies = await fetchTimedApplies(empNo, date, read);
+function checkTimedLeaves(applies: Awaited<ReturnType<typeof fetchTimedApplies>>, d: DayDraft): void {
   if (applies.length === 0) return;
   const len = (s: { from: number; to: number }) => s.to - s.from;
   const over = '申請した時間を超えた休暇時間を選択しています。';
@@ -402,10 +448,19 @@ export async function deleteDay(session: Session, form: DayForm, now: Date = new
 
 // ---------------------------------------------------------------- 月の集計と休暇の残り
 
-/** 休暇の残り（ページの leaveMan3。kind は 有休・リフレッシュ休暇・介護休暇・看護休暇） */
-export async function computeLeaveBalance(person: TimsPerson, kind: string, baseDate: string, options: { transId?: number; signal?: AbortSignal } = {}): Promise<LeaveBalance> {
+/**
+ * 休暇の残り（ページの leaveMan3。kind は 有休・リフレッシュ休暇・介護休暇・看護休暇）。
+ * lastApproved: 最後に承認された月を読んであれば渡す（いくつもの種類をまとめて数えるとき、同じ物を何度も読まない）
+ */
+export async function computeLeaveBalance(
+  person: TimsPerson,
+  kind: string,
+  baseDate: string,
+  options: { transId?: number; signal?: AbortSignal } = {},
+  lastApproved?: Promise<Awaited<ReturnType<typeof fetchLastApprovedMonth>>>,
+): Promise<LeaveBalance> {
   const screen = TIMS_ATTENDANCE;
-  const last = await fetchLastApprovedMonth(person.empNo, screen, options);
+  const last = await (lastApproved ?? fetchLastApprovedMonth(person.empNo, screen, options));
   const ranges = leaveRanges(baseDate, last, person.useStartDate);
   const inputs = await fetchLeaveInputs(person.empNo, kind, baseDate, ranges.fiscalYear, ranges.use, ranges.apply, screen, options);
   return { kind, ...leaveTally(baseDate, inputs.grants, inputs.uses, inputs.applies, ranges.apply) };
@@ -415,6 +470,13 @@ export async function computeLeaveBalance(person: TimsPerson, kind: string, base
  * 月の集計を書き直す（ページの attdMonUpsert）。同じトランザクションの中で日の行を読み直して数える。
  * 36 協定の時間も一緒に書く（ページは勤務表を見るたびに書く。ここでは見るだけでは書かない）
  */
+/** いくつもの種類の休暇の残り（最後に承認された月は 1 回だけ読む） */
+export async function computeLeaveBalances(person: TimsPerson, kinds: readonly string[], baseDate: string, options: { transId?: number; signal?: AbortSignal } = {}): Promise<LeaveBalance[]> {
+  if (kinds.length === 0) return [];
+  const last = fetchLastApprovedMonth(person.empNo, TIMS_ATTENDANCE, options);
+  return Promise.all(kinds.map((k) => computeLeaveBalance(person, k, baseDate, options, last)));
+}
+
 export async function rebuildMonth(w: Writer, person: TimsPerson, month: string, now: Date = new Date()): Promise<void> {
   const screen = TIMS_ATTENDANCE;
   const read = { transId: w.transId };
@@ -493,8 +555,12 @@ export async function applyMonth(session: Session, month: AttendanceMonth, first
       await insertMonthRow(w, { month: ym, empNo, empName: person.name, deptId: a.deptId, deptName: a.deptName, empClass: a.empClass });
     }
     // 要る申請がそろっているか（ページの chkApply）
-    const records = await fetchMonthRecords(empNo, ym, screen, read);
-    const { applies, furiApplies } = await fetchMonthApplies(empNo, ym, screen, read);
+    // 日の行は補ったあとで読む。申請と申請番号は、それと並べて読む
+    const [records, { applies, furiApplies }, knownNo] = await Promise.all([
+      fetchMonthRecords(empNo, ym, screen, read),
+      fetchMonthApplies(empNo, ym, screen, read),
+      fetchMonthApplyNo(empNo, ym, screen, read),
+    ]);
     const missing = missingApplies(records, applies, furiApplies);
     if (missing.length > 0) throw new DayRuleError(missing.join('\n'));
     // 使わなかった代休を戻す（ページの setNoUsedBack。却下のあとの出し直しでも、使った代休は戻さない）
@@ -509,7 +575,7 @@ export async function applyMonth(session: Session, month: AttendanceMonth, first
       }
       if (unused) await markCompDay(w, empNo, ap.transferDate, false, fiscalYearOf(from));
     }
-    const no = (await fetchMonthApplyNo(empNo, ym, screen, read)) ?? (await takeMonthApplyNo(w, empNo, ym));
+    const no = knownNo ?? (await takeMonthApplyNo(w, empNo, ym));
     const affected = await startMonthApply(w, empNo, ym, { applyNo: no, applied: stamp, first, second });
     if (affected === 0) throw new DayRuleError('勤務表の月の行が見つかりませんでした。');
     return no;
@@ -524,17 +590,9 @@ async function mailMonthApply(person: TimsPerson, applyNo: number, stamp: { date
     const target = await fetchTimsPerson(first.empNo, stamp.date.replace(/\//g, '-'), TIMS_ATTENDANCE);
     if (!target?.email) return false;
     const name = person.name;
-    const lines = [
-      `${name} 様から「勤務表申請」の申請がありました。`,
-      `申請番号：${applyNo}`,
-      `タイトル：${stamp.date}_${name}_勤務表`,
-      `申請者：${name}`,
-      '申請書タイプ：勤務表申請',
-      `申請日時：${stamp.date} ${stamp.time}`,
-      '備考：',
-      `URL：${timsUrl('frmAttendance', `apply_no=${applyNo}&mode=approve&emp_no=${person.empNo}`)}`,
-    ];
-    await sendTimsMail({ to: [target.email], cc: [], subject: '【L-TiMS】承認依頼のお知らせ [勤務表申請]', text: lines.join('\n\n') }, TIMS_ATTENDANCE);
+    const facts = { applyNo, kind: '勤務表', title: `${stamp.date}_${name}_勤務表`, empName: name, applyDate: stamp.date, applyTime: stamp.time, remarks: '', comment: '' };
+    const mail = requestMail(facts, timsUrl('frmAttendance', `apply_no=${applyNo}&mode=approve&emp_no=${person.empNo}`));
+    await sendTimsMail({ to: [target.email], cc: [], ...mail }, TIMS_ATTENDANCE);
     return true;
   } catch {
     return false;

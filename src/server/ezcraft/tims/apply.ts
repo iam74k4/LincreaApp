@@ -66,7 +66,8 @@ export async function fetchMyApplies(empNo: string, statuses: readonly string[],
   const status = statuses.length > 0 ? sql` and apply_status in (${statuses})` : sql``;
   const { rows } = await getData(
     unionList(sql`emp_no = ${empNo} and apply_status <> '欠勤'${status}`, sql`emp_no = ${empNo} and apply_no <> 0 and apply_status <> ''${status}`, 300),
-    { screen, ...options },
+    // 一覧（新しい順。上限で切られたら、出せる分だけ出す）
+    { screen, ...options, allowPartial: true },
   );
   return rows.map(toPending);
 }
@@ -91,7 +92,7 @@ export async function fetchPending(me: string, isAdmin: boolean, withApproved: b
       sql`apply_status <> '取消'${isAdmin ? sql` and apply_no >= 20000000` : mine}${open}${monthText}`,
       1000,
     ),
-    { screen, ...options },
+    { screen, ...options, allowPartial: true },
   );
   return rows.map(toPending);
 }

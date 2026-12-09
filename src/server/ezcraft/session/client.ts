@@ -43,6 +43,16 @@ export class CipherUnavailableError extends Error {
   }
 }
 
+/**
+ * サーバーの件数の上限で切られた（全部は読めていない）。ページも「一度に取得できるデータは最大で…件までです。」と知らせる。
+ * 一部だけで数えたり書いたりしないよう、止める（一覧や検索のように一部でよい読み取りは allowPartial で通す）
+ */
+export class TooManyRowsError extends Error {
+  constructor() {
+    super('一度に読める件数を超えたため、読み込めませんでした。管理者に問い合わせてください。');
+  }
+}
+
 export type Row = Record<string, unknown>;
 
 export type GetDataResult = {
@@ -76,8 +86,11 @@ type Call = {
   anyBody?: boolean;
 };
 
-/** SQL を一つ、実行画面 screen の読み取りとして読む。ログインが切れていたら SessionExpiredError */
-export async function getData(query: Sql, options: { screen: RunScreen; signal?: AbortSignal; transId?: number }): Promise<GetDataResult> {
+/**
+ * SQL を一つ、実行画面 screen の読み取りとして読む。ログインが切れていたら SessionExpiredError。
+ * サーバーの上限で切られたら TooManyRowsError（allowPartial なら、切られた分だけ返す。truncated で分かる）
+ */
+export async function getData(query: Sql, options: { screen: RunScreen; signal?: AbortSignal; transId?: number; allowPartial?: boolean }): Promise<GetDataResult> {
   const at = Date.now();
   const json = await call(
     {
@@ -96,6 +109,7 @@ export async function getData(query: Sql, options: { screen: RunScreen; signal?:
   );
   const result = rowsOf(json);
   if (__DEV__) console.log(`[内部の口] 読み取り ${result.rows.length}件${result.truncated ? '（上限で切られた）' : ''} ${((Date.now() - at) / 1000).toFixed(2)}秒`);
+  if (result.truncated && !options.allowPartial) throw new TooManyRowsError();
   return result;
 }
 

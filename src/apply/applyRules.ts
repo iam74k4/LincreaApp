@@ -245,7 +245,10 @@ export function resultMail(f: MailFacts, state: string, by: string, stamp: { dat
 }
 
 /** 結果のお知らせの宛先（社員番号。ページの getMailObj。取消は、元が却下なら却下と同じ決め方） */
-export function resultRecipients(row: ApproveRow & { empNo: string }, state: string, wasRejected: boolean): string[] {
+/** 宛先を決めるのに使う、承認の段（だれが・いつ承認したか） */
+export type DecidedSteps = { approver1: { empNo: string } | null; approver2: { empNo: string } | null; approve1Date: string | null; approve2Date: string | null };
+
+export function resultRecipients(row: DecidedSteps & { empNo: string }, state: string, wasRejected: boolean): string[] {
   const out = [row.empNo];
   const a1 = row.approver1?.empNo;
   const a2 = row.approver2?.empNo;

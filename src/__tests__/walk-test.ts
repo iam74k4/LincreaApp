@@ -159,11 +159,14 @@ describe('読み書き（ページと同じ値）', () => {
     const update = jest.fn();
     const insert = jest.fn();
     mockedTransaction.mockImplementation(async (_s, _t, work) => work({ transId: 9, update, insert } as unknown as Writer));
-    mockedGetData.mockResolvedValueOnce({ rows: [{ bs_no: '77' }] } as never).mockResolvedValueOnce({ rows: [] } as never);
+    mockedGetData.mockResolvedValueOnce({ rows: [{ walk_week: 1 }] } as never);
     await saveWalkGoals('bs77', [
       { week: 1, steps: 8000, bonus: 1 },
       { week: 2, steps: 18000, bonus: 1.4 },
     ]);
+    // 行のある週は 1 回で読む
+    expect(mockedGetData).toHaveBeenCalledTimes(1);
+    expect(mockedGetData.mock.calls[0][0].text).toBe("SELECT walk_week FROM YIF_TB_walk_goal_2026 WHERE bs_no = '77' AND walk_week in (1, 2)");
     expect(mockedGetData.mock.calls[0][1]).toMatchObject({ transId: 9 });
     expect(update).toHaveBeenCalledWith('YIF_TB_walk_goal_2026', { bs_no: '77', walk_week: 1, steps_goal: 8000, steps_goal_bonus: 1 }, expect.anything());
     expect(update.mock.calls[0][2].text).toBe("where bs_no = '77' and walk_week = 1");

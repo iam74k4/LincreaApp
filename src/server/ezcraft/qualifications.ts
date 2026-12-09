@@ -41,7 +41,8 @@ export async function searchQualifications(q: QualificationQuery, options: { sig
   if (namePart(q.firstName)) where.push(sql`em.first_nm like ${`%${namePart(q.firstName)}%`}`);
   const { rows } = await getData(
     sql`SELECT CONCAT(em.last_nm, ' ', em.first_nm) AS emp_nm, CONCAT(ls.exa_year, ' (', REPLACE(REPLACE(ls.exa_season,'a','春'),'o','秋'), ')') AS exa_year, ex.exa_name AS exa_name FROM L_ITEE_LIST ls INNER JOIN L_ITEE_EXA ex ON ls.exa_cd = ex.exa_cd INNER JOIN emp em ON em.emp_cd = ls.emp_cd WHERE ${joinSql(where, ' and ')} ORDER BY ls.exa_year DESC, ls.exa_season DESC, ex.sort_cd`,
-    { screen: ITEE_MAIN, signal: options.signal },
+    // 検索の結果（上限で切られたら、出せる分だけ出す）
+    { screen: ITEE_MAIN, signal: options.signal, allowPartial: true },
   );
   return rows.map((r) => ({ name: textOf(r.emp_nm), year: textOf(r.exa_year), exam: textOf(r.exa_name) }));
 }

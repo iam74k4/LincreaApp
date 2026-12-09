@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetch as expoFetch } from 'expo/fetch';
 
 import { CHUNK_LENGTH, pack } from '../server/ezcraft/session/pack';
-import { CipherUnavailableError, getData, runScreenUrl, ServerError, ShapeError } from '../server/ezcraft/session/client';
+import { CipherUnavailableError, getData, runScreenUrl, ServerError, ShapeError, TooManyRowsError } from '../server/ezcraft/session/client';
 import { forgetPassphrasesForTest } from '../server/ezcraft/session/passphrase';
 import { sql } from '../server/ezcraft/session/sql';
 import { forgetCsrf, pageSeedOf, recallPageSeed, rememberCsrf } from '../server/ezcraft/serverRules';
@@ -173,11 +173,6 @@ describe('getData（読み取り）', () => {
     expect(cipher.pbkdf2Sha256).toHaveBeenCalledTimes(1);
   });
 
-  it('上限で切られたしるし（meta.hasNext）を渡す', async () => {
-    serve(ok([{ a: 1 }], { hasNext: true }));
-    expect((await getData(sql`select 1`, ON_TIMS)).truncated).toBe(true);
-  });
-
   it('作った合言葉は端末に覚え、次の起動でも作り直さない（種が変わったら作り直す）', async () => {
     serve(ok([]));
     await getData(sql`select 1`, ON_TIMS);
@@ -246,6 +241,18 @@ describe('getData（読み取り）', () => {
     expect(logged).not.toContain('検索の言葉');
     expect(logged).not.toContain('秘密');
     expect(logged).not.toContain('select');
+  });
+});
+
+describe('getData（サーバーの上限で切られたとき）', () => {
+  it('ふつうは止める（一部の行で数えたり書いたりしない）', async () => {
+    serve(ok([{ holiday_dt: '2026-01-01' }], { hasNext: true }));
+    await expect(getData(sql`select holiday_dt from s_holiday`, ON_TIMS)).rejects.toBeInstanceOf(TooManyRowsError);
+  });
+
+  it('allowPartial なら、読めた分を返す（一覧・検索）', async () => {
+    serve(ok([{ holiday_dt: '2026-01-01' }], { hasNext: true }));
+    await expect(getData(sql`select holiday_dt from s_holiday`, { ...ON_TIMS, allowPartial: true })).resolves.toEqual({ rows: [{ holiday_dt: '2026-01-01' }], truncated: true });
   });
 });
 

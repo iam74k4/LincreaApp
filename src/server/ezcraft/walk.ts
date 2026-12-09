@@ -135,15 +135,19 @@ export async function fetchWalkBonusTable(options: Options = {}): Promise<WalkBo
  */
 export async function saveWalkGoals(username: string, goals: readonly { week: number; steps: number; bonus: number }[]): Promise<void> {
   const bsNo = bsNoOf(username);
+  if (goals.length === 0) return;
   await inTransaction(WALK_GOAL, [GOAL_TABLE], async (w) => {
+    // 行のある週を 1 回で読む（ページは週ごとに読む。書く物と順は同じ）
+    const weeks = goals.map((g) => g.week);
+    const { rows } = await getData(sql`SELECT walk_week FROM YIF_TB_walk_goal_2026 WHERE bs_no = ${bsNo} AND walk_week in (${weeks})`, {
+      screen: WALK_GOAL,
+      transId: w.transId,
+    });
+    const existing = new Set(rows.map((r) => num(r.walk_week)));
     for (const g of goals) {
       const where = sql`where bs_no = ${bsNo} and walk_week = ${g.week}`;
-      const { rows } = await getData(sql`SELECT bs_no FROM YIF_TB_walk_goal_2026 WHERE bs_no = ${bsNo} AND walk_week = ${g.week}`, {
-        screen: WALK_GOAL,
-        transId: w.transId,
-      });
       const row = { bs_no: bsNo, walk_week: g.week, steps_goal: g.steps, steps_goal_bonus: g.bonus };
-      if (rows.length) await w.update(GOAL_TABLE, row, where);
+      if (existing.has(g.week)) await w.update(GOAL_TABLE, row, where);
       else await w.insert(GOAL_TABLE, [row]);
     }
   });
@@ -169,7 +173,7 @@ export async function fetchPersonRanking(name: string, options: Options = {}): P
     inner join YIF_MS_walk_base_2026 as m_baseTeam on t_emp.base_cd = m_baseTeam.base_cd
     left outer join YIF_MS_walk_team_2026 as m_walkTeam on t_emp.team_cd = m_walkTeam.team_cd
     where walk_point > 0) as t${filter} order by ranking`;
-  const { rows } = await getData(query, { screen: WALK_RANKING, ...options });
+  const { rows } = await getData(query, { screen: WALK_RANKING, ...options, allowPartial: true });
   return rows.map((r: Row) => ({
     rank: num(r.ranking),
     name: textOf(r.emp_name),
@@ -189,6 +193,6 @@ export async function fetchTeamRanking(team: string, options: Options = {}): Pro
     left outer join YIF_TB_walk_point_2026 as t_point on t_emp.bs_no = t_point.bs_no
     left outer join YIF_TB_walk_goal_2026 as t_goal on t_emp.bs_no = t_goal.bs_no
     group by t_emp.team_cd) as t${filter} order by ranking`;
-  const { rows } = await getData(query, { screen: WALK_RANKING, ...options });
+  const { rows } = await getData(query, { screen: WALK_RANKING, ...options, allowPartial: true });
   return rows.map((r: Row) => ({ rank: num(r.ranking), team: textOf(r.team_name), averagePoint: num(r.team_avg), totalSteps: num(r.total) }));
 }

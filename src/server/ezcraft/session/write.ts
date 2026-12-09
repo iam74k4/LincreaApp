@@ -36,12 +36,16 @@ type TableObject = {
 };
 
 let owner: Owner | null = null;
-const tables = new Map<string, TableObject>();
+/** 表の定義（読み中の物も入れる。同時に同じ表を2度読まない） */
+const tables = new Map<string, Promise<TableObject>>();
+/** 捨てた回数。捨てる前に読み始めた物を、捨てたあとに覚えない */
+let generation = 0;
 
 /** ログアウト・ログインし直しで、覚えた表の定義と人を捨てる */
 export function forgetTables(): void {
   owner = null;
   tables.clear();
+  generation += 1;
 }
 
 async function ownerOf(screen: RunScreen): Promise<Owner> {
@@ -55,21 +59,35 @@ async function ownerOf(screen: RunScreen): Promise<Owner> {
   return owner;
 }
 
-/** 表の定義を読む（覚えておく）。表の名前はコードに書いた物だけ */
-async function tableObject(tblId: string, screen: RunScreen): Promise<TableObject> {
-  if (!isId(tblId)) throw new Error('表の名前が正しくありません');
+/** 表の定義を読む（覚えておく。読み中なら、その結果を待つ）。表の名前はコードに書いた物だけ */
+function tableObject(tblId: string, screen: RunScreen): Promise<TableObject> {
+  if (!isId(tblId)) return Promise.reject(new Error('表の名前が正しくありません'));
   const known = tables.get(tblId);
   if (known) return known;
+  const gen = generation;
+  const loading = readTableObject(tblId, screen);
+  tables.set(tblId, loading);
+  // 失敗したら覚えない（次に書くとき読み直す）
+  loading.catch(() => {
+    if (gen === generation && tables.get(tblId) === loading) tables.delete(tblId);
+  });
+  return loading;
+}
+
+async function readTableObject(tblId: string, screen: RunScreen): Promise<TableObject> {
   const { orgId, userId } = await ownerOf(screen);
-  // ページの Db.getTable と同じ問い合わせ（/js/procedure/Db.js・/js/cmn/util/sql.js の getColDefQuery）
-  const tableRows = await execSql(sql`select * from ez_table where org_id = ${orgId} and tbl_id = ${tblId} and is_deleted = false`, { screen });
+  // ページの Db.getTable と同じ問い合わせ（/js/procedure/Db.js・/js/cmn/util/sql.js の getColDefQuery）。
+  // 2つは互いの結果を使わないので、並べて送る
+  const [tableRows, colDef] = await Promise.all([
+    execSql(sql`select * from ez_table where org_id = ${orgId} and tbl_id = ${tblId} and is_deleted = false`, { screen }),
+    execSql(
+      sql`select * from ez_column where tbl_no in (select tbl_no from ez_table where org_id = ${orgId} and tbl_id = ${tblId} and is_deleted = false) and col_tp = 'item' and org_id = ${orgId} and is_deleted = false order by lgc_idx`,
+      { screen },
+    ),
+  ]);
   if (!Array.isArray(tableRows) || tableRows.length === 0 || typeof tableRows[0] !== 'object') throw new ServerError(`table ${tblId} not found`);
   const tblTp = String((tableRows[0] as Record<string, unknown>).tbl_tp ?? '');
   if (tblTp === 'View') throw new Error(`${tblId} は VIEW なので書けません`);
-  const colDef = await execSql(
-    sql`select * from ez_column where tbl_no in (select tbl_no from ez_table where org_id = ${orgId} and tbl_id = ${tblId} and is_deleted = false) and col_tp = 'item' and org_id = ${orgId} and is_deleted = false order by lgc_idx`,
-    { screen },
-  );
   if (!Array.isArray(colDef) || colDef.length === 0 || !colDef.every((c) => typeof c === 'object' && c !== null)) throw new ServerError(`table ${tblId} has no columns`);
   const table: TableObject = {
     tblId,
@@ -80,7 +98,6 @@ async function tableObject(tblId: string, screen: RunScreen): Promise<TableObjec
     colDef: colDef as Record<string, unknown>[],
     _ezc_pageId: -1,
   };
-  tables.set(tblId, table);
   return table;
 }
 
@@ -166,7 +183,9 @@ function writer(transId: number, screen: RunScreen): Writer {
  * 表の定義は、トランザクションを始める前に読んでおく（tables）。読む表が分かっていれば、待ち時間が短くなる
  */
 export async function inTransaction<T>(screen: RunScreen, tables: readonly string[], work: (w: Writer) => Promise<T>): Promise<T> {
-  for (const t of tables) await tableObject(t, screen);
+  // 人を先に読み、表の定義は並べて読む（日の登録の 5 表で、続けて待つのが 11 回から 2 回になる）
+  await ownerOf(screen);
+  await Promise.all(tables.map((t) => tableObject(t, screen)));
   const begun = await transaction('beginTrans', null, screen);
   if (!begun.transId) throw new ShapeError();
   const transId = begun.transId;
