@@ -142,3 +142,11 @@ test('実行時に読み込み合う（循環する）ファイルがない（�
   for (const f of files) if (!state.has(f)) visit(f);
   expect(cycles).toEqual([]);
 });
+
+test('表と列の名前は api/ の外に出さない（書く行の型 WriteRow を使わない・t_ で始まる表の名前を書かない）', () => {
+  const outside = files.filter((f) => layerOf(f) !== 'api');
+  const rowType = imports.filter((i) => layerOf(i.from) !== 'api' && /\bWriteRow\b/.test(readFileSync(i.from, 'utf8'))).map((i) => rel(i.from));
+  const tableNames = outside.filter((f) => /['"`]t_[a-z][a-z0-9_]*['"`]/.test(readFileSync(f, 'utf8'))).map(rel);
+  expect([...new Set(rowType)]).toEqual([]);
+  expect(tableNames).toEqual([]);
+});

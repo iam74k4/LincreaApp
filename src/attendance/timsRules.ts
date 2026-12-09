@@ -3,7 +3,7 @@
 // 時刻と時間は分の数（0 は空）、日付は 'YYYY-MM-DD'。どの計算も、ページのどこと同じかを関数ごとに書いた
 // （行番号は private/screens/L_Tims__frmAttendance.js と private/specs/tims-attendance.md の節）。
 // ページの計算に誤りがあると分かっている所（private/specs の U-xx）は、直したかどうかを書いた。
-import type { CalendarDay, DayRecord, DayTone, Furikyu, ProjectLine, Span, SpecialSchedule, TimsNotice, WorkApply } from '../models/attendance';
+import type { CalendarDay, CompDayGrant, DayRecord, DayTone, Furikyu, MonthTotals, ProjectLine, Span, SpecialSchedule, TimsNotice, WorkApply } from '../models/attendance';
 import { isNationalHoliday } from './attendanceSchedule';
 
 // ---------------------------------------------------------------- 日付と時刻
@@ -527,81 +527,84 @@ export function missingApplies(records: readonly DayRecord[], applies: readonly 
   return messages;
 }
 
-/** 月の集計の列（ページの attdMonUpsert L11535-11726）。日数は日、時間は分 */
-export function monthTotalsOf(records: readonly DayRecord[]): Record<string, number> {
-  const t: Record<string, number> = {};
-  const add = (key: string, n: number) => (t[key] = (t[key] ?? 0) + n);
-  for (const key of MONTH_COLUMNS) t[key] = 0;
+/** 月の集計（ページの attdMonUpsert L11535-11726）。日数は日、時間は分 */
+export function monthTotalsOf(records: readonly DayRecord[]): MonthTotals {
+  const t: MonthTotals = {
+    workDays: 0,
+    holidayWorkDays: 0,
+    workMinutes: 0,
+    lateDays: 0,
+    earlyLeaveDays: 0,
+    paidLeaveDays: 0,
+    paidLeaveMinutes: 0,
+    specialLeaveDays: 0,
+    specialLeavePaidDays: 0,
+    specialLeaveUnpaidDays: 0,
+    refreshLeaveDays: 0,
+    nursingLeaveDays: 0,
+    careLeaveDays: 0,
+    specialLeaveMinutes: 0,
+    nursingLeaveMinutes: 0,
+    careLeaveMinutes: 0,
+    absenceDays: 0,
+    compDays: 0,
+    overMinutes: 0,
+    holidayWork1: 0,
+    holidayWork2: 0,
+    night1: 0,
+    night2: 0,
+  };
+  const add = (key: keyof MonthTotals, n: number) => (t[key] += n);
   const span = (s: Span) => s.to - s.from;
+  const full: Record<string, keyof MonthTotals> = {
+    '特別休暇（有給）': 'specialLeavePaidDays',
+    '特別休暇（無給）': 'specialLeaveUnpaidDays',
+    リフレッシュ休暇: 'refreshLeaveDays',
+    看護休暇: 'nursingLeaveDays',
+    介護休暇: 'careLeaveDays',
+  };
   for (const d of records) {
     const holiday = d.workType.includes('休日');
-    if ((!holiday || d.leave1 === '振休') && d.workMinutes > 0) add('work_days', 1);
-    if (holiday && d.leave1 !== '振休') add('holiday_work', d.isHolidayWork ? 1 : 0);
-    add('work_tm', d.workMinutes);
-    add('late_days', d.isLate ? 1 : 0);
-    add('early_lv_days', d.isEarlyLeave ? 1 : 0);
-    if (d.leave1 === '有休') add('paid_leave', 1);
+    if ((!holiday || d.leave1 === '振休') && d.workMinutes > 0) add('workDays', 1);
+    if (holiday && d.leave1 !== '振休') add('holidayWorkDays', d.isHolidayWork ? 1 : 0);
+    add('workMinutes', d.workMinutes);
+    add('lateDays', d.isLate ? 1 : 0);
+    add('earlyLeaveDays', d.isEarlyLeave ? 1 : 0);
+    if (d.leave1 === '有休') add('paidLeaveDays', 1);
     for (const [tp, s] of [
       [d.leave1, d.leave1Span],
       [d.leave2, d.leave2Span],
     ] as const) {
-      if (tp === '有休（時間単位）') add('paid_tm', span(s));
+      if (tp === '有休（時間単位）') add('paidLeaveMinutes', span(s));
       if (tp === '看護休暇（時間単位）') {
-        add('nursing_leave_tm', span(s));
-        add('special_leave_tm', span(s));
+        add('nursingLeaveMinutes', span(s));
+        add('specialLeaveMinutes', span(s));
       }
       if (tp === '介護休暇（時間単位）') {
-        add('care_leave_tm', span(s));
-        add('special_leave_tm', span(s));
+        add('careLeaveMinutes', span(s));
+        add('specialLeaveMinutes', span(s));
       }
     }
-    const full: Record<string, string> = {
-      '特別休暇（有給）': 'special_leave_paid',
-      '特別休暇（無給）': 'special_leave_unpaid',
-      リフレッシュ休暇: 'refresh_leave',
-      看護休暇: 'nursing_leave',
-      介護休暇: 'care_leave',
-    };
-    if (full[d.leave1]) {
-      add(full[d.leave1], 1);
-      add('special_leave', 1);
+    const kind = Object.hasOwn(full, d.leave1) ? full[d.leave1] : undefined;
+    if (kind) {
+      add(kind, 1);
+      add('specialLeaveDays', 1);
     }
-    if (d.leave1 === '欠勤') add('absence', 1);
-    if (d.leave1 === '代休') add('comp_day', 1);
-    add('over_tm', d.overMinutes);
-    add('holiday_work1', d.holidayWork1);
-    add('holiday_work2', d.holidayWork2);
-    add('over_night1', d.night1);
-    add('over_night2', d.night2);
+    if (d.leave1 === '欠勤') add('absenceDays', 1);
+    if (d.leave1 === '代休') add('compDays', 1);
+    add('overMinutes', d.overMinutes);
+    add('holidayWork1', d.holidayWork1);
+    add('holidayWork2', d.holidayWork2);
+    add('night1', d.night1);
+    add('night2', d.night2);
   }
   return t;
 }
 
-const MONTH_COLUMNS = [
-  'work_days',
-  'holiday_work',
-  'work_tm',
-  'late_days',
-  'early_lv_days',
-  'paid_leave',
-  'paid_tm',
-  'special_leave',
-  'special_leave_paid',
-  'special_leave_unpaid',
-  'refresh_leave',
-  'nursing_leave',
-  'care_leave',
-  'special_leave_tm',
-  'nursing_leave_tm',
-  'care_leave_tm',
-  'absence',
-  'comp_day',
-  'over_tm',
-  'holiday_work1',
-  'holiday_work2',
-  'over_night1',
-  'over_night2',
-];
+/** 休日に働いた日に付ける代休（ページの daikyuAdd。期限は翌月末。年度はページの暦年ではなく 4 月始まりの年度にする。U-17） */
+export function compDayGrantOf(empNo: string, empName: string, date: string): CompDayGrant {
+  return { empNo, empName, date, fiscalYear: fiscalYearOf(date), expire: monthEnd(shiftMonth(date.slice(0, 7), 1)) };
+}
 
 /**
  * 36 協定の時間（分。ページの calc36kyotei L9031-9135。週は土曜始まり）。

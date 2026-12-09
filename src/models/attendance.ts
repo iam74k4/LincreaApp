@@ -111,8 +111,44 @@ export type MonthSummary = {
   empClass: string;
   deptId: string;
   deptName: string;
-  /** 集計の数（列の名前 → 値。日数は日、時間は分） */
-  numbers: Record<string, number>;
+  /** 月の集計の数 */
+  totals: MonthTotals;
+  /** 有休の残り（この月の初めの時点。日と分） */
+  paidLeaveRemaining: { days: number; minutes: number };
+  /** この月に付いた代休の数 */
+  compDaysGranted: number;
+};
+
+/** 月の集計の数（日数は日、時間は分） */
+export type MonthTotals = {
+  workDays: number;
+  /** 休日に働いた日数 */
+  holidayWorkDays: number;
+  workMinutes: number;
+  lateDays: number;
+  earlyLeaveDays: number;
+  paidLeaveDays: number;
+  paidLeaveMinutes: number;
+  /** 特別休暇（有給・無給・リフレッシュ・看護・介護）の日数の合計 */
+  specialLeaveDays: number;
+  specialLeavePaidDays: number;
+  specialLeaveUnpaidDays: number;
+  refreshLeaveDays: number;
+  nursingLeaveDays: number;
+  careLeaveDays: number;
+  /** 看護・介護の時間単位の休暇の合計 */
+  specialLeaveMinutes: number;
+  nursingLeaveMinutes: number;
+  careLeaveMinutes: number;
+  absenceDays: number;
+  compDays: number;
+  overMinutes: number;
+  /** 所定休日・法定休日に働いた時間 */
+  holidayWork1: number;
+  holidayWork2: number;
+  /** 深夜割増 1・2 */
+  night1: number;
+  night2: number;
 };
 
 /** 勤務表の1日の見え方 */
@@ -205,3 +241,116 @@ export type SpecialSchedule = { from: string; to: string; workType: string };
 
 /** 承認済の振休（その日の勤務体系を入れ替える） */
 export type Furikyu = { from: string; transfer: string };
+
+// ---------------------------------------------------------------- 書くもの（どの外部 API に書くときも、この形で渡す）
+
+/** 申請・承認の日時（'YYYY/MM/DD' と 'HH:MM'。書く形のまま） */
+export type Stamp = { date: string; time: string };
+
+/** 書いた人と時刻（日の行の記録に残す） */
+export type WrittenBy = { userId: string; at: Date };
+
+/** 日の行に書く物（日の登録）。時刻は 0 時からの分で、0 は空 */
+export type DayEntry = {
+  date: string;
+  empNo: string;
+  empName: string;
+  deptId: string;
+  deptName: string;
+  empClass: string;
+  workType: string;
+  /** 勤務時間。出退勤がなければ null（空にする） */
+  workMinutes: number | null;
+  start: number;
+  end: number;
+  breaks: Span[];
+  overMinutes: number;
+  night1: number;
+  night2: number;
+  leave1: string;
+  /** 休暇1が時間単位のときの休暇1・2の時間（休暇2の名前は空でもよい）。全日の休暇・休暇なしは null */
+  timedLeaves: { leave1Span: Span; leave2: string; leave2Span: Span } | null;
+  isLate: boolean;
+  isEarlyLeave: boolean;
+  isHolidayWork: boolean;
+  remarks: string;
+  /** 休日に働いた時間（所定休日は 1、法定休日は 2）。どちらでもなければ null で、前の値のまま */
+  holidayWork: { kind: 1 | 2; minutes: number } | null;
+};
+
+/** 日を決める物（社員と日） */
+export type DayOwner = { empNo: string; empName: string; date: string };
+
+/** 休日に働いた日に付ける代休 */
+export type CompDayGrant = { empNo: string; empName: string; date: string; fiscalYear: number; expire: string };
+
+/** 月の集計の行の、社員と組織 */
+export type MonthHead = { month: string; empNo: string; empName: string; deptId: string; deptName: string; empClass: string };
+
+/** 月の集計に書く物 */
+export type MonthEntry = MonthHead & {
+  paidLeaveRemaining: { days: number; minutes: number };
+  compDaysGranted: number;
+  /** 36 協定の時間（分） */
+  kyotei36: number;
+  totals: MonthTotals;
+};
+
+/** 勤務表申請で、空いた日に補う行（休日・退職後・休職） */
+export type MonthDayFill = { date: string; empNo: string; empName: string; deptId: string; deptName: string; empClass: string; workType: string };
+
+/** 承認・却下・取消で、申請の行を書き直す物。書かない欄は undefined */
+export type ApplyChange = {
+  status: ApplyStatus;
+  /** 承認した段の日時 */
+  approved1?: Stamp;
+  approved2?: Stamp;
+  /** 管理者が押したとき、その段の承認者を押した人に置き換える */
+  approver1?: Approver;
+  approver2?: Approver;
+  comment?: string;
+};
+
+/** 申請の種類ごとの欄。書かない欄は undefined、空にする欄は null（日付は ''） */
+export type ApplyFields = {
+  workType: string;
+  to?: string;
+  transferDate?: string;
+  tmFrom?: number | null;
+  tmTo?: number | null;
+};
+
+/** 新しい申請の行 */
+export type NewApply = ApplyFields & {
+  applied: Stamp;
+  empNo: string;
+  empName: string;
+  deptCode: string;
+  deptName: string;
+  kind: string;
+  title: string;
+  from: string;
+  reason: string;
+  remarks: string;
+  applicantId: string;
+  applicantName: string;
+  first: Approver;
+  second: Approver | null;
+};
+
+/** 振休の承認・取消で直す日の行 */
+export type FuriDayFix = {
+  date: string;
+  empNo: string;
+  empName: string;
+  empClass: string;
+  workType: string;
+  holidayWork1: number;
+  holidayWork2: number;
+  isHolidayWork: boolean;
+  /** 残業を書き直すとき（一般の平日）だけ */
+  overMinutes?: number;
+};
+
+/** 遅刻・早退の申請の取消で、勤務表の印を外す日 */
+export type LateMarkClear = { date: string; empNo: string; empName: string; empClass: string; workType: string; kind: '遅刻' | '早退' };

@@ -104,7 +104,7 @@ function MonthBody({
   const [comment, setComment] = useState('');
   const isSelf = data.person.empNo === me.empNo;
   const s = data.summary;
-  const n = s.numbers;
+  const n = s.totals;
   // 今日までの未登録の日（先の日は数えない）
   const today = todayString();
   const unregistered = data.days.filter((d) => d.date <= today && d.label.includes('未登録')).length;
@@ -156,10 +156,10 @@ function MonthBody({
         <Row first label="状態" trailing={<Badge text={s.status || '未申請'} tone={statusTone(s.status)} />} />
         {s.status === '却下' && s.comment ? <Row label="却下の理由" detail={s.comment} /> : null}
         {unregistered > 0 ? <Row label="今日までの未登録" value={`${unregistered}日`} tint={c.danger} /> : null}
-        <Row label="出勤日数" value={`${n.work_days ?? 0}日`} />
-        <Row label="総労働時間" value={hm(n.work_tm ?? 0) || '0:00'} detail={`健康管理時間 ${data.healthHours}時間`} />
-        <Row label="時間外" value={hm((n.over_tm ?? 0) + (n.holiday_work1 ?? 0) + (n.holiday_work2 ?? 0)) || '0:00'} />
-        <Row label="有休の残り" value={leaveAmount(n.paid_leave_remaining ?? 0, n.paid_leave_remaining_tm ?? 0)} />
+        <Row label="出勤日数" value={`${n.workDays}日`} />
+        <Row label="総労働時間" value={hm(n.workMinutes) || '0:00'} detail={`健康管理時間 ${data.healthHours}時間`} />
+        <Row label="時間外" value={hm(n.overMinutes + n.holidayWork1 + n.holidayWork2) || '0:00'} />
+        <Row label="有休の残り" value={leaveAmount(s.paidLeaveRemaining.days, s.paidLeaveRemaining.minutes)} />
       </Section>
 
       <Section title="日ごと">

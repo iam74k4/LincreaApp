@@ -1,12 +1,12 @@
 // 勤怠の申請・承認（ページの frmApply と frmApply_* の 7 種類、勤務表の承認）の読み書き。SQL と書く列は、ページと同じ。
 // 組み立て（確かめの順・状態の決め方・メール）は src/apply/applySource.ts。
-import type { DayRecord, PendingItem, WorkApply } from '../../../models/attendance';
+import type { ApplyChange, DayRecord, FuriDayFix, LateMarkClear, NewApply, PendingItem, WorkApply } from '../../../models/attendance';
 import { TIMS_APPLY } from '../screens';
 import { getData, ShapeError, type RunScreen } from '../session/client';
 import { joinSql, likeText, sql, type Sql } from '../session/sql';
 import type { Writer, WriteRow } from '../session/write';
 import { calendarDateOf, countOf, textOf } from '../values';
-import { slash, statusOf, timeText, toDayRecord, toMonthSummary, toWorkApply, ymNumber, type ReadOptions } from './common';
+import { approverColumns, slash, statusOf, timeText, toDayRecord, toMonthSummary, toWorkApply, ymNumber, type ReadOptions } from './common';
 
 const screen = TIMS_APPLY;
 
@@ -245,28 +245,102 @@ export async function fetchFuriRecords(empNo: string, from: string, transfer: st
 
 // ---------------------------------------------------------------- 書き込み
 
+/** 申請の行（ページの saveApply.ins） */
+function applyRow(a: NewApply): WriteRow {
+  const row: WriteRow = {
+    work_tp: a.workType,
+    apply_dt: a.applied.date,
+    apply_tm: a.applied.time,
+    emp_no: a.empNo,
+    emp_nm: a.empName,
+    dept_cd: a.deptCode,
+    dept_nm: a.deptName,
+    apply_tp: a.kind,
+    apply_title: a.title,
+    dt_from: slash(a.from),
+    reason: a.reason,
+    remarks: a.remarks,
+    comment: '',
+    applicant_id: a.applicantId,
+    applicant_nm: a.applicantName,
+    ...approverColumns(a.first, a.second),
+    apply_status: '申請中',
+  };
+  if (a.to !== undefined) row.dt_to = slash(a.to);
+  if (a.transferDate !== undefined) row.transfer_dt = slash(a.transferDate);
+  if (a.tmFrom !== undefined) row.tm_from = a.tmFrom ?? '';
+  if (a.tmTo !== undefined) row.tm_to = a.tmTo ?? '';
+  return row;
+}
+
 /** 申請を入れて、採番の申請番号を返す */
-export async function insertApply(w: Writer, row: WriteRow): Promise<number> {
-  const result = await w.insert('t_work_apply', [row]);
+export async function insertApply(w: Writer, apply: NewApply): Promise<number> {
+  const result = await w.insert('t_work_apply', [applyRow(apply)]);
   if (!result.autoNum) throw new ShapeError();
   return result.autoNum;
 }
 
+/** 承認・却下・取消の列（書かない欄は送らない） */
+function changeRow(c: ApplyChange): WriteRow {
+  const row: WriteRow = { apply_status: c.status };
+  if (c.approved1) Object.assign(row, { approve_dt1: c.approved1.date, approve_tm1: c.approved1.time });
+  if (c.approved2) Object.assign(row, { approve_dt2: c.approved2.date, approve_tm2: c.approved2.time });
+  if (c.approver1) Object.assign(row, { approver_id1: c.approver1.empNo, approver1: c.approver1.name });
+  if (c.approver2) Object.assign(row, { approver_id2: c.approver2.empNo, approver2: c.approver2.name });
+  if (c.comment !== undefined) row.comment = c.comment;
+  return row;
+}
+
 /** 申請の行を書き直す（申請番号で決める） */
-export async function updateApply(w: Writer, applyNo: number, row: WriteRow): Promise<void> {
-  const result = await w.update('t_work_apply', row, sql`apply_no = ${applyNo}`);
+export async function updateApply(w: Writer, applyNo: number, change: ApplyChange): Promise<void> {
+  const result = await w.update('t_work_apply', changeRow(change), sql`apply_no = ${applyNo}`);
   if (result.affectedRows === 0) throw new ShapeError();
 }
 
 /** 勤務表の申請の行を書き直す（申請番号で決める） */
-export async function updateMonthApply(w: Writer, applyNo: number, row: WriteRow): Promise<void> {
-  const result = await w.update('t_attd_mon', row, sql`apply_no = ${applyNo}`);
+export async function updateMonthApply(w: Writer, applyNo: number, change: ApplyChange): Promise<void> {
+  const result = await w.update('t_attd_mon', changeRow(change), sql`apply_no = ${applyNo}`);
   if (result.affectedRows === 0) throw new ShapeError();
 }
 
 /** 日の行を書く（振休の承認・取消、遅刻早退の取消で勤務表を直す） */
-export async function upsertAttendance(w: Writer, rows: readonly WriteRow[]): Promise<void> {
+async function upsertAttendance(w: Writer, rows: readonly WriteRow[]): Promise<void> {
   if (rows.length > 0) await w.upsert('t_attendance', rows);
+}
+
+/** 遅刻・早退の申請を取り消した日の、勤務表の印を外す（ページの chkAttendance） */
+export async function clearLateMark(w: Writer, d: LateMarkClear): Promise<void> {
+  await upsertAttendance(w, [
+    {
+      work_dt: slash(d.date),
+      emp_no: d.empNo,
+      emp_nm: d.empName,
+      work_tp: d.workType,
+      emp_class: d.empClass,
+      ...(d.kind === '遅刻' ? { is_late: 0, late_tm: 0 } : { is_early_leave: 0, early_leave_tm: 0 }),
+    },
+  ]);
+}
+
+/** 振休の承認・取消で、振替元と振替先の日の行を直す（ページの hurikyuUpsert） */
+export async function fixFuriDays(w: Writer, days: readonly FuriDayFix[]): Promise<void> {
+  await upsertAttendance(
+    w,
+    days.map((d) => {
+      const row: WriteRow = {
+        work_dt: slash(d.date),
+        emp_no: d.empNo,
+        emp_nm: d.empName,
+        emp_class: d.empClass,
+        work_tp: d.workType,
+        holiday_work1: d.holidayWork1,
+        holiday_work2: d.holidayWork2,
+        is_holiday_work: d.isHolidayWork ? 1 : 0,
+      };
+      if (d.overMinutes !== undefined) row.over_tm = d.overMinutes;
+      return row;
+    }),
+  );
 }
 
 export { timeText };

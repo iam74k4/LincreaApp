@@ -1,7 +1,10 @@
 // 勤怠の申請・承認の決まり（サーバーに聞かない部分）。今のページ（L_Tims の frmApply・frmApply_*）と同じ文言と順。
 // ページの誤りを直した所は、その場所に書いた（private/specs/tims-apply.md 14 節の番号）。
 import type { Approver } from '../models/employee';
-import type { ApplyStatus, WorkApply } from '../models/attendance';
+import type { ApplyChange, ApplyStatus, Stamp, WorkApply } from '../models/attendance';
+
+/** 承認・却下で書く物（理由は呼ぶ側が足す） */
+export type ApprovalStep = Omit<ApplyChange, 'comment'>;
 
 /** 新規申請の 7 種類（ページの frmApply の新規申請タブ） */
 export const APPLY_FORMS = [
@@ -113,36 +116,43 @@ export class ApproveRuleError extends Error {}
 
 /**
  * 承認・却下のあとの列。me は押した人。管理者が押したら、その段の承認者を押した人に置き換える（ページと同じ）
- * 戻り値は書く列（承認日は 'YYYY/MM/DD'、時刻は 'HH:MM'）と、あとの状態
+ * 戻り値は書く物（承認日は 'YYYY/MM/DD'、時刻は 'HH:MM'）と、あとの状態
  */
-export function approveColumns(row: ApproveRow, me: Approver, isAdmin: boolean, stamp: { date: string; time: string }, reject: boolean) {
-  const out: Record<string, string> = {};
-  let status: ApplyStatus = row.status;
+export function approveColumns(row: ApproveRow, me: Approver, isAdmin: boolean, stamp: Stamp, reject: boolean): ApprovalStep {
+  const out: ApprovalStep = { status: row.status };
   const id1 = row.approver1?.empNo ?? '';
   const id2 = row.approver2?.empNo ?? '';
+  const by = { empNo: me.empNo, name: me.name };
   if (!row.approve1Date) {
     if (id1 !== me.empNo && !isAdmin) throw new ApproveRuleError('第一承認が未承認です。承認までお待ちください');
-    out.approve_dt1 = stamp.date;
-    out.approve_tm1 = stamp.time;
+    out.approved1 = stamp;
     if (id1 === id2) {
-      out.approve_dt2 = stamp.date;
-      out.approve_tm2 = stamp.time;
-      status = '承認済';
-      if (isAdmin) Object.assign(out, { approver_id2: me.empNo, approver2: me.name });
+      out.approved2 = stamp;
+      out.status = '承認済';
+      if (isAdmin) out.approver2 = by;
     }
-    if (isAdmin) Object.assign(out, { approver_id1: me.empNo, approver1: me.name });
+    if (isAdmin) out.approver1 = by;
   } else if (!row.approve2Date) {
     if (id2 !== me.empNo && !isAdmin) throw new ApproveRuleError(reject ? '承認者が不正です。' : '承認者が不正です');
-    out.approve_dt2 = stamp.date;
-    out.approve_tm2 = stamp.time;
-    status = '承認済';
-    if (isAdmin) Object.assign(out, { approver_id2: me.empNo, approver2: me.name });
+    out.approved2 = stamp;
+    out.status = '承認済';
+    if (isAdmin) out.approver2 = by;
   } else {
     throw new ApproveRuleError('申請中から更新されています');
   }
-  if (reject) status = '却下';
-  out.apply_status = status;
-  return { columns: out, status };
+  if (reject) out.status = '却下';
+  return out;
+}
+
+/** 承認・却下のあとの申請の承認者・日と状態（メールの宛先を決める） */
+export function afterStep<T extends ApproveRow>(row: T, step: ApprovalStep) {
+  return {
+    approver1: step.approver1 ?? row.approver1,
+    approver2: step.approver2 ?? row.approver2,
+    approve1Date: step.approved1?.date ?? row.approve1Date,
+    approve2Date: step.approved2?.date ?? row.approve2Date,
+    status: step.status,
+  };
 }
 
 /** 押した人が、この申請の今の段を承認できるか（ページの chkIfApprover の canApprove） */

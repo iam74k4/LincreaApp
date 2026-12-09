@@ -1,7 +1,7 @@
 // 勤怠 TiMS の読み書きで共通に使う物（社員・行の読み替え・特殊な勤務体系・休日）。
 // 返事の生の形（列の名前・日付の書き方）は、ここで src/models/attendance.ts の形に直す。
 import type { Approver } from '../../../models/employee';
-import type { ApplyStatus, DayRecord, Furikyu, MonthSummary, Span, SpecialSchedule, TimsPerson, WorkApply } from '../../../models/attendance';
+import type { ApplyStatus, DayRecord, Furikyu, MonthSummary, MonthTotals, Span, SpecialSchedule, TimsPerson, WorkApply, WrittenBy } from '../../../models/attendance';
 import { toEmployee } from '../employee';
 import { fetchHolidays } from '../holidays';
 import { getData, sendMail, type Mail, type RunScreen, type Row } from '../session/client';
@@ -173,27 +173,39 @@ export function timeText(value: unknown): string {
   return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
 }
 
-const SUMMARY_NUMBERS = [
-  'work_days',
-  'holiday_work',
-  'work_tm',
-  'late_days',
-  'early_lv_days',
-  'paid_leave',
-  'paid_tm',
-  'special_leave',
-  'special_leave_tm',
-  'absence',
-  'comp_day',
-  'over_tm',
-  'holiday_work1',
-  'holiday_work2',
-  'over_night1',
-  'over_night2',
-  'paid_leave_remaining',
-  'paid_leave_remaining_tm',
-  'comp_day_gave',
-];
+/** 月の集計の数と t_attd_mon の列（ページの attdMonUpsert L11535-11726） */
+export const MONTH_TOTAL_COLUMNS: { readonly [K in keyof MonthTotals]: string } = {
+  workDays: 'work_days',
+  holidayWorkDays: 'holiday_work',
+  workMinutes: 'work_tm',
+  lateDays: 'late_days',
+  earlyLeaveDays: 'early_lv_days',
+  paidLeaveDays: 'paid_leave',
+  paidLeaveMinutes: 'paid_tm',
+  specialLeaveDays: 'special_leave',
+  specialLeavePaidDays: 'special_leave_paid',
+  specialLeaveUnpaidDays: 'special_leave_unpaid',
+  refreshLeaveDays: 'refresh_leave',
+  nursingLeaveDays: 'nursing_leave',
+  careLeaveDays: 'care_leave',
+  specialLeaveMinutes: 'special_leave_tm',
+  nursingLeaveMinutes: 'nursing_leave_tm',
+  careLeaveMinutes: 'care_leave_tm',
+  absenceDays: 'absence',
+  compDays: 'comp_day',
+  overMinutes: 'over_tm',
+  holidayWork1: 'holiday_work1',
+  holidayWork2: 'holiday_work2',
+  night1: 'over_night1',
+  night2: 'over_night2',
+};
+
+const TOTAL_KEYS = Object.keys(MONTH_TOTAL_COLUMNS) as (keyof MonthTotals)[];
+
+/** 月の集計の数を、書く列に直す */
+export function monthTotalColumns(totals: MonthTotals): Record<string, number> {
+  return Object.fromEntries(TOTAL_KEYS.map((k) => [MONTH_TOTAL_COLUMNS[k], totals[k]]));
+}
 
 /** t_attd_mon の行（select *）。行がなければ空の集計 */
 export function toMonthSummary(r: Row | undefined): MonthSummary {
@@ -211,7 +223,9 @@ export function toMonthSummary(r: Row | undefined): MonthSummary {
     empClass: textOf(r?.emp_class),
     deptId: textOf(r?.dept_id),
     deptName: textOf(r?.dept_nm),
-    numbers: Object.fromEntries(SUMMARY_NUMBERS.map((k) => [k, countOf(r?.[k])])),
+    totals: Object.fromEntries(TOTAL_KEYS.map((k) => [k, countOf(r?.[MONTH_TOTAL_COLUMNS[k]])])) as MonthTotals,
+    paidLeaveRemaining: { days: countOf(r?.paid_leave_remaining), minutes: countOf(r?.paid_leave_remaining_tm) },
+    compDaysGranted: countOf(r?.comp_day_gave),
   };
 }
 
@@ -227,6 +241,29 @@ export function nowStamp(now: Date = new Date()): { date: string; time: string; 
 /** 会社のサーバーの、勤怠の画面の URL（メールに書く。ページの location.origin + pathname と同じ形） */
 export function timsUrl(form: string, query: string): string {
   return `${SERVER_URL}/runapp/L_Tims/${form}/?${query}`;
+}
+
+/** トランザクションの前に定義を読んでおく表（書く表と、ほかの人が同じ行を書く表） */
+export const TIMS_TABLES = {
+  /** 日の登録・削除 */
+  day: ['t_attendance', 't_attendance_log', 't_attd_work_details', 't_leave_setting', 't_attd_mon'],
+  /** 申請・承認・却下・取消・一括承認 */
+  apply: ['t_work_apply', 't_leave_setting', 't_attendance', 't_attd_mon'],
+  /** 勤務表申請 */
+  monthApply: ['t_attendance', 't_attd_mon', 't_attd_mon_apply_no', 't_leave_setting'],
+  /** 勤務表の承認・却下 */
+  monthDecide: ['t_attd_mon'],
+} as const;
+
+/** 第1・第2承認者の列。第2承認者がいなければ第1承認者と同じにする（ページと同じ） */
+export function approverColumns(first: Approver, second: Approver | null): Record<string, string> {
+  const s = second ?? first;
+  return { approver_id1: first.empNo, approver1: first.name, approver_id2: s.empNo, approver2: s.name };
+}
+
+/** 書き込みの記録の列（ページの update_dttm・update_id） */
+export function writtenColumns(by: WrittenBy): Record<string, string> {
+  return { update_dttm: nowStamp(by.at).compact, update_id: by.userId };
 }
 
 /** 勤怠のお知らせのメールを送る（ページの Mail.send と同じ口） */

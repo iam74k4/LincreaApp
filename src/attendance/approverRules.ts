@@ -37,8 +37,3 @@ export function defaultApprovers(applicant: TimsPerson, date: string, forMonth: 
   return { first: a.approver1, second };
 }
 
-/** 承認者を書く形にする（2 人目が空なら 1 人目と同じ。ページの frmAuthorizer の「申請」） */
-export function approverColumns(first: Approver, second: Approver | null) {
-  const s = second ?? first;
-  return { approver_id1: first.empNo, approver1: first.name, approver_id2: s.empNo, approver2: s.name };
-}

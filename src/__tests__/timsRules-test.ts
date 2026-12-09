@@ -1,5 +1,5 @@
 // 勤怠 TiMS の決まり（src/attendance/timsRules.ts）: 時間の計算・勤務体系・日の確かめ・月の集計・休暇の残り・締日のお知らせ。
-import { approverCandidates, approverColumns, defaultApprovers } from '../attendance/approverRules';
+import { approverCandidates, defaultApprovers } from '../attendance/approverRules';
 import type { ApproverPool } from '../models/employee';
 import {
   baseMinutes,
@@ -194,10 +194,10 @@ describe('勤務表（月）', () => {
   });
   test('月の集計', () => {
     const t = monthTotalsOf([record('2026-12-01'), record('2026-12-02', { leave1: '有休', start: 0, end: 0, workMinutes: 0, overMinutes: 0 })]);
-    expect(t.work_days).toBe(1);
-    expect(t.work_tm).toBe(480);
-    expect(t.over_tm).toBe(30);
-    expect(t.paid_leave).toBe(1);
+    expect(t.workDays).toBe(1);
+    expect(t.workMinutes).toBe(480);
+    expect(t.overMinutes).toBe(30);
+    expect(t.paidLeaveDays).toBe(1);
   });
   test('残業に承認済の申請がなければ止める', () => {
     expect(missingApplies([record('2026-12-01')], [], [])).toEqual(['2026/12/01 の「残業」が、申請／承認されていません']);
@@ -286,9 +286,6 @@ describe('承認者', () => {
   test('初期値: 勤怠の申請は第1承認者だけ、勤務表は第2承認者も', () => {
     expect(defaultApprovers(person, '2026-12-09', false)).toEqual({ first: { empNo: '200', name: '課長' }, second: null });
     expect(defaultApprovers(person, '2026-12-09', true).second).toEqual({ empNo: '300', name: '部長' });
-  });
-  test('第2承認者が空なら第1承認者と同じにする', () => {
-    expect(approverColumns({ empNo: '200', name: '課長' }, null)).toEqual({ approver_id1: '200', approver1: '課長', approver_id2: '200', approver2: '課長' });
   });
 });
 

@@ -1,0 +1,2280 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`1 人目の承認（2 人目に承認依頼） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "update",
+    "t_work_apply",
+    {
+      "apply_status": "申請中",
+      "approve_dt1": "2026/12/09",
+      "approve_tm1": "10:30",
+      "comment": "一言",
+    },
+    "apply_no = 501",
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [残業申請]",
+      "text": "申請 太郎 様から「残業申請」の申請がありました。
+
+申請番号：501
+
+タイトル：2026/12/01_申請 太郎_残業
+
+申請者：申請 太郎
+
+申請書タイプ：残業申請
+
+申請日時：2026/12/01 09:00
+
+備考：備考
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_zangyo/?apply_no=501&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000003@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`一括承認（勤務表と申請） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "update",
+    "t_attd_mon",
+    {
+      "apply_status": "申請中",
+      "approve_dt1": "2026/12/09",
+      "approve_tm1": "10:30",
+    },
+    "apply_no = 700",
+  ],
+  [
+    "update",
+    "t_work_apply",
+    {
+      "apply_status": "申請中",
+      "approve_dt1": "2026/12/09",
+      "approve_tm1": "10:30",
+    },
+    "apply_no = 501",
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [勤務表申請]",
+      "text": "申請 太郎 様から「勤務表申請」の申請がありました。
+
+申請番号：700
+
+タイトル：2026/12/09_申請 太郎_勤務表
+
+申請者：申請 太郎
+
+申請書タイプ：勤務表申請
+
+申請日時：2026/12/01 09:00
+
+備考：
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmAttendance/?apply_no=700&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000003@example.com",
+      ],
+    },
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [残業申請]",
+      "text": "申請 太郎 様から「残業申請」の申請がありました。
+
+申請番号：501
+
+タイトル：2026/12/01_申請 太郎_残業
+
+申請者：申請 太郎
+
+申請書タイプ：残業申請
+
+申請日時：2026/12/01 09:00
+
+備考：備考
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_zangyo/?apply_no=501&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000003@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`代休の却下（付与を戻す） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "update",
+    "t_work_apply",
+    {
+      "apply_status": "却下",
+      "approve_dt1": "2026/12/09",
+      "approve_tm1": "10:30",
+      "comment": "日を変えてください",
+    },
+    "apply_no = 530",
+  ],
+  [
+    "update",
+    "t_leave_setting",
+    {
+      "num_use": 0,
+      "remaining": 1,
+    },
+    "emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/12/05'",
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】却下のお知らせ[代休申請]",
+      "text": "上司 一 様に却下されました。
+
+申請番号：530
+
+タイトル：2026/12/01_申請 太郎_残業
+
+申請者：申請 太郎
+
+申請書タイプ:代休申請
+
+申請日時：2026/12/01 09:00
+
+コメント等：日を変えてください
+
+却下日時：2026/12/09 10:30
+
+URL:https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_daikyu/?apply_no=530",
+      "to": [
+        "bs000001@example.com",
+        "bs000002@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`全日の代休の登録（工数を消し、代休の付与を使ったにする） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_attendance",
+      "t_attendance_log",
+      "t_attd_work_details",
+      "t_leave_setting",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "upsert",
+    "t_attendance",
+    [
+      {
+        "break_tm": 0,
+        "break_tm_from1": "",
+        "break_tm_from2": "",
+        "break_tm_from3": "",
+        "break_tm_from4": "",
+        "break_tm_to1": "",
+        "break_tm_to2": "",
+        "break_tm_to3": "",
+        "break_tm_to4": "",
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "is_early_leave": 0,
+        "is_holiday_work": 0,
+        "is_late": 0,
+        "leave_tm": 0,
+        "leave_tm_from1": 0,
+        "leave_tm_from2": 0,
+        "leave_tm_to1": 0,
+        "leave_tm_to2": 0,
+        "leave_tp1": "代休",
+        "leave_tp2": "",
+        "over_night1": 0,
+        "over_night2": 0,
+        "over_tm": 0,
+        "remarks": "日の備考",
+        "work_dt": "2026/12/08",
+        "work_end_tm": "",
+        "work_stt_tm": "",
+        "work_tm": "",
+        "work_tp": "一般・平日",
+        "work_ym": "202612",
+      },
+    ],
+  ],
+  [
+    "insert",
+    "t_attendance_log",
+    [
+      {
+        "break_tm": 0,
+        "break_tm_from1": "",
+        "break_tm_from2": "",
+        "break_tm_from3": "",
+        "break_tm_from4": "",
+        "break_tm_to1": "",
+        "break_tm_to2": "",
+        "break_tm_to3": "",
+        "break_tm_to4": "",
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "is_early_leave": 0,
+        "is_holiday_work": 0,
+        "is_late": 0,
+        "leave_tm": 0,
+        "leave_tm_from1": 0,
+        "leave_tm_from2": 0,
+        "leave_tm_to1": 0,
+        "leave_tm_to2": 0,
+        "leave_tp1": "代休",
+        "leave_tp2": "",
+        "over_night1": 0,
+        "over_night2": 0,
+        "over_tm": 0,
+        "remarks": "日の備考",
+        "update_dttm": "20261209103015",
+        "update_id": "bs000001",
+        "work_dt": "2026/12/08",
+        "work_end_tm": "",
+        "work_stt_tm": "",
+        "work_tm": "",
+        "work_tp": "一般・平日",
+        "work_ym": "202612",
+      },
+    ],
+  ],
+  [
+    "deleteWhere",
+    "t_attd_work_details",
+    "emp_no = 'bs000001' and work_dt = '2026/12/08'",
+  ],
+  [
+    "update",
+    "t_leave_setting",
+    {
+      "num_use": 1,
+      "remaining": 0,
+    },
+    "emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/11/28'",
+  ],
+  [
+    "upsert",
+    "t_attd_mon",
+    [
+      {
+        "absence": 0,
+        "care_leave": 0,
+        "care_leave_tm": 0,
+        "comp_day": 0,
+        "comp_day_gave": 1,
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "early_lv_days": 0,
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work": 1,
+        "holiday_work1": 480,
+        "holiday_work2": 0,
+        "late_days": 1,
+        "nursing_leave": 0,
+        "nursing_leave_tm": 0,
+        "over_night1": 0,
+        "over_night2": 30,
+        "over_tm": 60,
+        "paid_leave": 1,
+        "paid_leave_remaining": 19,
+        "paid_leave_remaining_tm": 0,
+        "paid_tm": 60,
+        "refresh_leave": 0,
+        "special_leave": 0,
+        "special_leave_paid": 0,
+        "special_leave_tm": 0,
+        "special_leave_unpaid": 0,
+        "val36kyotei": 0,
+        "work_days": 1,
+        "work_tm": 960,
+        "work_ym": 202612,
+      },
+    ],
+  ],
+]
+`;
+
+exports[`勤務表に使われた遅刻の取消（印を外して月を直す） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "upsert",
+    "t_attendance",
+    [
+      {
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "is_late": 0,
+        "late_tm": 0,
+        "work_dt": "2026/12/01",
+        "work_tp": "一般・平日",
+      },
+    ],
+  ],
+  [
+    "upsert",
+    "t_attd_mon",
+    [
+      {
+        "absence": 0,
+        "care_leave": 0,
+        "care_leave_tm": 0,
+        "comp_day": 0,
+        "comp_day_gave": 1,
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "early_lv_days": 0,
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work": 1,
+        "holiday_work1": 480,
+        "holiday_work2": 0,
+        "late_days": 1,
+        "nursing_leave": 0,
+        "nursing_leave_tm": 0,
+        "over_night1": 0,
+        "over_night2": 30,
+        "over_tm": 60,
+        "paid_leave": 1,
+        "paid_leave_remaining": 19,
+        "paid_leave_remaining_tm": 0,
+        "paid_tm": 60,
+        "refresh_leave": 0,
+        "special_leave": 0,
+        "special_leave_paid": 0,
+        "special_leave_tm": 0,
+        "special_leave_unpaid": 0,
+        "val36kyotei": 0,
+        "work_days": 1,
+        "work_tm": 960,
+        "work_ym": 202612,
+      },
+    ],
+  ],
+  [
+    "update",
+    "t_work_apply",
+    {
+      "apply_status": "取消",
+      "comment": "間違えた",
+    },
+    "apply_no = 540",
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】取消のお知らせ[遅刻申請]",
+      "text": "申請 太郎 様に取消されました。
+
+申請番号：540
+
+タイトル：2026/12/01_申請 太郎_残業
+
+申請者：申請 太郎
+
+申請書タイプ:遅刻申請
+
+申請日時：2026/12/01 09:00
+
+コメント等：間違えた
+
+取消日時：2026/12/09 10:30
+
+URL:https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_chikokuSotai/?apply_no=540",
+      "to": [
+        "bs000001@example.com",
+        "bs000002@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`勤務表の却下（2 人目） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "update",
+    "t_attd_mon",
+    {
+      "apply_status": "却下",
+      "approve_dt2": "2026/12/09",
+      "approve_tm2": "10:30",
+      "comment": "直してください",
+    },
+    "apply_no = 700",
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】却下のお知らせ[勤務表申請]",
+      "text": "上司 二 様に却下されました。
+
+申請番号：700
+
+タイトル：2026/12/09_申請 太郎_勤務表
+
+申請者：申請 太郎
+
+申請書タイプ:勤務表申請
+
+申請日時：2026/12/01 09:00
+
+コメント等：直してください
+
+却下日時：2026/12/09 10:30
+
+URL:https://lincrea-all.ezcraft.com/runapp/L_Tims/frmAttendance/?apply_no=700",
+      "to": [
+        "bs000001@example.com",
+        "bs000002@example.com",
+        "bs000003@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`勤務表の承認（1 人目） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "update",
+    "t_attd_mon",
+    {
+      "apply_status": "申請中",
+      "approve_dt1": "2026/12/09",
+      "approve_tm1": "10:30",
+    },
+    "apply_no = 700",
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [勤務表申請]",
+      "text": "申請 太郎 様から「勤務表申請」の申請がありました。
+
+申請番号：700
+
+タイトル：2026/12/09_申請 太郎_勤務表
+
+申請者：申請 太郎
+
+申請書タイプ：勤務表申請
+
+申請日時：2026/12/01 09:00
+
+備考：
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmAttendance/?apply_no=700&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000003@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`勤務表の申請（空いた休日の行を補い、月の行を作り、使わなかった代休を戻し、番号を採る） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_attendance",
+      "t_attd_mon",
+      "t_attd_mon_apply_no",
+      "t_leave_setting",
+    ],
+  ],
+  [
+    "upsert",
+    "t_attendance",
+    [
+      {
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "work_dt": "2026/12/05",
+        "work_tp": "一般・所定休日",
+        "work_ym": "202612",
+      },
+      {
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "work_dt": "2026/12/06",
+        "work_tp": "一般・法定休日",
+        "work_ym": "202612",
+      },
+      {
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "work_dt": "2026/12/14",
+        "work_tp": "休職",
+        "work_ym": "202612",
+      },
+      {
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "work_dt": "2026/12/31",
+        "work_tp": "退職",
+        "work_ym": "202612",
+      },
+    ],
+  ],
+  [
+    "insert",
+    "t_attd_mon",
+    [
+      {
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "work_ym": 202612,
+      },
+    ],
+  ],
+  [
+    "update",
+    "t_leave_setting",
+    {
+      "num_use": 0,
+      "remaining": 1,
+    },
+    "fiscal_year = 2026 and emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/11/28'",
+  ],
+  [
+    "insert",
+    "t_attd_mon_apply_no",
+    [
+      {
+        "emp_no": "bs000001",
+        "work_ym": 202612,
+      },
+    ],
+  ],
+  [
+    "update",
+    "t_attd_mon",
+    {
+      "apply_dt": "2026/12/09",
+      "apply_no": 902,
+      "apply_status": "申請中",
+      "apply_tm": "10:30",
+      "approve_dt1": "",
+      "approve_dt2": "",
+      "approver1": "上司 一",
+      "approver2": "上司 一",
+      "approver_id1": "bs000002",
+      "approver_id2": "bs000002",
+      "comment": "",
+    },
+    "work_ym = 202612 and emp_no = 'bs000001'",
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [勤務表申請]",
+      "text": "申請 太郎 様から「勤務表申請」の申請がありました。
+
+申請番号：902
+
+タイトル：2026/12/09_申請 太郎_勤務表
+
+申請者：申請 太郎
+
+申請書タイプ：勤務表申請
+
+申請日時：2026/12/09 10:30
+
+備考：
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmAttendance/?apply_no=902&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000002@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`平日の登録（休憩・時間単位の休暇 2 つ・遅刻・工数） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_attendance",
+      "t_attendance_log",
+      "t_attd_work_details",
+      "t_leave_setting",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "upsert",
+    "t_attendance",
+    [
+      {
+        "break_tm": 75,
+        "break_tm_from1": 720,
+        "break_tm_from2": 1080,
+        "break_tm_from3": "",
+        "break_tm_from4": "",
+        "break_tm_to1": 780,
+        "break_tm_to2": 1095,
+        "break_tm_to3": "",
+        "break_tm_to4": "",
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "is_early_leave": 0,
+        "is_holiday_work": 0,
+        "is_late": 1,
+        "leave_tm": 120,
+        "leave_tm_from1": 540,
+        "leave_tm_from2": 1110,
+        "leave_tm_to1": 600,
+        "leave_tm_to2": 1170,
+        "leave_tp1": "有休（時間単位）",
+        "leave_tp2": "看護休暇（時間単位）",
+        "over_night1": 0,
+        "over_night2": 0,
+        "over_tm": 0,
+        "remarks": "日の備考",
+        "work_dt": "2026/12/01",
+        "work_end_tm": 1170,
+        "work_stt_tm": 540,
+        "work_tm": 435,
+        "work_tp": "一般・平日",
+        "work_ym": "202612",
+      },
+    ],
+  ],
+  [
+    "insert",
+    "t_attendance_log",
+    [
+      {
+        "break_tm": 75,
+        "break_tm_from1": 720,
+        "break_tm_from2": 1080,
+        "break_tm_from3": "",
+        "break_tm_from4": "",
+        "break_tm_to1": 780,
+        "break_tm_to2": 1095,
+        "break_tm_to3": "",
+        "break_tm_to4": "",
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "is_early_leave": 0,
+        "is_holiday_work": 0,
+        "is_late": 1,
+        "leave_tm": 120,
+        "leave_tm_from1": 540,
+        "leave_tm_from2": 1110,
+        "leave_tm_to1": 600,
+        "leave_tm_to2": 1170,
+        "leave_tp1": "有休（時間単位）",
+        "leave_tp2": "看護休暇（時間単位）",
+        "over_night1": 0,
+        "over_night2": 0,
+        "over_tm": 0,
+        "remarks": "日の備考",
+        "update_dttm": "20261209103015",
+        "update_id": "bs000001",
+        "work_dt": "2026/12/01",
+        "work_end_tm": 1170,
+        "work_stt_tm": 540,
+        "work_tm": 435,
+        "work_tp": "一般・平日",
+        "work_ym": "202612",
+      },
+    ],
+  ],
+  [
+    "delIns",
+    "t_attd_work_details",
+    "work_dt = '2026/12/01' and emp_no = 'bs000001'",
+    [
+      {
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "is_tw": 1,
+        "pk": "",
+        "proj_nm": "案件 A",
+        "proj_no": "P001",
+        "remarks": "メモ",
+        "work_detail": "設計",
+        "work_detail_id": "C1",
+        "work_dt": "2026/12/01",
+        "work_tm": 300,
+      },
+      {
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "is_tw": 0,
+        "pk": "",
+        "proj_nm": "案件 B",
+        "proj_no": "P002",
+        "remarks": "",
+        "work_detail": "試験",
+        "work_detail_id": "C2",
+        "work_dt": "2026/12/01",
+        "work_tm": 135,
+      },
+    ],
+  ],
+  [
+    "deleteWhere",
+    "t_leave_setting",
+    "emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/12/01'",
+  ],
+  [
+    "upsert",
+    "t_attd_mon",
+    [
+      {
+        "absence": 0,
+        "care_leave": 0,
+        "care_leave_tm": 0,
+        "comp_day": 0,
+        "comp_day_gave": 1,
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "early_lv_days": 0,
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work": 1,
+        "holiday_work1": 480,
+        "holiday_work2": 0,
+        "late_days": 1,
+        "nursing_leave": 0,
+        "nursing_leave_tm": 0,
+        "over_night1": 0,
+        "over_night2": 30,
+        "over_tm": 60,
+        "paid_leave": 1,
+        "paid_leave_remaining": 19,
+        "paid_leave_remaining_tm": 0,
+        "paid_tm": 60,
+        "refresh_leave": 0,
+        "special_leave": 0,
+        "special_leave_paid": 0,
+        "special_leave_tm": 0,
+        "special_leave_unpaid": 0,
+        "val36kyotei": 0,
+        "work_days": 1,
+        "work_tm": 960,
+        "work_ym": 202612,
+      },
+    ],
+  ],
+]
+`;
+
+exports[`所定休日に働いた日の登録（代休を付ける） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_attendance",
+      "t_attendance_log",
+      "t_attd_work_details",
+      "t_leave_setting",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "upsert",
+    "t_attendance",
+    [
+      {
+        "break_tm": 60,
+        "break_tm_from1": 720,
+        "break_tm_from2": "",
+        "break_tm_from3": "",
+        "break_tm_from4": "",
+        "break_tm_to1": 780,
+        "break_tm_to2": "",
+        "break_tm_to3": "",
+        "break_tm_to4": "",
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work1": 480,
+        "is_early_leave": 0,
+        "is_holiday_work": 1,
+        "is_late": 0,
+        "leave_tm": 0,
+        "leave_tm_from1": 0,
+        "leave_tm_from2": 0,
+        "leave_tm_to1": 0,
+        "leave_tm_to2": 0,
+        "leave_tp1": "",
+        "leave_tp2": "",
+        "over_night1": 0,
+        "over_night2": 0,
+        "over_tm": 0,
+        "remarks": "日の備考",
+        "work_dt": "2026/12/05",
+        "work_end_tm": 1080,
+        "work_stt_tm": 540,
+        "work_tm": 480,
+        "work_tp": "一般・所定休日",
+        "work_ym": "202612",
+      },
+    ],
+  ],
+  [
+    "insert",
+    "t_attendance_log",
+    [
+      {
+        "break_tm": 60,
+        "break_tm_from1": 720,
+        "break_tm_from2": "",
+        "break_tm_from3": "",
+        "break_tm_from4": "",
+        "break_tm_to1": 780,
+        "break_tm_to2": "",
+        "break_tm_to3": "",
+        "break_tm_to4": "",
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work1": 480,
+        "is_early_leave": 0,
+        "is_holiday_work": 1,
+        "is_late": 0,
+        "leave_tm": 0,
+        "leave_tm_from1": 0,
+        "leave_tm_from2": 0,
+        "leave_tm_to1": 0,
+        "leave_tm_to2": 0,
+        "leave_tp1": "",
+        "leave_tp2": "",
+        "over_night1": 0,
+        "over_night2": 0,
+        "over_tm": 0,
+        "remarks": "日の備考",
+        "update_dttm": "20261209103015",
+        "update_id": "bs000001",
+        "work_dt": "2026/12/05",
+        "work_end_tm": 1080,
+        "work_stt_tm": 540,
+        "work_tm": 480,
+        "work_tp": "一般・所定休日",
+        "work_ym": "202612",
+      },
+    ],
+  ],
+  [
+    "delIns",
+    "t_attd_work_details",
+    "work_dt = '2026/12/05' and emp_no = 'bs000001'",
+    [
+      {
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "is_tw": 1,
+        "pk": "",
+        "proj_nm": "案件 A",
+        "proj_no": "P001",
+        "remarks": "メモ",
+        "work_detail": "設計",
+        "work_detail_id": "C1",
+        "work_dt": "2026/12/05",
+        "work_tm": 300,
+      },
+      {
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "is_tw": 0,
+        "pk": "",
+        "proj_nm": "案件 B",
+        "proj_no": "P002",
+        "remarks": "",
+        "work_detail": "試験",
+        "work_detail_id": "C2",
+        "work_dt": "2026/12/05",
+        "work_tm": 135,
+      },
+    ],
+  ],
+  [
+    "delIns",
+    "t_leave_setting",
+    "emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/12/05'",
+    [
+      {
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "expire_dt": "2027/01/31",
+        "fiscal_year": 2026,
+        "grant_days": 1,
+        "grant_dt": "2026/12/05",
+        "leave_set_id": "",
+        "leave_tp": "代休",
+        "remaining": 1,
+      },
+    ],
+  ],
+  [
+    "upsert",
+    "t_attd_mon",
+    [
+      {
+        "absence": 0,
+        "care_leave": 0,
+        "care_leave_tm": 0,
+        "comp_day": 0,
+        "comp_day_gave": 1,
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "early_lv_days": 0,
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work": 1,
+        "holiday_work1": 480,
+        "holiday_work2": 0,
+        "late_days": 1,
+        "nursing_leave": 0,
+        "nursing_leave_tm": 0,
+        "over_night1": 0,
+        "over_night2": 30,
+        "over_tm": 60,
+        "paid_leave": 1,
+        "paid_leave_remaining": 19,
+        "paid_leave_remaining_tm": 0,
+        "paid_tm": 60,
+        "refresh_leave": 0,
+        "special_leave": 0,
+        "special_leave_paid": 0,
+        "special_leave_tm": 0,
+        "special_leave_unpaid": 0,
+        "val36kyotei": 0,
+        "work_days": 1,
+        "work_tm": 960,
+        "work_ym": 202612,
+      },
+    ],
+  ],
+]
+`;
+
+exports[`承認済の振休の取消（日と月を直し、代休を付け直す） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "update",
+    "t_work_apply",
+    {
+      "apply_status": "取消",
+      "comment": "予定が変わった",
+    },
+    "apply_no = 550",
+  ],
+  [
+    "upsert",
+    "t_attendance",
+    [
+      {
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work1": 480,
+        "holiday_work2": 0,
+        "is_holiday_work": 1,
+        "work_dt": "2026/12/05",
+        "work_tp": "一般・所定休日",
+      },
+      {
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work1": 0,
+        "holiday_work2": 0,
+        "is_holiday_work": 0,
+        "over_tm": 0,
+        "work_dt": "2026/12/08",
+        "work_tp": "一般・平日",
+      },
+    ],
+  ],
+  [
+    "upsert",
+    "t_attd_mon",
+    [
+      {
+        "absence": 0,
+        "care_leave": 0,
+        "care_leave_tm": 0,
+        "comp_day": 0,
+        "comp_day_gave": 1,
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "early_lv_days": 0,
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work": 1,
+        "holiday_work1": 480,
+        "holiday_work2": 0,
+        "late_days": 1,
+        "nursing_leave": 0,
+        "nursing_leave_tm": 0,
+        "over_night1": 0,
+        "over_night2": 30,
+        "over_tm": 60,
+        "paid_leave": 1,
+        "paid_leave_remaining": 19,
+        "paid_leave_remaining_tm": 0,
+        "paid_tm": 60,
+        "refresh_leave": 0,
+        "special_leave": 0,
+        "special_leave_paid": 0,
+        "special_leave_tm": 0,
+        "special_leave_unpaid": 0,
+        "val36kyotei": 0,
+        "work_days": 1,
+        "work_tm": 960,
+        "work_ym": 202612,
+      },
+    ],
+  ],
+  [
+    "delIns",
+    "t_leave_setting",
+    "emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/12/05'",
+    [
+      {
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "expire_dt": "2027/01/31",
+        "fiscal_year": 2026,
+        "grant_days": 1,
+        "grant_dt": "2026/12/05",
+        "leave_set_id": "",
+        "leave_tp": "代休",
+        "remaining": 1,
+      },
+    ],
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】取消のお知らせ[振休申請]",
+      "text": "申請 太郎 様に取消されました。
+
+申請番号：550
+
+タイトル：2026/12/01_申請 太郎_残業
+
+申請者：申請 太郎
+
+申請書タイプ:振休申請
+
+申請日時：2026/12/01 09:00
+
+コメント等：予定が変わった
+
+取消日時：2026/12/09 10:30
+
+URL:https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_hurikyu/?apply_no=550",
+      "to": [
+        "bs000001@example.com",
+        "bs000002@example.com",
+        "bs000003@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`振休の最後の承認（振替元と振替先の日と月を直し、代休を消す） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "update",
+    "t_work_apply",
+    {
+      "apply_status": "承認済",
+      "approve_dt2": "2026/12/09",
+      "approve_tm2": "10:30",
+      "comment": "",
+    },
+    "apply_no = 520",
+  ],
+  [
+    "upsert",
+    "t_attendance",
+    [
+      {
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work1": 0,
+        "holiday_work2": 0,
+        "is_holiday_work": 0,
+        "over_tm": 30,
+        "work_dt": "2026/12/05",
+        "work_tp": "一般・平日",
+      },
+      {
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work1": 510,
+        "holiday_work2": 0,
+        "is_holiday_work": 1,
+        "work_dt": "2026/12/08",
+        "work_tp": "一般・所定休日",
+      },
+    ],
+  ],
+  [
+    "upsert",
+    "t_attd_mon",
+    [
+      {
+        "absence": 0,
+        "care_leave": 0,
+        "care_leave_tm": 0,
+        "comp_day": 0,
+        "comp_day_gave": 1,
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "early_lv_days": 0,
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work": 1,
+        "holiday_work1": 480,
+        "holiday_work2": 0,
+        "late_days": 1,
+        "nursing_leave": 0,
+        "nursing_leave_tm": 0,
+        "over_night1": 0,
+        "over_night2": 30,
+        "over_tm": 60,
+        "paid_leave": 1,
+        "paid_leave_remaining": 19,
+        "paid_leave_remaining_tm": 0,
+        "paid_tm": 60,
+        "refresh_leave": 0,
+        "special_leave": 0,
+        "special_leave_paid": 0,
+        "special_leave_tm": 0,
+        "special_leave_unpaid": 0,
+        "val36kyotei": 0,
+        "work_days": 1,
+        "work_tm": 960,
+        "work_ym": 202612,
+      },
+    ],
+  ],
+  [
+    "deleteWhere",
+    "t_leave_setting",
+    "emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/12/05'",
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認のお知らせ[振休申請]",
+      "text": "上司 二 様に承認されました。
+
+申請番号：520
+
+タイトル：2026/12/01_申請 太郎_残業
+
+申請者：申請 太郎
+
+申請書タイプ:振休申請
+
+申請日時：2026/12/01 09:00
+
+コメント等：
+
+承認日時：2026/12/09 10:30
+
+URL:https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_hurikyu/?apply_no=520",
+      "to": [
+        "bs000001@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`振休を取った日の登録（その日の代休を消す） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_attendance",
+      "t_attendance_log",
+      "t_attd_work_details",
+      "t_leave_setting",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "upsert",
+    "t_attendance",
+    [
+      {
+        "break_tm": 0,
+        "break_tm_from1": "",
+        "break_tm_from2": "",
+        "break_tm_from3": "",
+        "break_tm_from4": "",
+        "break_tm_to1": "",
+        "break_tm_to2": "",
+        "break_tm_to3": "",
+        "break_tm_to4": "",
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "is_early_leave": 0,
+        "is_holiday_work": 0,
+        "is_late": 0,
+        "leave_tm": 0,
+        "leave_tm_from1": 0,
+        "leave_tm_from2": 0,
+        "leave_tm_to1": 0,
+        "leave_tm_to2": 0,
+        "leave_tp1": "振休",
+        "leave_tp2": "",
+        "over_night1": 0,
+        "over_night2": 0,
+        "over_tm": 0,
+        "remarks": "日の備考",
+        "work_dt": "2026/12/09",
+        "work_end_tm": "",
+        "work_stt_tm": "",
+        "work_tm": "",
+        "work_tp": "一般・平日",
+        "work_ym": "202612",
+      },
+    ],
+  ],
+  [
+    "insert",
+    "t_attendance_log",
+    [
+      {
+        "break_tm": 0,
+        "break_tm_from1": "",
+        "break_tm_from2": "",
+        "break_tm_from3": "",
+        "break_tm_from4": "",
+        "break_tm_to1": "",
+        "break_tm_to2": "",
+        "break_tm_to3": "",
+        "break_tm_to4": "",
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "is_early_leave": 0,
+        "is_holiday_work": 0,
+        "is_late": 0,
+        "leave_tm": 0,
+        "leave_tm_from1": 0,
+        "leave_tm_from2": 0,
+        "leave_tm_to1": 0,
+        "leave_tm_to2": 0,
+        "leave_tp1": "振休",
+        "leave_tp2": "",
+        "over_night1": 0,
+        "over_night2": 0,
+        "over_tm": 0,
+        "remarks": "日の備考",
+        "update_dttm": "20261209103015",
+        "update_id": "bs000001",
+        "work_dt": "2026/12/09",
+        "work_end_tm": "",
+        "work_stt_tm": "",
+        "work_tm": "",
+        "work_tp": "一般・平日",
+        "work_ym": "202612",
+      },
+    ],
+  ],
+  [
+    "deleteWhere",
+    "t_attd_work_details",
+    "emp_no = 'bs000001' and work_dt = '2026/12/09'",
+  ],
+  [
+    "deleteWhere",
+    "t_leave_setting",
+    "emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/12/09'",
+  ],
+  [
+    "upsert",
+    "t_attd_mon",
+    [
+      {
+        "absence": 0,
+        "care_leave": 0,
+        "care_leave_tm": 0,
+        "comp_day": 0,
+        "comp_day_gave": 1,
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "early_lv_days": 0,
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work": 1,
+        "holiday_work1": 480,
+        "holiday_work2": 0,
+        "late_days": 1,
+        "nursing_leave": 0,
+        "nursing_leave_tm": 0,
+        "over_night1": 0,
+        "over_night2": 30,
+        "over_tm": 60,
+        "paid_leave": 1,
+        "paid_leave_remaining": 19,
+        "paid_leave_remaining_tm": 0,
+        "paid_tm": 60,
+        "refresh_leave": 0,
+        "special_leave": 0,
+        "special_leave_paid": 0,
+        "special_leave_tm": 0,
+        "special_leave_unpaid": 0,
+        "val36kyotei": 0,
+        "work_days": 1,
+        "work_tm": 960,
+        "work_ym": 202612,
+      },
+    ],
+  ],
+]
+`;
+
+exports[`日の削除 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_attendance",
+      "t_attendance_log",
+      "t_attd_work_details",
+      "t_leave_setting",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "deleteWhere",
+    "t_attendance",
+    "work_dt = '2026/12/02' and emp_no = 'bs000001'",
+  ],
+  [
+    "insert",
+    "t_attendance_log",
+    [
+      {
+        "emp_no": "bs000001",
+        "kind": "削除",
+        "remarks": "消す日",
+        "update_dttm": "20261209103015",
+        "update_id": "bs000001",
+        "work_dt": "2026/12/02",
+        "work_tm": 480,
+      },
+    ],
+  ],
+  [
+    "deleteWhere",
+    "t_attd_work_details",
+    "emp_no = 'bs000001' and work_dt = '2026/12/02'",
+  ],
+  [
+    "deleteWhere",
+    "t_leave_setting",
+    "emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/12/02'",
+  ],
+  [
+    "upsert",
+    "t_attd_mon",
+    [
+      {
+        "absence": 0,
+        "care_leave": 0,
+        "care_leave_tm": 0,
+        "comp_day": 0,
+        "comp_day_gave": 1,
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "early_lv_days": 0,
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work": 1,
+        "holiday_work1": 480,
+        "holiday_work2": 0,
+        "late_days": 1,
+        "nursing_leave": 0,
+        "nursing_leave_tm": 0,
+        "over_night1": 0,
+        "over_night2": 30,
+        "over_tm": 60,
+        "paid_leave": 1,
+        "paid_leave_remaining": 19,
+        "paid_leave_remaining_tm": 0,
+        "paid_tm": 60,
+        "refresh_leave": 0,
+        "special_leave": 0,
+        "special_leave_paid": 0,
+        "special_leave_tm": 0,
+        "special_leave_unpaid": 0,
+        "val36kyotei": 0,
+        "work_days": 1,
+        "work_tm": 960,
+        "work_ym": 202612,
+      },
+    ],
+  ],
+]
+`;
+
+exports[`法定休日に短く働いた日の登録（代休を外す） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_attendance",
+      "t_attendance_log",
+      "t_attd_work_details",
+      "t_leave_setting",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "upsert",
+    "t_attendance",
+    [
+      {
+        "break_tm": 0,
+        "break_tm_from1": "",
+        "break_tm_from2": "",
+        "break_tm_from3": "",
+        "break_tm_from4": "",
+        "break_tm_to1": "",
+        "break_tm_to2": "",
+        "break_tm_to3": "",
+        "break_tm_to4": "",
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work2": 120,
+        "is_early_leave": 0,
+        "is_holiday_work": 1,
+        "is_late": 0,
+        "leave_tm": 0,
+        "leave_tm_from1": 0,
+        "leave_tm_from2": 0,
+        "leave_tm_to1": 0,
+        "leave_tm_to2": 0,
+        "leave_tp1": "",
+        "leave_tp2": "",
+        "over_night1": 0,
+        "over_night2": 0,
+        "over_tm": 0,
+        "remarks": "日の備考",
+        "work_dt": "2026/12/06",
+        "work_end_tm": 720,
+        "work_stt_tm": 600,
+        "work_tm": 120,
+        "work_tp": "一般・法定休日",
+        "work_ym": "202612",
+      },
+    ],
+  ],
+  [
+    "insert",
+    "t_attendance_log",
+    [
+      {
+        "break_tm": 0,
+        "break_tm_from1": "",
+        "break_tm_from2": "",
+        "break_tm_from3": "",
+        "break_tm_from4": "",
+        "break_tm_to1": "",
+        "break_tm_to2": "",
+        "break_tm_to3": "",
+        "break_tm_to4": "",
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work2": 120,
+        "is_early_leave": 0,
+        "is_holiday_work": 1,
+        "is_late": 0,
+        "leave_tm": 0,
+        "leave_tm_from1": 0,
+        "leave_tm_from2": 0,
+        "leave_tm_to1": 0,
+        "leave_tm_to2": 0,
+        "leave_tp1": "",
+        "leave_tp2": "",
+        "over_night1": 0,
+        "over_night2": 0,
+        "over_tm": 0,
+        "remarks": "日の備考",
+        "update_dttm": "20261209103015",
+        "update_id": "bs000001",
+        "work_dt": "2026/12/06",
+        "work_end_tm": 720,
+        "work_stt_tm": 600,
+        "work_tm": 120,
+        "work_tp": "一般・法定休日",
+        "work_ym": "202612",
+      },
+    ],
+  ],
+  [
+    "delIns",
+    "t_attd_work_details",
+    "work_dt = '2026/12/06' and emp_no = 'bs000001'",
+    [],
+  ],
+  [
+    "deleteWhere",
+    "t_leave_setting",
+    "emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/12/06'",
+  ],
+  [
+    "deleteWhere",
+    "t_leave_setting",
+    "emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/12/06'",
+  ],
+  [
+    "upsert",
+    "t_attd_mon",
+    [
+      {
+        "absence": 0,
+        "care_leave": 0,
+        "care_leave_tm": 0,
+        "comp_day": 0,
+        "comp_day_gave": 1,
+        "dept_id": "D10",
+        "dept_nm": "開発部",
+        "early_lv_days": 0,
+        "emp_class": "一般",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "holiday_work": 1,
+        "holiday_work1": 480,
+        "holiday_work2": 0,
+        "late_days": 1,
+        "nursing_leave": 0,
+        "nursing_leave_tm": 0,
+        "over_night1": 0,
+        "over_night2": 30,
+        "over_tm": 60,
+        "paid_leave": 1,
+        "paid_leave_remaining": 19,
+        "paid_leave_remaining_tm": 0,
+        "paid_tm": 60,
+        "refresh_leave": 0,
+        "special_leave": 0,
+        "special_leave_paid": 0,
+        "special_leave_tm": 0,
+        "special_leave_unpaid": 0,
+        "val36kyotei": 0,
+        "work_days": 1,
+        "work_tm": 960,
+        "work_ym": 202612,
+      },
+    ],
+  ],
+]
+`;
+
+exports[`申請: 代休 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "insert",
+    "t_work_apply",
+    [
+      {
+        "applicant_id": "bs000001",
+        "applicant_nm": "申請 太郎",
+        "apply_dt": "2026/12/09",
+        "apply_status": "申請中",
+        "apply_title": "2026/12/10_申請 太郎_代休",
+        "apply_tm": "10:30",
+        "apply_tp": "代休",
+        "approver1": "上司 一",
+        "approver2": "上司 二",
+        "approver_id1": "bs000002",
+        "approver_id2": "bs000003",
+        "comment": "",
+        "dept_cd": "D10",
+        "dept_nm": "開発部",
+        "dt_from": "2026/12/10",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "reason": "理由",
+        "remarks": "備考",
+        "tm_from": "",
+        "tm_to": "",
+        "transfer_dt": "2026/12/05",
+        "work_tp": "一般・平日",
+      },
+    ],
+  ],
+  [
+    "update",
+    "t_leave_setting",
+    {
+      "num_use": 1,
+      "remaining": 0,
+    },
+    "emp_no = 'bs000001' and leave_tp = '代休' and grant_dt = '2026/12/05'",
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [代休申請]",
+      "text": "申請 太郎 様から「代休申請」の申請がありました。
+
+申請番号：901
+
+タイトル：2026/12/10_申請 太郎_代休
+
+申請者：申請 太郎
+
+申請書タイプ：代休申請
+
+申請日時：2026/12/09 10:30
+
+備考：備考
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_daikyu/?apply_no=901&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000002@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`申請: 休日出勤 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "insert",
+    "t_work_apply",
+    [
+      {
+        "applicant_id": "bs000001",
+        "applicant_nm": "申請 太郎",
+        "apply_dt": "2026/12/09",
+        "apply_status": "申請中",
+        "apply_title": "2026/12/05_申請 太郎_休日出勤",
+        "apply_tm": "10:30",
+        "apply_tp": "休日出勤",
+        "approver1": "上司 一",
+        "approver2": "上司 二",
+        "approver_id1": "bs000002",
+        "approver_id2": "bs000003",
+        "comment": "",
+        "dept_cd": "D10",
+        "dept_nm": "開発部",
+        "dt_from": "2026/12/05",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "reason": "理由",
+        "remarks": "備考",
+        "tm_from": 540,
+        "tm_to": 1020,
+        "work_tp": "一般・所定休日",
+      },
+    ],
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [休日出勤申請]",
+      "text": "申請 太郎 様から「休日出勤申請」の申請がありました。
+
+申請番号：901
+
+タイトル：2026/12/05_申請 太郎_休日出勤
+
+申請者：申請 太郎
+
+申請書タイプ：休日出勤申請
+
+申請日時：2026/12/09 10:30
+
+備考：備考
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_kyuzitu/?apply_no=901&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000002@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`申請: 振休 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "insert",
+    "t_work_apply",
+    [
+      {
+        "applicant_id": "bs000001",
+        "applicant_nm": "申請 太郎",
+        "apply_dt": "2026/12/09",
+        "apply_status": "申請中",
+        "apply_title": "2026/12/08_申請 太郎_振休",
+        "apply_tm": "10:30",
+        "apply_tp": "振休",
+        "approver1": "上司 一",
+        "approver2": "上司 一",
+        "approver_id1": "bs000002",
+        "approver_id2": "bs000002",
+        "comment": "",
+        "dept_cd": "D10",
+        "dept_nm": "開発部",
+        "dt_from": "2026/12/08",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "reason": "理由",
+        "remarks": "備考",
+        "transfer_dt": "2026/12/05",
+        "work_tp": "一般・平日",
+      },
+    ],
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [振休申請]",
+      "text": "申請 太郎 様から「振休申請」の申請がありました。
+
+申請番号：901
+
+タイトル：2026/12/08_申請 太郎_振休
+
+申請者：申請 太郎
+
+申請書タイプ：振休申請
+
+申請日時：2026/12/09 10:30
+
+備考：備考
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_hurikyu/?apply_no=901&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000002@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`申請: 有休（日） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "insert",
+    "t_work_apply",
+    [
+      {
+        "applicant_id": "bs000001",
+        "applicant_nm": "申請 太郎",
+        "apply_dt": "2026/12/09",
+        "apply_status": "申請中",
+        "apply_title": "2026/12/10~2026/12/11_申請 太郎_有休",
+        "apply_tm": "10:30",
+        "apply_tp": "有休",
+        "approver1": "上司 一",
+        "approver2": "上司 二",
+        "approver_id1": "bs000002",
+        "approver_id2": "bs000003",
+        "comment": "",
+        "dept_cd": "D10",
+        "dept_nm": "開発部",
+        "dt_from": "2026/12/10",
+        "dt_to": "2026/12/11",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "reason": "理由",
+        "remarks": "備考",
+        "tm_from": "",
+        "tm_to": "",
+        "work_tp": "一般・平日",
+      },
+    ],
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [有休申請]",
+      "text": "申請 太郎 様から「有休申請」の申請がありました。
+
+申請番号：901
+
+タイトル：2026/12/10~2026/12/11_申請 太郎_有休
+
+申請者：申請 太郎
+
+申請書タイプ：有休申請
+
+申請日時：2026/12/09 10:30
+
+備考：備考
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_yukyu/?apply_no=901&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000002@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`申請: 有休（時間単位） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "insert",
+    "t_work_apply",
+    [
+      {
+        "applicant_id": "bs000001",
+        "applicant_nm": "申請 太郎",
+        "apply_dt": "2026/12/09",
+        "apply_status": "申請中",
+        "apply_title": "2026/12/10_申請 太郎_有休（時間単位）",
+        "apply_tm": "10:30",
+        "apply_tp": "有休（時間単位）",
+        "approver1": "上司 一",
+        "approver2": "上司 二",
+        "approver_id1": "bs000002",
+        "approver_id2": "bs000003",
+        "comment": "",
+        "dept_cd": "D10",
+        "dept_nm": "開発部",
+        "dt_from": "2026/12/10",
+        "dt_to": "",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "reason": "理由",
+        "remarks": "備考",
+        "tm_from": 540,
+        "tm_to": 660,
+        "work_tp": "一般・平日",
+      },
+    ],
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [有休（時間単位）申請]",
+      "text": "申請 太郎 様から「有休（時間単位）申請」の申請がありました。
+
+申請番号：901
+
+タイトル：2026/12/10_申請 太郎_有休（時間単位）
+
+申請者：申請 太郎
+
+申請書タイプ：有休（時間単位）申請
+
+申請日時：2026/12/09 10:30
+
+備考：備考
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_yukyu/?apply_no=901&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000002@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`申請: 残業 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "insert",
+    "t_work_apply",
+    [
+      {
+        "applicant_id": "bs000001",
+        "applicant_nm": "申請 太郎",
+        "apply_dt": "2026/12/09",
+        "apply_status": "申請中",
+        "apply_title": "2026/12/01_申請 太郎_残業",
+        "apply_tm": "10:30",
+        "apply_tp": "残業",
+        "approver1": "上司 一",
+        "approver2": "上司 二",
+        "approver_id1": "bs000002",
+        "approver_id2": "bs000003",
+        "comment": "",
+        "dept_cd": "D09",
+        "dept_nm": "開発部",
+        "dt_from": "2026/12/01",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "reason": "理由",
+        "remarks": "備考",
+        "tm_from": 1080,
+        "tm_to": 1140,
+        "work_tp": "一般・平日",
+      },
+    ],
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [残業申請]",
+      "text": "申請 太郎 様から「残業申請」の申請がありました。
+
+申請番号：901
+
+タイトル：2026/12/01_申請 太郎_残業
+
+申請者：申請 太郎
+
+申請書タイプ：残業申請
+
+申請日時：2026/12/09 10:30
+
+備考：備考
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_zangyo/?apply_no=901&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000002@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`申請: 遅刻 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "insert",
+    "t_work_apply",
+    [
+      {
+        "applicant_id": "bs000001",
+        "applicant_nm": "申請 太郎",
+        "apply_dt": "2026/12/09",
+        "apply_status": "申請中",
+        "apply_title": "2026/12/01_申請 太郎_遅刻",
+        "apply_tm": "10:30",
+        "apply_tp": "遅刻",
+        "approver1": "上司 一",
+        "approver2": "上司 一",
+        "approver_id1": "bs000002",
+        "approver_id2": "bs000002",
+        "comment": "",
+        "dept_cd": "D09",
+        "dept_nm": "開発部",
+        "dt_from": "2026/12/01",
+        "emp_nm": "申請 太郎",
+        "emp_no": "bs000001",
+        "reason": "理由",
+        "remarks": "備考",
+        "tm_from": 600,
+        "work_tp": "一般・平日",
+      },
+    ],
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認依頼のお知らせ [遅刻申請]",
+      "text": "申請 太郎 様から「遅刻申請」の申請がありました。
+
+申請番号：901
+
+タイトル：2026/12/01_申請 太郎_遅刻
+
+申請者：申請 太郎
+
+申請書タイプ：遅刻申請
+
+申請日時：2026/12/09 10:30
+
+備考：備考
+
+URL：https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_chikokuSotai/?apply_no=901&mode=approve&emp_no=bs000001",
+      "to": [
+        "bs000002@example.com",
+      ],
+    },
+  ],
+]
+`;
+
+exports[`管理者が 1 人目を承認（承認者を置き換える） 1`] = `
+[
+  [
+    "transaction",
+    [
+      "t_work_apply",
+      "t_leave_setting",
+      "t_attendance",
+      "t_attd_mon",
+    ],
+  ],
+  [
+    "update",
+    "t_work_apply",
+    {
+      "apply_status": "承認済",
+      "approve_dt1": "2026/12/09",
+      "approve_dt2": "2026/12/09",
+      "approve_tm1": "10:30",
+      "approve_tm2": "10:30",
+      "approver1": "管理 者",
+      "approver2": "管理 者",
+      "approver_id1": "bs000009",
+      "approver_id2": "bs000009",
+      "comment": "",
+    },
+    "apply_no = 501",
+  ],
+  [
+    "mail",
+    {
+      "cc": [],
+      "subject": "【L-TiMS】承認のお知らせ[残業申請]",
+      "text": "管理 者 様に承認されました。
+
+申請番号：501
+
+タイトル：2026/12/01_申請 太郎_残業
+
+申請者：申請 太郎
+
+申請書タイプ:残業申請
+
+申請日時：2026/12/01 09:00
+
+コメント等：
+
+承認日時：2026/12/09 10:30
+
+URL:https://lincrea-all.ezcraft.com/runapp/L_Tims/frmApply_zangyo/?apply_no=501",
+      "to": [
+        "bs000001@example.com",
+      ],
+    },
+  ],
+]
+`;

@@ -5,7 +5,7 @@
 // ただしページと違い、1 つのトランザクションにまとめる（ページは勤務表申請をトランザクションなしで書く）。
 // ページの誤りを直した所は、その場所に書いた（private/specs/tims-attendance.md の U-xx）。
 import { fetchApproverPool } from '../api/ezcraft/tims/approvers';
-import { companyHolidays, fetchFurikyu, fetchSpecials, fetchTimsPerson, nowStamp, sendTimsMail, timsUrl } from '../api/ezcraft/tims/common';
+import { companyHolidays, fetchFurikyu, fetchSpecials, fetchTimsPerson, nowStamp, sendTimsMail, TIMS_TABLES, timsUrl } from '../api/ezcraft/tims/common';
 import {
   deleteDay as deleteDayRow,
   deleteProjectLines,
@@ -40,25 +40,27 @@ import {
   fetchMonthApplyNo,
   fetchMonthRecords,
   fetchMonthSummaries,
+  fillMonthDays,
   insertMonthRow,
+  startMonthApply,
   takeMonthApplyNo,
-  updateMonthRow,
 } from '../api/ezcraft/tims/month';
 import { TIMS_ATTENDANCE, TIMS_DAY } from '../api/ezcraft/screens';
-import { inTransaction, type Writer, type WriteRow } from '../api/ezcraft/session/write';
+import { inTransaction, type Writer } from '../api/ezcraft/session/write';
 import type { Session } from '../auth/login';
 import { todayString } from '../core/clock';
 import * as demo from '../demo/demoAttendance';
 import { assignmentOn } from '../employee/assignment';
 import type { Approver } from '../models/employee';
-import type { AttendanceMonth, LeaveBalance, ProjectLine, TimsPerson } from '../models/attendance';
-import { approverCandidates, approverColumns, type Candidate } from './approverRules';
+import type { AttendanceMonth, LeaveBalance, MonthDayFill, ProjectLine, TimsPerson } from '../models/attendance';
+import { approverCandidates, type Candidate } from './approverRules';
 import {
   addDays,
   addMonths,
   baseMinutes,
   calendarDaysOf,
   closingNotice,
+  compDayGrantOf,
   dayChoicesOf,
   draftWorkMinutes,
   fiscalYearOf,
@@ -77,7 +79,6 @@ import {
   overMinutesOf,
   packBreaks,
   shiftMonth,
-  slash,
   workTypeOf,
   type DayChoices,
   type DayDraft,
@@ -277,16 +278,6 @@ export async function loadWorkContents(session: Session, options: { signal?: Abo
 /** 登録を止める誤り（書く前の確かめで見つかったもの。題と文） */
 export class DayRuleError extends Error {}
 
-const DAY_TABLES = ['t_attendance', 't_attendance_log', 't_attd_work_details', 't_leave_setting', 't_attd_mon'];
-
-/** 書き込みの記録の列（ページの update_dttm・update_id） */
-function logColumns(session: Session, now: Date): WriteRow {
-  return { update_dttm: nowStamp(now).compact, update_id: session.username };
-}
-
-/** 時刻の列（空は ''。ページは欄に文字がなければ '' を送る） */
-const time = (m: number) => (m ? m : '');
-
 /**
  * 日を登録する（ページの btnIns_onClick L10960-11093）。休暇1が全日の休暇・欠勤なら、出退勤・休憩・工数を空にして書く。
  * 確かめ（validateDay）と「休憩がありません」の確認は、画面が先にする
@@ -299,8 +290,7 @@ export async function saveDay(session: Session, form: DayForm, draft: DayDraft, 
   const d: DayDraft = fullDay ? { ...draft, start: 0, end: 0, breaks: packBreaks([]), lines: [] } : draft;
   const work = draftWorkMinutes(d);
   const base = baseMinutes(empClass);
-  const screen = TIMS_DAY;
-  await inTransaction(screen, DAY_TABLES, async (w) => {
+  await inTransaction(TIMS_DAY, TIMS_TABLES.day, async (w) => {
     const read = { transId: w.transId };
     if (!fullDay) await checkTimedLeaves(empNo, date, d, read);
     // 代休の申請の休日出勤日なら、代休が付かない時間には減らせない（ページの daikyuChk）
@@ -309,102 +299,49 @@ export async function saveDay(session: Session, form: DayForm, draft: DayDraft, 
 
     const a = assignmentOn(person, todayString(now));
     const [n1, n2] = fullDay ? [0, 0] : nightMinutesOf(d.start, d.end, d.breaks);
-    const row: WriteRow = {
-      work_dt: slash(date),
-      emp_no: empNo,
-      emp_nm: person.name,
-      dept_id: a.deptId,
-      dept_nm: a.deptName,
-      emp_class: empClass,
-      work_tp: workType,
-      work_ym: date.slice(0, 7).replace('-', ''),
-      work_tm: d.start || d.end ? work : '',
-      work_stt_tm: time(d.start),
-      work_end_tm: time(d.end),
-      break_tm: d.breaks.reduce((s, b) => s + (b.to - b.from), 0),
-      over_tm: overMinutesOf(empClass, workType, work),
-      over_night1: n1,
-      over_night2: n2,
-      leave_tp1: d.leave1,
-      leave_tm_from1: 0,
-      leave_tm_to1: 0,
-      leave_tp2: '',
-      leave_tm_from2: 0,
-      leave_tm_to2: 0,
-      leave_tm: 0,
-      is_late: form.choices.late.some((l) => l.kind === '遅刻申請') ? 1 : 0,
-      is_early_leave: form.choices.late.some((l) => l.kind === '早退申請') ? 1 : 0,
-      is_holiday_work: workType.includes('休日') && d.leave1 !== '振休' ? 1 : 0,
-      remarks: d.remarks,
-    };
-    d.breaks.forEach((b, i) => {
-      row[`break_tm_from${i + 1}`] = time(b.from);
-      row[`break_tm_to${i + 1}`] = time(b.to);
-    });
-    if (d.leave1TimeUnit) {
-      row.leave_tm_from1 = time(d.leave1Span.from);
-      row.leave_tm_to1 = time(d.leave1Span.to);
-      row.leave_tm = d.leave1Span.to - d.leave1Span.from;
-      if (d.leave2) {
-        row.leave_tp2 = d.leave2;
-        row.leave_tm_from2 = time(d.leave2Span.from);
-        row.leave_tm_to2 = time(d.leave2Span.to);
-        row.leave_tm = (row.leave_tm as number) + (d.leave2Span.to - d.leave2Span.from);
-      }
-    }
-    // 休日に働いた時間（管理監督者は書かない。所定・法定休日でなければ列を送らず、前の値のまま。ページと同じ）
-    if (!empClass.includes('管理監督者')) {
-      if (workType.includes('所定休日')) row.holiday_work1 = work;
-      else if (workType.includes('法定休日')) row.holiday_work2 = work;
-    }
-    await upsertDay(w, row, logColumns(session, now));
+    // 休日に働いた時間（管理監督者は書かない。所定・法定休日でなければ書かず、前の値のまま。ページと同じ）
+    const holidayKind = empClass.includes('管理監督者') ? null : workType.includes('所定休日') ? 1 : workType.includes('法定休日') ? 2 : null;
+    await upsertDay(
+      w,
+      {
+        date,
+        empNo,
+        empName: person.name,
+        deptId: a.deptId,
+        deptName: a.deptName,
+        empClass,
+        workType,
+        workMinutes: d.start || d.end ? work : null,
+        start: d.start,
+        end: d.end,
+        breaks: d.breaks,
+        overMinutes: overMinutesOf(empClass, workType, work),
+        night1: n1,
+        night2: n2,
+        leave1: d.leave1,
+        timedLeaves: d.leave1TimeUnit ? { leave1Span: d.leave1Span, leave2: d.leave2, leave2Span: d.leave2Span } : null,
+        isLate: form.choices.late.some((l) => l.kind === '遅刻申請'),
+        isEarlyLeave: form.choices.late.some((l) => l.kind === '早退申請'),
+        isHolidayWork: workType.includes('休日') && d.leave1 !== '振休',
+        remarks: d.remarks,
+        holidayWork: holidayKind ? { kind: holidayKind, minutes: work } : null,
+      },
+      { userId: session.username, at: now },
+    );
 
     if (fullDay) {
       await deleteProjectLines(w, empNo, date);
     } else {
-      await replaceProjectLines(
-        w,
-        empNo,
-        date,
-        d.lines.map((l) => ({
-          pk: '',
-          work_dt: slash(date),
-          emp_no: empNo,
-          emp_nm: person.name,
-          proj_no: l.projectNo,
-          proj_nm: l.projectName,
-          work_detail_id: l.contentId,
-          work_detail: l.contentName,
-          is_tw: l.telework ? 1 : 0,
-          work_tm: l.minutes,
-          remarks: l.remark,
-        })),
-      );
+      await replaceProjectLines(w, { empNo, empName: person.name, date }, d.lines);
       // 休日に働いたら代休を付ける（ページの daikyuAdd。振出の日と、代休を申請済みの日は付け直さない）
       if (!compApplied && workType.includes('休日') && !(await isApprovedFuriSource(empNo, date, read))) {
-        if (base <= work) await grantCompDay(w, empNo, date, compDayRow(person, date));
+        if (base <= work) await grantCompDay(w, compDayGrantOf(empNo, person.name, date));
         else await removeCompDay(w, empNo, date);
       }
     }
     await manageCompDay(w, empNo, date, d, fullDay, base, work);
     await rebuildMonth(w, person, date.slice(0, 7), now);
   });
-}
-
-/** 代休の付与の行（ページの daikyuAdd。年度はページの暦年ではなく 4 月始まりの年度にする。U-17） */
-function compDayRow(person: TimsPerson, date: string): WriteRow {
-  const nextEnd = monthEnd(shiftMonth(date.slice(0, 7), 1));
-  return {
-    leave_set_id: '',
-    fiscal_year: fiscalYearOf(date),
-    emp_no: person.empNo,
-    emp_nm: person.name,
-    leave_tp: '代休',
-    grant_dt: slash(date),
-    expire_dt: slash(nextEnd),
-    grant_days: 1,
-    remaining: 1,
-  };
 }
 
 /** 振休・代休を取った日の、代休の付与の始末（ページの daikyuManage L11844-11993） */
@@ -450,12 +387,12 @@ export async function deleteDay(session: Session, form: DayForm, now: Date = new
   if (session.demo) return demo.deleteDemoDay(form.date);
   const { person, date } = form;
   const empNo = person.empNo;
-  await inTransaction(TIMS_DAY, DAY_TABLES, async (w) => {
+  await inTransaction(TIMS_DAY, TIMS_TABLES.day, async (w) => {
     const read = { transId: w.transId };
     if (await hasTransferApply(empNo, date, ['代休', '振休'], read)) {
       throw new DayRuleError('代休申請又は振休申請の元日のため削除はできません。\n申請を取り消してから削除をしてください。');
     }
-    await deleteDayRow(w, empNo, date, logColumns(session, now));
+    await deleteDayRow(w, empNo, date, { userId: session.username, at: now });
     await deleteProjectLines(w, empNo, date);
     // ページは月の集計のあとで代休を消し、付与の数を 1 引き直す。ここでは先に消してから数える（同じ結果で、付与がない日に引きすぎない）
     await removeCompDay(w, empNo, date);
@@ -488,17 +425,16 @@ export async function rebuildMonth(w: Writer, person: TimsPerson, month: string,
   ]);
   const a = assignmentOn(person, todayString(now));
   await upsertMonth(w, {
-    work_ym: Number(month.replace('-', '')),
-    emp_no: person.empNo,
-    emp_nm: person.name,
-    dept_id: a.deptId,
-    dept_nm: a.deptName,
-    emp_class: a.empClass,
-    paid_leave_remaining: balance.remainingDays,
-    paid_leave_remaining_tm: balance.remainingMinutes,
-    comp_day_gave: compGave,
-    val36kyotei: kyotei36Of(month, records),
-    ...monthTotalsOf(records),
+    month,
+    empNo: person.empNo,
+    empName: person.name,
+    deptId: a.deptId,
+    deptName: a.deptName,
+    empClass: a.empClass,
+    paidLeaveRemaining: { days: balance.remainingDays, minutes: balance.remainingMinutes },
+    compDaysGranted: compGave,
+    kyotei36: kyotei36Of(month, records),
+    totals: monthTotalsOf(records),
   });
 }
 
@@ -528,13 +464,13 @@ export async function applyMonth(session: Session, month: AttendanceMonth, first
   const screen = TIMS_ATTENDANCE;
   const stamp = nowStamp(now);
   const today = stamp.date.replace(/\//g, '-');
-  const applyNo = await inTransaction(screen, ['t_attendance', 't_attd_mon', 't_attd_mon_apply_no', 't_leave_setting'], async (w) => {
+  const applyNo = await inTransaction(screen, TIMS_TABLES.monthApply, async (w) => {
     const read = { transId: w.transId };
     const a = assignmentOn(person, today);
     const empClass = month.summary.empClass || a.empClass;
-    // 空いている休日・退職後・休職の日に行を補う（ページの chkWorkTp。work_ym はページの 'yyyy/mm' ではなく 'yyyymm' で書く。U-12）
+    // 空いている休日・退職後・休職の日に行を補う（ページの chkWorkTp）
     const existing = new Map((await fetchMonthRecords(empNo, ym, screen, read)).map((r) => [r.date, r]));
-    const fill: WriteRow[] = [];
+    const fill: MonthDayFill[] = [];
     for (const day of month.days) {
       const r = existing.get(day.date);
       let workType: string | null = null;
@@ -543,19 +479,18 @@ export async function applyMonth(session: Session, month: AttendanceMonth, first
       else if (day.offDay && (!r || r.end === 0)) workType = (empClass === '管理監督者' ? '監督' : '一般') + (isSunday(day.date) ? '・法定休日' : '・所定休日');
       if (!workType) continue;
       fill.push({
-        work_dt: slash(day.date),
-        emp_no: empNo,
-        emp_nm: person.name,
-        dept_id: month.summary.deptId || a.deptId,
-        dept_nm: month.summary.deptName || a.deptName,
-        emp_class: empClass,
-        work_ym: ym.replace('-', ''),
-        work_tp: workType,
+        date: day.date,
+        empNo,
+        empName: person.name,
+        deptId: month.summary.deptId || a.deptId,
+        deptName: month.summary.deptName || a.deptName,
+        empClass,
+        workType,
       });
     }
-    if (fill.length > 0) await w.upsert('t_attendance', fill);
+    await fillMonthDays(w, fill);
     if (!month.summary.exists) {
-      await insertMonthRow(w, { work_ym: Number(ym.replace('-', '')), emp_no: empNo, emp_nm: person.name, dept_id: a.deptId, dept_nm: a.deptName, emp_class: a.empClass });
+      await insertMonthRow(w, { month: ym, empNo, empName: person.name, deptId: a.deptId, deptName: a.deptName, empClass: a.empClass });
     }
     // 要る申請がそろっているか（ページの chkApply）
     const records = await fetchMonthRecords(empNo, ym, screen, read);
@@ -575,16 +510,7 @@ export async function applyMonth(session: Session, month: AttendanceMonth, first
       if (unused) await markCompDay(w, empNo, ap.transferDate, false, fiscalYearOf(from));
     }
     const no = (await fetchMonthApplyNo(empNo, ym, screen, read)) ?? (await takeMonthApplyNo(w, empNo, ym));
-    const affected = await updateMonthRow(w, empNo, ym, {
-      apply_no: no,
-      apply_dt: stamp.date,
-      apply_tm: stamp.time,
-      apply_status: '申請中',
-      ...approverColumns(first, second),
-      approve_dt1: '',
-      approve_dt2: '',
-      comment: '',
-    });
+    const affected = await startMonthApply(w, empNo, ym, { applyNo: no, applied: stamp, first, second });
     if (affected === 0) throw new DayRuleError('勤務表の月の行が見つかりませんでした。');
     return no;
   });

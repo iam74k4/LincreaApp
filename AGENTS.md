@@ -32,7 +32,7 @@ Run lint, typecheck and `npm test` before declaring any task done.
 
 ## Architecture (layers under `src/`)
 
-A folder may import from its own layer and from lower layers, never from a higher one. `src/__tests__/architecture-test.ts` enforces this (and fails on a file placed outside these folders, on runtime import cycles, and on a provider folder under `src/api/` imported from anywhere but `api/`, `auth/` or a feature's `*Source.ts`).
+A folder may import from its own layer and from lower layers, never from a higher one. `src/__tests__/architecture-test.ts` enforces this (and fails on a file placed outside these folders, on runtime import cycles, on a provider folder under `src/api/` imported from anywhere but `api/`, `auth/` or a feature's `*Source.ts`, and on a table name (`'t_...'`) or the `WriteRow` type outside `api/`).
 
 | Layer | Folders | What lives there |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ A folder may import from its own layer and from lower layers, never from a highe
 | 5 | `components/` | UI parts. Shared screen parts and hooks live in `components/ui/` (`kit.tsx`, `pickers.tsx`, `useServerData.ts`, `useWrite.ts`, `useUnsavedGuard.ts`, `usePrivacyScreen.ts`). |
 | 4 | `myApps/` `shortcuts/` `attendance/` `apply/` `approval/` `payslip/` `health/` `qualifications/` `walk/` `session/` `demo/` `employee/` | Features. Provider-independent: they work with `models/` types. The only file in a feature that may import a provider folder is its `*Source.ts`. `demo/` is the App Review demo mode (sample data, never touches the server; see below). |
 | 3 | `auth/` | The login flow and credential storage. |
-| 2 | `api/` | External APIs. `api/http.ts` is the transport shared by every API (timeouts, network errors, error text). Each provider has its own folder: `api/ezcraft/`. `api/ezcraft/session/` calls EZCraft's internal endpoints with the login session, the way its pages do: `sql` builds the query with escaped values, `pack` wraps the body like the pages, `client` sends it (`getData`). Use-case functions next to it (`api/ezcraft/holidays.ts`) hold the SQL and turn rows into `models/` types. Never log SQL, rows or the passphrase. Plan: `docs/native-architecture.md`. |
+| 2 | `api/` | External APIs. `api/http.ts` is the transport shared by every API (timeouts, network errors, error text). Each provider has its own folder: `api/ezcraft/`. `api/ezcraft/session/` calls EZCraft's internal endpoints with the login session, the way its pages do: `sql` builds the query with escaped values, `pack` wraps the body like the pages, `client` sends it (`getData`). Use-case functions next to it (`api/ezcraft/holidays.ts`) hold the SQL and turn rows into `models/` types, and turn the write shapes in `models/` (`DayEntry`, `NewApply`, `ApplyChange`, …) into the rows they write; features never name a table or column. Never log SQL, rows or the passphrase. Plan: `docs/native-architecture.md`. |
 | 1 | `models/` `platform/` `core/` `shims/` | Provider-independent data types / per-device adapters / config, clock, theme / Metro shims. |
 
 Adding an external API (e.g. a new REST API next to EZCraft):

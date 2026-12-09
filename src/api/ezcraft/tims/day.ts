@@ -1,12 +1,12 @@
 // 日の登録（ページの frmAttendanceDtl）の読み書き。SQL と書く表は、ページと同じ。
 // 書き込みは、機能の側（src/attendance/timsSource.ts）が inTransaction の中で順に呼ぶ。読み込みもトランザクションの中では transId を付ける。
-import type { DayRecord, ProjectLine } from '../../../models/attendance';
+import type { CompDayGrant, DayEntry, DayOwner, DayRecord, MonthEntry, ProjectLine, WrittenBy } from '../../../models/attendance';
 import { TIMS_DAY, TIMS_PROJECT } from '../screens';
 import { getData } from '../session/client';
 import { likeText, sql } from '../session/sql';
 import type { Writer, WriteRow } from '../session/write';
 import { calendarDateOf, countOf, textOf } from '../values';
-import { slash, toDayRecord, type ReadOptions } from './common';
+import { monthTotalColumns, slash, toDayRecord, writtenColumns, ymNumber, type ReadOptions } from './common';
 
 const screen = TIMS_DAY;
 
@@ -168,27 +168,94 @@ export async function fetchCompDaySource(empNo: string, date: string, options: R
 
 // ---------------------------------------------------------------- 書き込み（トランザクションの中）
 
+/** 時刻の列（空は ''。ページは欄に文字がなければ '' を送る） */
+const time = (m: number) => (m ? m : '');
+
+/** 日の行（ページの btnIns_onClick L10960-11093 の t_attendance の行） */
+function dayRow(d: DayEntry): WriteRow {
+  const row: WriteRow = {
+    work_dt: slash(d.date),
+    emp_no: d.empNo,
+    emp_nm: d.empName,
+    dept_id: d.deptId,
+    dept_nm: d.deptName,
+    emp_class: d.empClass,
+    work_tp: d.workType,
+    work_ym: d.date.slice(0, 7).replace('-', ''),
+    work_tm: d.workMinutes ?? '',
+    work_stt_tm: time(d.start),
+    work_end_tm: time(d.end),
+    break_tm: d.breaks.reduce((s, b) => s + (b.to - b.from), 0),
+    over_tm: d.overMinutes,
+    over_night1: d.night1,
+    over_night2: d.night2,
+    leave_tp1: d.leave1,
+    leave_tm_from1: 0,
+    leave_tm_to1: 0,
+    leave_tp2: '',
+    leave_tm_from2: 0,
+    leave_tm_to2: 0,
+    leave_tm: 0,
+    is_late: d.isLate ? 1 : 0,
+    is_early_leave: d.isEarlyLeave ? 1 : 0,
+    is_holiday_work: d.isHolidayWork ? 1 : 0,
+    remarks: d.remarks,
+  };
+  d.breaks.forEach((b, i) => {
+    row[`break_tm_from${i + 1}`] = time(b.from);
+    row[`break_tm_to${i + 1}`] = time(b.to);
+  });
+  const t = d.timedLeaves;
+  if (t) {
+    row.leave_tm_from1 = time(t.leave1Span.from);
+    row.leave_tm_to1 = time(t.leave1Span.to);
+    row.leave_tm = t.leave1Span.to - t.leave1Span.from;
+    if (t.leave2) {
+      row.leave_tp2 = t.leave2;
+      row.leave_tm_from2 = time(t.leave2Span.from);
+      row.leave_tm_to2 = time(t.leave2Span.to);
+      row.leave_tm = (row.leave_tm as number) + (t.leave2Span.to - t.leave2Span.from);
+    }
+  }
+  if (d.holidayWork) row[`holiday_work${d.holidayWork.kind}`] = d.holidayWork.minutes;
+  return row;
+}
+
 /** 日の行を書き（upsert）、記録（t_attendance_log）を足す */
-export async function upsertDay(w: Writer, row: WriteRow, log: WriteRow): Promise<void> {
+export async function upsertDay(w: Writer, entry: DayEntry, by: WrittenBy): Promise<void> {
+  const row = dayRow(entry);
   await w.upsert('t_attendance', [row]);
-  await w.insert('t_attendance_log', [{ ...row, ...log }]);
+  await w.insert('t_attendance_log', [{ ...row, ...writtenColumns(by) }]);
 }
 
 /** 日の行を消し、消す前の行を記録に足す（ページの attendanceDelete） */
-export async function deleteDay(w: Writer, empNo: string, date: string, log: WriteRow): Promise<void> {
+export async function deleteDay(w: Writer, empNo: string, date: string, by: WrittenBy): Promise<void> {
   const d = slash(date);
   const { rows } = await getData(sql`select * from t_attendance where work_dt = ${d} and emp_no = ${empNo}`, { screen, transId: w.transId });
   await w.deleteWhere('t_attendance', sql`work_dt = ${d} and emp_no = ${empNo}`);
   if (rows.length > 0) {
     const old: WriteRow = {};
     for (const [k, v] of Object.entries(rows[0])) if (typeof v === 'string' || typeof v === 'number' || v === null) old[k] = v;
-    await w.insert('t_attendance_log', [{ ...old, ...log, kind: '削除' }]);
+    await w.insert('t_attendance_log', [{ ...old, ...writtenColumns(by), kind: '削除' }]);
   }
 }
 
 /** その日の工数を入れ替える（ページの projectUpsert: 物理削除してから入れる） */
-export async function replaceProjectLines(w: Writer, empNo: string, date: string, rows: readonly WriteRow[]): Promise<void> {
-  await w.delIns('t_attd_work_details', sql`work_dt = ${slash(date)} and emp_no = ${empNo}`, rows);
+export async function replaceProjectLines(w: Writer, owner: DayOwner, lines: readonly ProjectLine[]): Promise<void> {
+  const rows: WriteRow[] = lines.map((l) => ({
+    pk: '',
+    work_dt: slash(owner.date),
+    emp_no: owner.empNo,
+    emp_nm: owner.empName,
+    proj_no: l.projectNo,
+    proj_nm: l.projectName,
+    work_detail_id: l.contentId,
+    work_detail: l.contentName,
+    is_tw: l.telework ? 1 : 0,
+    work_tm: l.minutes,
+    remarks: l.remark,
+  }));
+  await w.delIns('t_attd_work_details', sql`work_dt = ${slash(owner.date)} and emp_no = ${owner.empNo}`, rows);
 }
 
 /** その日の工数を消す（ページの projDelete） */
@@ -197,8 +264,20 @@ export async function deleteProjectLines(w: Writer, empNo: string, date: string)
 }
 
 /** 休日に働いた日の代休を付与し直す（ページの daikyuAdd: 消してから入れる） */
-export async function grantCompDay(w: Writer, empNo: string, date: string, row: WriteRow): Promise<void> {
-  await w.delIns('t_leave_setting', sql`emp_no = ${empNo} and leave_tp = '代休' and grant_dt = ${slash(date)}`, [row]);
+export async function grantCompDay(w: Writer, grant: CompDayGrant): Promise<void> {
+  await w.delIns('t_leave_setting', sql`emp_no = ${grant.empNo} and leave_tp = '代休' and grant_dt = ${slash(grant.date)}`, [
+    {
+      leave_set_id: '',
+      fiscal_year: grant.fiscalYear,
+      emp_no: grant.empNo,
+      emp_nm: grant.empName,
+      leave_tp: '代休',
+      grant_dt: slash(grant.date),
+      expire_dt: slash(grant.expire),
+      grant_days: 1,
+      remaining: 1,
+    },
+  ]);
 }
 
 /** その日に付与した代休を消す */
@@ -215,7 +294,21 @@ export async function markCompDay(w: Writer, empNo: string, grantDate: string, u
   await w.update('t_leave_setting', used ? { num_use: 1, remaining: 0 } : { num_use: 0, remaining: 1 }, where);
 }
 
-/** 月の集計を書く（upsert。渡さない列はそのまま） */
-export async function upsertMonth(w: Writer, row: WriteRow): Promise<void> {
-  await w.upsert('t_attd_mon', [row]);
+/** 月の集計を書く（ページの attdMonUpsert。upsert なので、渡さない列はそのまま） */
+export async function upsertMonth(w: Writer, entry: MonthEntry): Promise<void> {
+  await w.upsert('t_attd_mon', [
+    {
+      work_ym: ymNumber(entry.month),
+      emp_no: entry.empNo,
+      emp_nm: entry.empName,
+      dept_id: entry.deptId,
+      dept_nm: entry.deptName,
+      emp_class: entry.empClass,
+      paid_leave_remaining: entry.paidLeaveRemaining.days,
+      paid_leave_remaining_tm: entry.paidLeaveRemaining.minutes,
+      comp_day_gave: entry.compDaysGranted,
+      val36kyotei: entry.kyotei36,
+      ...monthTotalColumns(entry.totals),
+    },
+  ]);
 }

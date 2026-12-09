@@ -1,12 +1,13 @@
 // 勤務表の月を読む（ページの frmAttendance の getWorkCalender と、トップのお知らせ）、休暇の残りを数えるための行を読む（leaveMan3）。
 // SQL はページと同じ表・同じ条件。読む本数を減らすため、並べて送る。計算は src/attendance/timsRules.ts。
-import type { DayRecord, MonthSummary, TimsNotice, WorkApply } from '../../../models/attendance';
+import type { DayRecord, MonthDayFill, MonthHead, MonthSummary, Stamp, TimsNotice, WorkApply } from '../../../models/attendance';
+import type { Approver } from '../../../models/employee';
 import { TIMS_TOP } from '../screens';
 import { getData, ShapeError, type RunScreen } from '../session/client';
 import { sql } from '../session/sql';
 import type { Writer, WriteRow } from '../session/write';
 import { calendarDateOf, countOf, textOf } from '../values';
-import { monthRange, slash, toDayRecord, toMonthSummary, toWorkApply, ymNumber, type ReadOptions } from './common';
+import { approverColumns, monthRange, slash, toDayRecord, toMonthSummary, toWorkApply, ymNumber, type ReadOptions } from './common';
 
 /** その月の日の行（テレワークの印つき。ページの getAttd L8645-8804）。月の集計を書き直すときは、日付で探す（U-12） */
 export async function fetchMonthRecords(empNo: string, month: string, screen: RunScreen, options: ReadOptions = {}): Promise<DayRecord[]> {
@@ -156,13 +157,48 @@ export async function takeMonthApplyNo(w: Writer, empNo: string, month: string):
   return result.autoNum;
 }
 
-/** 月の集計の行に、勤務表申請・承認の列を書く（行は work_ym と emp_no で決める） */
-export async function updateMonthRow(w: Writer, empNo: string, month: string, row: WriteRow): Promise<number> {
+/** 勤務表申請の列を月の集計の行に書く（行は work_ym と emp_no で決める）。書き直した行の数 */
+export async function startMonthApply(
+  w: Writer,
+  empNo: string,
+  month: string,
+  a: { applyNo: number; applied: Stamp; first: Approver; second: Approver | null },
+): Promise<number> {
+  const row: WriteRow = {
+    apply_no: a.applyNo,
+    apply_dt: a.applied.date,
+    apply_tm: a.applied.time,
+    apply_status: '申請中',
+    ...approverColumns(a.first, a.second),
+    approve_dt1: '',
+    approve_dt2: '',
+    comment: '',
+  };
   const result = await w.update('t_attd_mon', row, sql`work_ym = ${ymNumber(month)} and emp_no = ${empNo}`);
   return result.affectedRows;
 }
 
 /** 月の集計の行がなければ作る（ページの insAtttMonIfNot） */
-export async function insertMonthRow(w: Writer, row: WriteRow): Promise<void> {
-  await w.insert('t_attd_mon', [row]);
+export async function insertMonthRow(w: Writer, head: MonthHead): Promise<void> {
+  await w.insert('t_attd_mon', [
+    { work_ym: ymNumber(head.month), emp_no: head.empNo, emp_nm: head.empName, dept_id: head.deptId, dept_nm: head.deptName, emp_class: head.empClass },
+  ]);
+}
+
+/** 空いている休日・退職後・休職の日に行を補う（ページの chkWorkTp。work_ym はページの 'yyyy/mm' ではなく 'yyyymm' で書く。U-12） */
+export async function fillMonthDays(w: Writer, days: readonly MonthDayFill[]): Promise<void> {
+  if (days.length === 0) return;
+  await w.upsert(
+    't_attendance',
+    days.map((d) => ({
+      work_dt: slash(d.date),
+      emp_no: d.empNo,
+      emp_nm: d.empName,
+      dept_id: d.deptId,
+      dept_nm: d.deptName,
+      emp_class: d.empClass,
+      work_ym: d.date.slice(0, 7).replace('-', ''),
+      work_tp: d.workType,
+    })),
+  );
 }

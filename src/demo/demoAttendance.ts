@@ -118,7 +118,9 @@ function summaryOf(month: string): MonthSummary {
     empClass: '一般',
     deptId: 'demo',
     deptName: 'デモ部 見本課',
-    numbers: { ...monthTotalsOf(recs), paid_leave_remaining: 12, paid_leave_remaining_tm: 0, comp_day_gave: 0 },
+    totals: monthTotalsOf(recs),
+    paidLeaveRemaining: { days: 12, minutes: 0 },
+    compDaysGranted: 0,
   };
 }
 

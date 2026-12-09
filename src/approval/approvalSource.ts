@@ -2,12 +2,12 @@
 // 確かめの順と書く列・メールは、今のページ（frmApply の承認待ちタブ・bulkApprove、frmAttendance の承認・却下）と同じ。
 // 一括却下は作らない（ページは理由なしで却下する。却下は 1 件ずつ理由を書いて行う）。
 import { fetchApply, fetchMonthApply, fetchPending, updateApply, updateMonthApply } from '../api/ezcraft/tims/apply';
-import { fetchTimsPerson, nowStamp, sendTimsMail, timsUrl } from '../api/ezcraft/tims/common';
+import { fetchTimsPerson, nowStamp, sendTimsMail, TIMS_TABLES, timsUrl } from '../api/ezcraft/tims/common';
 import { TIMS_APPLY, TIMS_ATTENDANCE } from '../api/ezcraft/screens';
 import { inTransaction } from '../api/ezcraft/session/write';
 import type { Session } from '../auth/login';
 import { ApplyError, applyFurikyu, mailAfter } from '../apply/applySource';
-import { ApproveRuleError, approveColumns, canApprove, requestMail, resultMail, resultRecipients, type MailFacts } from '../apply/applyRules';
+import { afterStep, ApproveRuleError, approveColumns, canApprove, requestMail, resultMail, resultRecipients, type MailFacts } from '../apply/applyRules';
 import * as demo from '../demo/demoApply';
 import type { MonthSummary, PendingItem, TimsPerson } from '../models/attendance';
 
@@ -52,33 +52,19 @@ async function monthMail(
   return { to, ...resultMail(facts, state, me.name, stamp, timsUrl('frmAttendance', `apply_no=${applyNo}`)) };
 }
 
-function afterOf<T extends { approver1: { empNo: string; name: string } | null; approver2: { empNo: string; name: string } | null; approve1Date: string | null; approve2Date: string | null }>(
-  row: T,
-  columns: Record<string, string>,
-  me: TimsPerson,
-) {
-  return {
-    approver1: columns.approver_id1 ? { empNo: columns.approver_id1, name: me.name } : row.approver1,
-    approver2: columns.approver_id2 ? { empNo: columns.approver_id2, name: me.name } : row.approver2,
-    approve1Date: columns.approve_dt1 ?? row.approve1Date,
-    approve2Date: columns.approve_dt2 ?? row.approve2Date,
-    status: columns.apply_status,
-  };
-}
-
 /** 勤務表を承認・却下する（ページの frmAttendance の btnApprove / 却下。却下は理由が要る） */
 export async function decideMonth(session: Session, applyNo: number, me: TimsPerson, reject: boolean, comment: string, now: Date = new Date()): Promise<void> {
   if (reject && !comment.trim()) throw new ApplyError('却下理由を記述してください');
   if (session.demo) return demo.decideDemoMonth(applyNo, reject);
   const stamp = nowStamp(now);
-  await inTransaction(TIMS_ATTENDANCE, ['t_attd_mon'], async (w) => {
+  await inTransaction(TIMS_ATTENDANCE, TIMS_TABLES.monthDecide, async (w) => {
     const read = { transId: w.transId };
     const m = await fetchMonthApply(applyNo, read);
     if (!m) throw new ApplyError('勤務表の申請が見つかりません');
     if (m.summary.status !== '申請中') throw new ApplyError('申請中から更新されています');
     const step = approveColumns(m.summary, me, me.isAdmin, stamp, reject);
-    await updateMonthApply(w, applyNo, reject ? { ...step.columns, comment } : step.columns);
-    const mail = await monthMail(applyNo, m, afterOf(m.summary, step.columns, me), reject ? comment : m.summary.comment, me, stamp, read);
+    await updateMonthApply(w, applyNo, reject ? { ...step, comment } : step);
+    const mail = await monthMail(applyNo, m, afterStep(m.summary, step), reject ? comment : m.summary.comment, me, stamp, read);
     await sendTimsMail({ cc: [], ...mail }, TIMS_ATTENDANCE);
   });
 }
@@ -102,7 +88,7 @@ export async function bulkApprove(session: Session, items: readonly PendingItem[
   if (items.length === 0) throw new ApplyError('申請を選択してください');
   if (session.demo) return demo.bulkApproveDemo(items);
   const stamp = nowStamp(now);
-  const mails = await inTransaction(TIMS_APPLY, ['t_work_apply', 't_attd_mon', 't_attendance', 't_leave_setting'], async (w) => {
+  const mails = await inTransaction(TIMS_APPLY, TIMS_TABLES.apply, async (w) => {
     const read = { transId: w.transId };
     const out: Mail[] = [];
     for (const [i, item] of items.entries()) {
@@ -112,16 +98,16 @@ export async function bulkApprove(session: Session, items: readonly PendingItem[
           if (!m) throw new ApplyError('勤務表の申請が見つかりません');
           if (m.summary.status !== '申請中') throw new ApplyError(`「${item.title}」は、既に${m.summary.status.slice(0, 2)}されています`);
           const step = approveColumns(m.summary, me, me.isAdmin, stamp, false);
-          await updateMonthApply(w, item.applyNo, step.columns);
-          out.push(await monthMail(item.applyNo, m, afterOf(m.summary, step.columns, me), m.summary.comment, me, stamp, read));
+          await updateMonthApply(w, item.applyNo, step);
+          out.push(await monthMail(item.applyNo, m, afterStep(m.summary, step), m.summary.comment, me, stamp, read));
         } else {
           const a = await fetchApply(item.applyNo, read);
           if (!a) throw new ApplyError('申請データが見つかりません');
           if (a.status !== '申請中') throw new ApplyError(`「${a.title}」は、既に${a.status.slice(0, 2)}されています`);
           const step = approveColumns(a, me, me.isAdmin, stamp, false);
-          await updateApply(w, item.applyNo, step.columns);
+          await updateApply(w, item.applyNo, step);
           if (step.status === '承認済' && a.kind === '振休') await applyFurikyu(w, a, 'approve', now);
-          out.push(await mailAfter(a, afterOf(a, step.columns, me), a.comment, me, stamp, read));
+          out.push(await mailAfter(a, afterStep(a, step), a.comment, me, stamp, read));
         }
       } catch (e) {
         // 決まりで止まったときだけ何件目かを付ける（ログイン切れなどは、そのまま上へ）

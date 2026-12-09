@@ -50,12 +50,12 @@ describe('承認の段', () => {
   test('第1承認者が承認すると、第2承認者が違う人なら申請中のまま', () => {
     const r = approveColumns(row(), boss, false, stamp, false);
     expect(r.status).toBe('申請中');
-    expect(r.columns).toEqual({ approve_dt1: '2026/12/09', approve_tm1: '10:30', apply_status: '申請中' });
+    expect(r).toEqual({ status: '申請中', approved1: { date: '2026/12/09', time: '10:30' } });
   });
   test('承認者が 1 人なら 1 回で承認済', () => {
     const r = approveColumns(row({ approver2: boss }), boss, false, stamp, false);
     expect(r.status).toBe('承認済');
-    expect(r.columns.approve_dt2).toBe('2026/12/09');
+    expect(r.approved2?.date).toBe('2026/12/09');
   });
   test('第1承認の前に第2承認者は押せない', () => {
     expect(() => approveColumns(row(), head, false, stamp, false)).toThrow(ApproveRuleError);
@@ -64,7 +64,7 @@ describe('承認の段', () => {
   });
   test('管理者は押した段の承認者を置き換える', () => {
     const r = approveColumns(row({ approver2: boss }), admin, true, stamp, false);
-    expect(r.columns).toMatchObject({ approver_id1: '900', approver1: '管理者', approver_id2: '900', apply_status: '承認済' });
+    expect(r).toMatchObject({ approver1: { empNo: '900', name: '管理者' }, approver2: { empNo: '900', name: '管理者' }, status: '承認済' });
   });
   test('却下', () => {
     expect(approveColumns(row({ approve1Date: '2026-12-08' }), head, false, stamp, true).status).toBe('却下');
