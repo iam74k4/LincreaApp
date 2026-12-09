@@ -167,6 +167,31 @@ const CHECK_JS = `
 `;
 
 /**
+ * 端末の文字の大きさ（fontScale）から、ページの文字の大きさ（%）を決める。
+ * EZCraft の部品は高さが決まっているものが多く、大きくしすぎると文字が欄からはみ出すので、130% までにする
+ * （iPhone の「さらに大きな文字」は 300% を超える）。小さくする設定は、そのまま映す（85% まで）
+ */
+export function textScalePercent(fontScale: number): number {
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  return Math.round(Math.min(Math.max(scale, 0.85), 1.3) * 100);
+}
+
+/** ページの文字の大きさを percent（%）にする。開いたまま設定が変わったときも、同じスクリプトを入れ直す */
+export function textScaleJs(percent: number): string {
+  const css = `html,body{-webkit-text-size-adjust:${Math.round(percent)}% !important}`;
+  return `(function () {
+  var style = document.getElementById('myapp-text-scale');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'myapp-text-scale';
+    (document.head || document.documentElement).appendChild(style);
+  }
+  style.textContent = ${JSON.stringify(css)};
+})();
+`;
+}
+
+/**
  * ページが動き出す前に入れる。整える前の EZCraft の見た目（白い地・パソコン向けの並び）が一瞬見えないように、
  * 地の色だけ先に塗り、中身は隠しておく（整ったら REVEAL_JS が見せる）。background はアプリの地の色
  */

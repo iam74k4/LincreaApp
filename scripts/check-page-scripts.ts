@@ -14,7 +14,7 @@
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 import { APP_SKINS } from '../src/webview/page/appStyles';
-import { bootJs, buildSkinScript, SHOW_PAGE_JS } from '../src/webview/page/ezcraftSkin';
+import { bootJs, buildSkinScript, SHOW_PAGE_JS, textScaleJs } from '../src/webview/page/ezcraftSkin';
 import {
   autoClickJs,
   BRIDGE_JS,
@@ -44,6 +44,7 @@ const scripts: [string, string][] = [
   ['save-watch', SAVE_WATCH_JS],
   ['net-trace', NET_TRACE_JS],
   ['boot', bootJs({ light: '#F2F2F7', dark: '#000000' })],
+  ['textScale', textScaleJs(120)],
   ['show-page', SHOW_PAGE_JS],
   ['initApp（控えなし）', initAppJs(null)],
   ['refMode（控えなし）', refModeJs({})],
