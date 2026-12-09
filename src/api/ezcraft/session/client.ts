@@ -63,48 +63,142 @@ export type RunScreen = { readonly app: string; readonly form: string };
  */
 const RUN_SCREEN_ACCESS = '00';
 
+/** 内部の口の1回の頼み（送る欄を、包む前の形で持つ） */
+type Call = {
+  /** /procedure/BigData/<op>/ か /tblCmn/execSql/ */
+  path: string;
+  method: 'POST' | 'GET';
+  /** 包まずに送る欄（順番どおり） */
+  plain: readonly (readonly [string, string])[];
+  /** 包んで送る欄（ページの base64[target]）。GET にはない */
+  sealed?: { readonly name: string; readonly text: string };
+};
+
 /** SQL を一つ、実行画面 screen の読み取りとして読む。ログインが切れていたら SessionExpiredError */
-export async function getData(query: Sql, options: { screen: RunScreen; signal?: AbortSignal }): Promise<GetDataResult> {
-  const cipher = ezcraftCipher;
-  if (!cipher) throw new CipherUnavailableError();
+export async function getData(query: Sql, options: { screen: RunScreen; signal?: AbortSignal; transId?: number }): Promise<GetDataResult> {
   const at = Date.now();
-
-  let page = await currentPage(options.signal);
-  let res = await post(query, options.screen, page, cipher, options.signal);
-  // 覚えていた合言葉が古い（サーバーがログインし直した など）と、断られる。/main/ を読み直して、一度だけやり直す
-  if (res.status === 403 && !page.fresh) {
-    forgetCsrf();
-    page = await currentPage(options.signal);
-    res = await post(query, options.screen, page, cipher, options.signal);
-  }
-  if (landedOnLogin(res) || res.status === 401) throw new SessionExpiredError();
-  if (!res.ok) throw new ServerError(`HTTP ${res.status} ${errorLineOf(await textWithin(res).catch(() => ''))}`.trim());
-
-  const result = parse(await textWithin(res));
+  const json = await call(
+    {
+      path: '/procedure/BigData/getData/',
+      method: 'POST',
+      plain: [
+        ['transId', String(options.transId ?? 0)],
+        ['base64[target]', 'kei'],
+        ['base64[stringify]', 'false'],
+        ['authAccess', RUN_SCREEN_ACCESS],
+      ],
+      sealed: { name: 'kei', text: query.text },
+    },
+    options.screen,
+    options.signal,
+  );
+  const result = rowsOf(json);
   if (__DEV__) console.log(`[内部の口] 読み取り ${result.rows.length}件${result.truncated ? '（上限で切られた）' : ''} ${((Date.now() - at) / 1000).toFixed(2)}秒`);
   return result;
 }
 
-async function post(query: Sql, screen: RunScreen, page: Page, cipher: EzcraftCipher, signal?: AbortSignal) {
-  const passphrase = await passphraseFor(page.seed, cipher);
-  const kei = await pack(query.text, cipher, passphrase);
-  return serverFetch(`${SERVER_URL}/procedure/BigData/getData/`, {
+/**
+ * ページの Db が表の定義を読むときと同じ口（/tblCmn/execSql/）で、SQL を送る。返事は包みのない JSON（行の配列か物）。
+ * 表の定義（ez_table・ez_column）と「ログインした人」（select #ezc_user_info）を読むためだけに使う（session/tables.ts）
+ */
+export async function execSql(query: Sql, options: { screen: RunScreen; signal?: AbortSignal; transId?: number }): Promise<unknown> {
+  return call(
+    {
+      path: '/tblCmn/execSql/',
+      method: 'POST',
+      plain: [
+        ['transId', String(options.transId ?? 0)],
+        ['base64[target]', 'kei'],
+        ['base64[stringify]', 'false'],
+        ['authAccess', RUN_SCREEN_ACCESS],
+      ],
+      sealed: { name: 'kei', text: query.text },
+    },
+    options.screen,
+    options.signal,
+  );
+}
+
+/** 書き込み・トランザクションの返事（ページの Db の結果と同じ物） */
+export type WriteResult = { affectedRows: number; transId: number | null };
+
+/** 書き込みの口（session/write.ts が使う）。plain は包まない欄、sealed は包む欄 */
+export async function postWrite(
+  op: 'insert' | 'update' | 'upsert' | 'delete',
+  plain: readonly (readonly [string, string])[],
+  sealed: { readonly name: string; readonly text: string },
+  screen: RunScreen,
+): Promise<WriteResult> {
+  const json = await call(
+    {
+      path: `/procedure/BigData/${op}/`,
+      method: 'POST',
+      plain: [...plain, ['base64[target]', sealed.name], ['base64[stringify]', 'false'], ['authAccess', RUN_SCREEN_ACCESS]],
+      sealed,
+    },
+    screen,
+  );
+  return writeResultOf(json);
+}
+
+/** トランザクションの口（GET。beginTrans・commit・rollBack） */
+export async function transaction(op: 'beginTrans' | 'commit' | 'rollBack', transId: number | null, screen: RunScreen): Promise<WriteResult> {
+  const plain: [string, string][] = transId === null ? [] : [['transId', String(transId)]];
+  plain.push(['authAccess', RUN_SCREEN_ACCESS]);
+  const json = await call({ path: `/procedure/BigData/${op}/`, method: 'GET', plain }, screen);
+  return writeResultOf(json);
+}
+
+async function call(request: Call, screen: RunScreen, signal?: AbortSignal): Promise<unknown> {
+  const cipher = ezcraftCipher;
+  if (!cipher) throw new CipherUnavailableError();
+
+  let page = await currentPage(signal);
+  let res = await send(request, screen, page, cipher, signal);
+  // 覚えていた合言葉が古い（サーバーがログインし直した など）と、断られる（サーバーは中身を見る前に断るので、書き込みでもやり直してよい）。
+  // /main/ を読み直して、一度だけやり直す
+  if (res.status === 403 && !page.fresh) {
+    forgetCsrf();
+    page = await currentPage(signal);
+    res = await send(request, screen, page, cipher, signal);
+  }
+  if (landedOnLogin(res) || res.status === 401) throw new SessionExpiredError();
+  if (!res.ok) throw new ServerError(`HTTP ${res.status} ${errorLineOf(await textWithin(res).catch(() => ''))}`.trim());
+
+  let json: unknown;
+  try {
+    json = JSON.parse(await textWithin(res));
+  } catch {
+    throw new ShapeError();
+  }
+  if (isObject(json) && json.status === 'error') {
+    const error = isObject(json.error) ? json.error : {};
+    throw new ServerError(typeof error.errMsg === 'string' ? error.errMsg : '');
+  }
+  return json;
+}
+
+async function send(request: Call, screen: RunScreen, page: Page, cipher: EzcraftCipher, signal?: AbortSignal) {
+  const fields: [string, string][] = request.plain.map(([k, v]) => [k, v]);
+  if (request.sealed) {
+    const passphrase = await passphraseFor(page.seed, cipher);
+    fields.push([request.sealed.name, await pack(request.sealed.text, cipher, passphrase)]);
+  }
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'XMLHttpRequest',
+    'X-CSRF-Token': page.csrf,
+    Accept: 'application/json',
+    Referer: runScreenUrl(screen),
+  };
+  if (request.method === 'GET') {
+    const query = formBody(fields);
+    return serverFetch(`${SERVER_URL}${request.path}${query ? `?${query}` : ''}`, { method: 'GET', credentials: 'include', headers, signal });
+  }
+  return serverFetch(`${SERVER_URL}${request.path}`, {
     method: 'POST',
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-      'X-Requested-With': 'XMLHttpRequest',
-      'X-CSRF-Token': page.csrf,
-      Accept: 'application/json',
-      Referer: runScreenUrl(screen),
-    },
-    body: formBody([
-      ['transId', '0'],
-      ['base64[target]', 'kei'],
-      ['base64[stringify]', 'false'],
-      ['authAccess', RUN_SCREEN_ACCESS],
-      ['kei', kei],
-    ]),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', ...headers },
+    body: formBody(fields),
     signal,
   });
 }
@@ -136,21 +230,19 @@ function formBody(fields: readonly (readonly [string, string])[]): string {
   return fields.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&');
 }
 
-function parse(text: string): GetDataResult {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new ShapeError();
-  }
+function rowsOf(json: unknown): GetDataResult {
   if (!isObject(json)) throw new ShapeError();
-  if (json.status === 'error') {
-    const error = isObject(json.error) ? json.error : {};
-    throw new ServerError(typeof error.errMsg === 'string' ? error.errMsg : '');
-  }
   const { data, meta } = json;
   if (!Array.isArray(data) || !data.every(isObject)) throw new ShapeError();
   return { rows: data, truncated: isObject(meta) && Boolean(meta.hasNext) };
+}
+
+function writeResultOf(json: unknown): WriteResult {
+  if (!isObject(json)) throw new ShapeError();
+  const meta = isObject(json.meta) ? json.meta : {};
+  const affected = Number(meta.affectedRows);
+  const trans = Number(meta.transID);
+  return { affectedRows: Number.isFinite(affected) ? affected : -1, transId: Number.isFinite(trans) && trans > 0 ? trans : null };
 }
 
 /** 失敗の返事の本文から、誤りの 1 行（ページの Ajax.js と同じく「Error:」から行の終わりまで）を取る。なければ空 */

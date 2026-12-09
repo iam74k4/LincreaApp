@@ -21,6 +21,7 @@
 // そのために、React Native 標準の fetch ではなく、redirect: 'manual' が効く expo/fetch を使う。
 //
 // パスワードとトークンは、画面にもログにも出さない。
+import { forgetTables } from '../api/ezcraft/session/write';
 import {
   AuthenticationDetails,
   CognitoRefreshToken,
@@ -141,6 +142,7 @@ async function startServerSession(idToken: string, remember: boolean): Promise<v
 
   // 4. ログインが要るページを開いて、ログインしたままか確かめる。新しいログインの合言葉も、ここで覚える
   forgetCsrf();
+  forgetTables();
   const home = await fetch(HOME_URL, { credentials: 'include' });
   const homePath = pathOf(home.url);
   if (!home.ok) {
@@ -158,6 +160,7 @@ async function startServerSession(idToken: string, remember: boolean): Promise<v
 /** アプリが覚えている、サーバーのログインの名残（なりすまし防止の合言葉）を忘れる（ログアウトしたとき） */
 export function forgetServerLogin(): void {
   forgetCsrf();
+  forgetTables();
 }
 
 /** サーバー側のログインを終わらせる（Web 版のログアウトと同じ GET /logout）。失敗しても止めない */
