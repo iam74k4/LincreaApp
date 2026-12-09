@@ -43,7 +43,7 @@ const scripts: [string, string][] = [
   ['bridge', BRIDGE_JS],
   ['save-watch', SAVE_WATCH_JS],
   ['net-trace', NET_TRACE_JS],
-  ['boot', bootJs('#ffffff')],
+  ['boot', bootJs({ light: '#F2F2F7', dark: '#000000' })],
   ['show-page', SHOW_PAGE_JS],
   ['initApp（控えなし）', initAppJs(null)],
   ['refMode（控えなし）', refModeJs({})],
@@ -63,7 +63,7 @@ const scripts: [string, string][] = [
     `WebView に入れる形 ${id || '(なし)'}`,
     joinScripts([safeAreaJs(34), BRIDGE_JS, SAVE_WATCH_JS, buildSkinScript(id), autoClickJs('b1', 'K'), restoreScrollJs(position)]),
   ]),
-  ['WebView に入れる形（読み込みの前）', joinScripts([bootJs('#000000'), openerStubJs(handoff), prefillJs({ a: 'b' }), initAppJs(null), refModeJs({}), healthFlagJs(true)])],
+  ['WebView に入れる形（読み込みの前）', joinScripts([bootJs({ light: '#F2F2F7', dark: '#000000' }), openerStubJs(handoff), prefillJs({ a: 'b' }), initAppJs(null), refModeJs({}), healthFlagJs(true)])],
 ];
 
 let failed = 0;
@@ -120,7 +120,7 @@ for (const id of apps) {
   w.matchMedia = () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} });
   try {
     // つなぎ方（joinScripts）が例外を飲み込むので、ここでは1本ずつ動かして確かめる
-    for (const js of [bootJs('#ffffff'), BRIDGE_JS, SAVE_WATCH_JS, buildSkinScript(id)]) w.eval(js);
+    for (const js of [bootJs({ light: '#F2F2F7', dark: '#000000' }), BRIDGE_JS, SAVE_WATCH_JS, buildSkinScript(id)]) w.eval(js);
   } catch (e) {
     ng(`skin ${id || '(なし)'} を動かす`, String(e));
   }

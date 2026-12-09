@@ -170,8 +170,13 @@ const CHECK_JS = `
  * ページが動き出す前に入れる。整える前の EZCraft の見た目（白い地・パソコン向けの並び）が一瞬見えないように、
  * 地の色だけ先に塗り、中身は隠しておく（整ったら REVEAL_JS が見せる）。background はアプリの地の色
  */
-export function bootJs(background: string): string {
-  const css = `html{background:${background} !important}html.myapp-booting body{visibility:hidden !important}`;
+export function bootJs(background: { light: string; dark: string }): string {
+  // 地の色は、ライトとダークの両方を入れて、ページの側で切り替える。開いたときの色だけを入れると、ページを開いたまま
+  // ダークからライトに切り替えたとき、一覧の下地が黒いまま残っていた（読み直すまで直らない。2026-12-08）
+  const css =
+    `html{background:${background.light} !important}` +
+    `@media (prefers-color-scheme: dark){html{background:${background.dark} !important}}` +
+    'html.myapp-booting body{visibility:hidden !important}';
   return `(function () {
   var root = document.documentElement;
   root.classList.add('myapp-booting');

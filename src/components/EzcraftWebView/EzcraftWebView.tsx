@@ -21,7 +21,7 @@ import { Icon } from '../../platform/icons';
 import { depositLaunch } from '../../shortcuts/launch';
 import { advanceApplyQueue, applyQueueActive, openApplication, startApplyQueue, stopApplyQueue } from '../../shortcuts/openShortcut';
 import { useSession } from '../../session/SessionContext';
-import { useColors } from '../../core/theme';
+import { BACKGROUNDS, useColors } from '../../core/theme';
 import { GlassButton } from '../GlassButton';
 import { SaveProgress } from '../SaveProgress';
 import { isSensitiveApp, usePrivacyScreen } from '../usePrivacyScreen';
@@ -898,7 +898,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
       joinScripts([
         // 開発中だけ: ページの通信を1回ずつ Metro のログに出す（保存の遅さを調べるため。src/webview/page/bridgeJs.ts の NET_TRACE_JS）
         __DEV__ ? NET_TRACE_JS : '',
-        bootJs(background),
+        bootJs(BACKGROUNDS),
         HISTORY_WATCH_JS,
         openerStubJs(handoff),
         prefillJs(prefill),
@@ -906,7 +906,7 @@ export function EzcraftWebView({ uri, appId, title, handoff = null, autoClick = 
         refModeJs(refModes),
         healthFlagJs(HEALTH, healthSourceName()),
       ]),
-    [background, handoff, prefill, initApp, refModes],
+    [handoff, prefill, initApp, refModes],
   );
   const firstStep = autoClick && autoClick.steps.length > 0 ? autoClick.steps[0] : null;
   const readyKey = autoClick?.ready ?? '';
