@@ -1,6 +1,6 @@
 // 作り替えた画面で使う、共通の見た目の部品（地・カードの組・行・ボタン・入力欄・タブ・しるし）。
 // 色は src/core/theme.ts、大きさは sizes。iOS の「設定」アプリのような、地の上に白いカードを並べる形にそろえる。
-import { createContext, useCallback, useContext, useState, type ReactElement, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactElement, type ReactNode, type RefObject } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -22,6 +22,7 @@ import { GlassButton, useGlass } from '../GlassButton';
 import { UnavailableView } from '../UnavailableView';
 import { Icon } from '../../platform/icons';
 import { sizes, useColors } from '../../core/theme';
+import { revealFocusedInput, useKeyboardOverlap } from './useKeyboard';
 import type { LoadFailure } from './useServerData';
 
 /**
@@ -36,26 +37,59 @@ export function OnGlass({ children }: { children: ReactNode }) {
 
 /**
  * 画面の下に固定するもの。ガラスが使えるときは、帯を透明にして一覧の上に浮かせる（一覧はボタンの下まで流れる）。
- * 使えないときは、いままでどおり地の色の帯に線を引いて、一覧の下に置く。onHeight は、一覧の下にあける高さ
+ * 使えないときは、いままでどおり地の色の帯に線を引いて、一覧の下に置く。onHeight は、一覧の下にあける高さ。
+ * キーボードが出ているあいだは、キーボードの上に載せる（keyboard は、キーボードが画面の下を覆う高さ）。
+ * 下の余白は、ホームバーをよけるためのものなので、キーボードの上では詰める
  */
-function FixedFooter({ children, onHeight }: { children: ReactNode; onHeight: (height: number) => void }) {
+function FixedFooter({ children, onHeight, keyboard }: { children: ReactNode; onHeight: (height: number) => void; keyboard: number }) {
   const c = useColors();
   const glass = useGlass();
   return (
     <View
       onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
-      style={[styles.footer, glass ? styles.footerFloat : { backgroundColor: c.background, borderTopColor: c.separator, borderTopWidth: StyleSheet.hairlineWidth }]}
+      style={[
+        styles.footer,
+        keyboard > 0 && styles.footerOnKeyboard,
+        glass
+          ? [styles.footerFloat, { bottom: keyboard }]
+          : { marginBottom: keyboard, backgroundColor: c.background, borderTopColor: c.separator, borderTopWidth: StyleSheet.hairlineWidth },
+      ]}
     >
       <OnGlass>{children}</OnGlass>
     </View>
   );
 }
 
-/** 浮かせた帯のぶん、一覧の下をあける（浮かせないときは 0） */
-function useFooterSpace(footer: ReactNode): [number, (height: number) => void] {
+/**
+ * 画面の下の作り（下に固定した帯と、キーボード）。
+ *   - space: 浮かせた帯のぶん、一覧の下をあける高さ（浮かせないときは 0）
+ *   - lift: キーボードが出ているあいだ、一覧の枠の下をあける高さ。一覧はキーボード（と、その上に載せた帯）の上で終わる
+ *     （帯の下まで流したままだと、選んだ欄を見せたときに帯の陰に入る）。浮かせない帯は一覧の下にあり、帯が一覧を持ち上げるので 0
+ *   - 一覧の中で選んだ欄がキーボードや帯の陰になったら、見える所まで動かす（reveal を、一覧の口で呼ぶ）
+ * root は画面の地（キーボードが、その下をどれだけ覆うかを測る）
+ */
+function useBottom(root: RefObject<ComponentRef<typeof View> | null>, footer: ReactNode, reveal: () => void) {
   const glass = useGlass();
+  const keyboard = useKeyboardOverlap(root);
   const [height, setHeight] = useState(0);
-  return [glass && footer ? height : 0, setHeight];
+  const space = glass && footer ? height : 0;
+  const lift = keyboard > 0 && !(footer && !glass) ? keyboard + space : 0;
+  const revealRef = useRef(reveal);
+  useEffect(() => {
+    revealRef.current = reveal;
+  });
+  useEffect(() => {
+    if (lift > 0 || keyboard > 0) revealRef.current();
+  }, [keyboard, lift]);
+  return {
+    keyboard,
+    setFooterHeight: setHeight,
+    /** 一覧の枠 */
+    frameStyle: [styles.fill, lift > 0 && { marginBottom: lift }],
+    /** 一覧の中身の下（浮かせた帯の下まで流すときだけ、帯のぶんをあける） */
+    contentPadding: space > 0 && keyboard === 0 ? { paddingBottom: space + 16 } : undefined,
+    indicatorInsets: space > 0 && keyboard === 0 ? { bottom: space } : undefined,
+  };
 }
 
 /** 画面の地（縦に流れる）。refreshing と onRefresh を渡すと、下に引いて読み直せる */
@@ -72,13 +106,19 @@ export function Screen({
   footer?: ReactNode;
 }) {
   const c = useColors();
-  const [space, setFooterHeight] = useFooterSpace(footer);
+  const root = useRef<ComponentRef<typeof View>>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const bottom = useBottom(root, footer, () => {
+    const s = scroll.current;
+    if (s) revealFocusedInput({ content: s.getInnerViewRef(), frame: s.getNativeScrollRef(), scrollTo: (y) => s.scrollTo({ y, animated: true }) });
+  });
   return (
-    <View style={[styles.fill, { backgroundColor: c.background }]}>
+    <View ref={root} style={[styles.fill, { backgroundColor: c.background }]}>
       <ScrollView
-        style={styles.fill}
-        contentContainerStyle={[styles.content, space > 0 && { paddingBottom: space + 16 }]}
-        scrollIndicatorInsets={space > 0 ? { bottom: space } : undefined}
+        ref={scroll}
+        style={bottom.frameStyle}
+        contentContainerStyle={[styles.content, bottom.contentPadding]}
+        scrollIndicatorInsets={bottom.indicatorInsets}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -86,7 +126,11 @@ export function Screen({
       >
         {children}
       </ScrollView>
-      {footer ? <FixedFooter onHeight={setFooterHeight}>{footer}</FixedFooter> : null}
+      {footer ? (
+        <FixedFooter onHeight={bottom.setFooterHeight} keyboard={bottom.keyboard}>
+          {footer}
+        </FixedFooter>
+      ) : null}
     </View>
   );
 }
@@ -120,7 +164,12 @@ export function CardList<T>({
   footer?: ReactNode;
 }) {
   const c = useColors();
-  const [space, setFooterHeight] = useFooterSpace(footer);
+  const root = useRef<ComponentRef<typeof View>>(null);
+  const list = useRef<FlatList<T>>(null);
+  const bottom = useBottom(root, footer, () => {
+    const l = list.current;
+    if (l) revealFocusedInput({ content: l.getScrollResponder()?.getInnerViewRef(), frame: l.getNativeScrollRef(), scrollTo: (y) => l.scrollToOffset({ offset: y, animated: true }) });
+  });
   const last = items.length - 1;
   const renderCell = useCallback(
     ({ item, index }: ListRenderItemInfo<T>) => (
@@ -129,9 +178,10 @@ export function CardList<T>({
     [renderItem, c.card, last],
   );
   return (
-    <View style={[styles.fill, { backgroundColor: c.background }]}>
+    <View ref={root} style={[styles.fill, { backgroundColor: c.background }]}>
       <FlatList
-        style={styles.fill}
+        ref={list}
+        style={bottom.frameStyle}
         data={items}
         keyExtractor={keyExtractor}
         renderItem={renderCell}
@@ -147,14 +197,18 @@ export function CardList<T>({
             )}
           </>
         }
-        contentContainerStyle={[styles.listContent, space > 0 && { paddingBottom: space + 16 }]}
-        scrollIndicatorInsets={space > 0 ? { bottom: space } : undefined}
+        contentContainerStyle={[styles.listContent, bottom.contentPadding]}
+        scrollIndicatorInsets={bottom.indicatorInsets}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} /> : undefined}
       />
-      {footer ? <FixedFooter onHeight={setFooterHeight}>{footer}</FixedFooter> : null}
+      {footer ? (
+        <FixedFooter onHeight={bottom.setFooterHeight} keyboard={bottom.keyboard}>
+          {footer}
+        </FixedFooter>
+      ) : null}
     </View>
   );
 }
@@ -454,6 +508,7 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 40, gap: 20 },
   footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 28 },
   footerFloat: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  footerOnKeyboard: { paddingBottom: 10 },
   spinner: { marginTop: 48 },
   section: { gap: 6 },
   sectionTitle: { fontSize: 13, fontWeight: '600', marginLeft: 16 },
