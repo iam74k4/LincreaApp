@@ -156,7 +156,7 @@ function ReloginSheet({ request }: { request: ReloginRequest }) {
             <Button title="ログイン" onPress={submit} busy={busy === 'password'} disabled={!password || busy !== null} />
             <View style={styles.leave}>
               <Button title="ログアウト" kind="destructive" onPress={() => close('signOut')} disabled={busy !== null} />
-              <Note text="ログアウトすると、入力中の内容は消えます。右上の × で閉じると、ログインし直さずに画面に戻ります（読み込みや保存は、まだできません）。" />
+              <Note text="ログアウトすると、入力中の内容は消えます。" />
             </View>
           </ScrollView>
         </OnGlass>

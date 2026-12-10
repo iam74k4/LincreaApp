@@ -9,7 +9,7 @@ export function useUnsavedGuard(dirty: boolean): { leave: () => void } {
   // 止めを外したあとに行う移動（戻る・leave）。決まったら、入力が残っていても止めない
   const [exit, setExit] = useState<(() => void) | null>(null);
   usePreventRemove(dirty && exit === null, ({ data }) => {
-    Alert.alert('入力を捨てて戻りますか？', '保存していない入力は消えます。', [
+    Alert.alert('入力を捨てて戻りますか？', undefined, [
       { text: '入力を続ける', style: 'cancel' },
       { text: '戻る', style: 'destructive', onPress: () => setExit(() => () => navigation.dispatch(data.action)) },
     ]);

@@ -187,7 +187,7 @@ function MonthBody({
 
       {approving?.canDecide ? (
         <Section title="承認" footer="却下するときは、理由を書いてください。">
-          <TextArea label="コメント" value={comment} onChangeText={setComment} placeholder="承認コメント、却下理由" />
+          <TextArea label="コメント" value={comment} onChangeText={setComment} placeholder="入力" />
           <View style={styles.buttons}>
             <Button title="却下" kind="destructive" onPress={guard(() => decide(true))} disabled={busy} />
             <Button title="承認" onPress={guard(() => decide(false))} busy={busy} />

@@ -29,7 +29,7 @@ export function TaxNoticeScreen() {
       const file = await saveIncoming(f.base64, name);
       await openFile(file, name.replace(/\.[a-z0-9]+$/i, ''), mimeFor(name, f.mimeType));
     } catch {
-      Alert.alert('開けませんでした', 'ファイルを開けませんでした。もう一度お試しください。');
+      Alert.alert('開けませんでした', 'もう一度お試しください。');
     } finally {
       setOpening(null);
     }
@@ -48,7 +48,7 @@ export function TaxNoticeScreen() {
                   <Row key={`${f.name}-${i}`} first={i === 0} label={taxNoticeTitle(f.name)} detail={kindOf(f.mimeType)} onPress={() => open(f)} disabled={opening !== null && opening !== f.name} />
                 ))}
               </Section>
-              <Note text="名前を押すと開きます。保存や印刷は、開いた画面の共有ボタンから。" />
+              <Note text="保存や印刷は、開いた画面の共有ボタンから。" />
             </>
           )
         }

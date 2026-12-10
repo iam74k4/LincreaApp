@@ -142,7 +142,7 @@ export function PasswordSheet({ visible, onClose, onUnlocked }: { visible: boole
   return (
     <Sheet visible={visible} title="閲覧パスワード" onClose={onClose} onClosed={onClosed}>
       <View style={styles.body}>
-      <Section footer="イントラと同じパスワードを入れて、「開く」を押してください。">
+      <Section footer="イントラと同じパスワードです。">
         <Field
           first
           label="パスワード"

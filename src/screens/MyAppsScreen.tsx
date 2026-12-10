@@ -175,7 +175,7 @@ export function MyAppsScreen() {
   const openApp = (app: MyApp) => {
     if (isDoubleTap(lastOpenAt)) return;
     if (!app.isAvailable) {
-      Alert.alert('起動できません', 'このアプリは稼働していないため起動できません。');
+      Alert.alert('起動できません', 'このアプリはいま止まっています。');
       return;
     }
     const route = knownApp(app.logicName)?.route;

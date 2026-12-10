@@ -112,7 +112,7 @@ export function LoginScreen({ onLoggedIn, onForgotPassword, onLoginHelp }: Props
         if (bioUser === name) await renewFaceIdToken(name, refreshToken);
         else if (!(await enableFaceId(name, refreshToken, kind))) {
           // やめた・顔が合わなかった・保存できなかった。ログインはそのまま進め、次も同じかどうかを伝えておく
-          Alert.alert(`${kind} は使えるようになっていません`, `次もパスワードでログインします。${kind} を使うときは、ログイン画面のスイッチをオンにしてログインし直してください。`);
+          Alert.alert(`${kind} は使えるようになっていません`, '次もパスワードでログインします。');
         }
       } else if (bioUser) {
         await disableFaceId();

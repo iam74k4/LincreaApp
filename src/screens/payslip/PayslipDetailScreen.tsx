@@ -125,7 +125,7 @@ function PdfButton({ entry, listYear }: { entry: PayslipEntry; listYear: number 
       return;
     }
     finished.current = false;
-    timer.current = setTimeout(() => fail('時間内に PDF が届きませんでした。通信のよい所でもう一度お試しください。'), next.timeoutMs);
+    timer.current = setTimeout(() => fail('時間内に PDF が届きませんでした。電波のよい所でもう一度お試しください。'), next.timeoutMs);
     setRequest(next);
   };
 
@@ -149,13 +149,13 @@ function PdfButton({ entry, listYear }: { entry: PayslipEntry; listYear: number 
   return (
     <>
       <Button title={request ? 'PDF を作っています…' : 'PDF を保存'} kind="secondary" onPress={start} disabled={request !== null} />
-      <Note text="会社の明細のページと同じ PDF です。開いた画面の共有のボタンから、「ファイル」への保存やプリントができます。" />
+      <Note text="保存や印刷は、開いた画面の共有ボタンから。" />
       {request ? (
         <HiddenWebPage
           uri={request.uri}
           script={request.script}
           onMessage={received}
-          onFailed={() => fail('明細のページを開けませんでした。通信のよい所でもう一度お試しください。')}
+          onFailed={() => fail('明細のページを開けませんでした。電波のよい所でもう一度お試しください。')}
         />
       ) : null}
     </>
