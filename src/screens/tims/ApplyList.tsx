@@ -92,7 +92,7 @@ const ApplyRow = memo(function ApplyRow({
             hitSlop={10}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: selected }}
-            accessibilityLabel={`${item.title}を選ぶ`}
+            accessibilityLabel={`${item.title}を選択`}
           >
             {selected ? <Icon name="check" size={18} weight="semibold" tintColor={c.accent} /> : <View style={[styles.circle, { borderColor: c.textSecondary }]} />}
           </Pressable>

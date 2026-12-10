@@ -1,9 +1,9 @@
 // 日の登録（ページの frmAttendanceDtl）の読み書き。SQL と書く表は、ページと同じ。
 // 書き込みは、機能の側（src/attendance/timsSource.ts）が inTransaction の中で順に呼ぶ。読み込みもトランザクションの中では transId を付ける。
-import type { CompDayGrant, DayEntry, DayOwner, DayRecord, MonthEntry, ProjectLine, WrittenBy } from '../../../models/attendance';
+import type { CompDayGrant, DayEntry, DayOwner, DayRecord, MonthEntry, ProjectLine, UsedProject, WrittenBy } from '../../../models/attendance';
 import { TIMS_DAY, TIMS_PROJECT } from '../screens';
 import { getData } from '../session/client';
-import { likeText, sql } from '../session/sql';
+import { joinSql, likeText, sql, type Sql } from '../session/sql';
 import type { Writer, WriteRow } from '../session/write';
 import { calendarDateOf, countOf, textOf } from '../values';
 import { monthTotalColumns, slash, toDayRecord, writtenColumns, ymNumber, type ReadOptions } from './common';
@@ -94,30 +94,24 @@ export async function fetchProjectEnds(from: string, to: string, options: ReadOp
 
 /**
  * プロジェクトの一覧から選ぶ（ページの frmSelProj。プロジェクトは vm_proj、その他業務は m_proj_int）。
- * 数だけなら Prj-No. で、ほかは名前（プロジェクトは顧客名・チームも）で探す
+ * terms の語を全部含むものを探す。語は、Prj-No. の一部か、名前（プロジェクトは顧客名・チームも）の一部に当たる。
+ * 語ごとに、書き方（打ったままと、全角の英数を半角にしたもの）のどれかに当たればよい。語がなければ、期間にかかる全部
+ * （ページは、数だけなら Prj-No. が同じものしか出さない。前の版のアプリと同じく、番号の一部でも当たるようにする）
  */
-export async function searchProjects(query: string, from: string, to: string, options: ReadOptions = {}): Promise<Project[]> {
-  const q = query.replace(/#/g, '').trim();
+export async function searchProjects(terms: readonly (readonly string[])[], from: string, to: string, options: ReadOptions = {}): Promise<Project[]> {
   const period = sql`PRJ_START_YMD <= ${slash(to)} and PRJ_END_YMD >= ${slash(from)}`;
-  const like = `%${likeText(q)}%`;
-  const byNo = /^\d+$/.test(q);
+  const where = (columns: readonly Sql[]) =>
+    joinSql(
+      [
+        period,
+        ...terms.map((spellings) => sql`(${joinSql(columns.flatMap((column) => spellings.map((s) => sql`${column} like ${`%${likeText(s)}%`}`)), ' or ')})`),
+      ],
+      ' and ',
+    );
+  const no = sql`CAST(PRJ_NO AS CHAR)`;
   const [projects, others] = await Promise.all([
-    getData(
-      byNo
-        ? sql`select * from vm_proj where ${period} and PRJ_NO = ${Number(q)} order by PRJ_NO`
-        : q
-          ? sql`select * from vm_proj where ${period} and (PRJ_NM like ${like} or CUST_INC_NM like ${like} or TEAM_NM like ${like}) order by PRJ_NO`
-          : sql`select * from vm_proj where ${period} order by PRJ_NO`,
-      { screen: TIMS_PROJECT, ...options, allowPartial: true },
-    ),
-    getData(
-      byNo
-        ? sql`select * from m_proj_int where ${period} and PRJ_NO = ${Number(q)} order by PRJ_NO`
-        : q
-          ? sql`select * from m_proj_int where ${period} and PRJ_NM like ${like} order by PRJ_NO`
-          : sql`select * from m_proj_int where ${period} order by PRJ_NO`,
-      { screen: TIMS_PROJECT, ...options, allowPartial: true },
-    ),
+    getData(sql`select * from vm_proj where ${where([no, sql`PRJ_NM`, sql`CUST_INC_NM`, sql`TEAM_NM`])} order by PRJ_NO`, { screen: TIMS_PROJECT, ...options, allowPartial: true }),
+    getData(sql`select * from m_proj_int where ${where([no, sql`PRJ_NM`])} order by PRJ_NO`, { screen: TIMS_PROJECT, ...options, allowPartial: true }),
   ]);
   const toProject = (other: boolean) => (r: Record<string, unknown>) => ({
     no: textOf(r.PRJ_NO),
@@ -128,6 +122,21 @@ export async function searchProjects(query: string, from: string, to: string, op
     other,
   });
   return [...projects.rows.map(toProject(false)), ...others.rows.map(toProject(true))];
+}
+
+/** from〜to（to の日は含まない）に工数を付けたプロジェクト（新しい日から。同じプロジェクトは 1 つに。番号のない行は外す） */
+export async function fetchUsedProjects(empNo: string, from: string, to: string, options: ReadOptions = {}): Promise<UsedProject[]> {
+  const { rows } = await getData(
+    sql`select work_dt, proj_no, proj_nm, work_detail from t_attd_work_details where emp_no = ${empNo} and work_dt >= ${slash(from)} and work_dt < ${slash(to)} order by work_dt desc, pk`,
+    { screen, ...options, allowPartial: true },
+  );
+  const used = new Map<string, UsedProject>();
+  for (const r of rows) {
+    const no = textOf(r.proj_no);
+    if (!no || used.has(no)) continue;
+    used.set(no, { no, name: textOf(r.proj_nm), content: textOf(r.work_detail), date: calendarDateOf(r.work_dt) ?? '' });
+  }
+  return [...used.values()];
 }
 
 export type WorkContent = { id: string; major: string; mid: string; name: string };

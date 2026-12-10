@@ -88,7 +88,10 @@ const rankKey = (r: RankLine) => r.key;
 const renderRank = (r: RankLine, first: boolean) => <RankRow row={r} first={first} />;
 
 const RankRow = memo(function RankRow({ row: r, first }: { row: RankLine; first: boolean }) {
-  return <Row first={first} label={r.label} value={r.value} detail={r.detail} spoken={`${r.rank}位、${r.label}、${r.value}、${r.detail}`} accessory={<RankMark rank={r.rank} />} />;
+  const c = useColors();
+  const row = <Row first={first} label={r.label} value={r.value} detail={r.detail} spoken={`${r.rank}位、${r.label}、${r.value}、${r.detail}`} accessory={<RankMark rank={r.rank} />} />;
+  // 自分の行は、勤務表の今日の行と同じ薄い差し色で塗る（一覧の中で探しやすく）
+  return r.mine ? <View style={{ backgroundColor: `${c.accent}1F` }}>{row}</View> : row;
 });
 
 /** 順位のしるし（1〜3 位は金・銀・銅） */

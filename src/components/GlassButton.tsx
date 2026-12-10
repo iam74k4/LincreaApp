@@ -48,6 +48,9 @@ export function GlassButton({ onPress, disabled, accessibilityLabel, busy, style
   const c = useColors();
   const glass = useGlass();
   const color = tint === undefined ? c.accent : tint;
+  // 押せないガラスは、色を抜いた（透かさない）ガラスにする。全体を薄くすると、後ろの一覧の字が透けて重なる。
+  // 字の色は呼ぶ側（kit の Button）で薄くする。書いている最中（busy）は押せないが、色は残して進みを見せる
+  const off = !!disabled && !busy;
   return (
     <Pressable
       onPress={onPress}
@@ -59,7 +62,7 @@ export function GlassButton({ onPress, disabled, accessibilityLabel, busy, style
     >
       {({ pressed }) =>
         glass ? (
-          <GlassView glassEffectStyle="regular" tintColor={color ?? undefined} isInteractive={!disabled} style={[styles.body, disabled && styles.off]}>
+          <GlassView glassEffectStyle="regular" tintColor={off ? undefined : (color ?? undefined)} isInteractive={!disabled} style={styles.body}>
             {children}
           </GlassView>
         ) : (
@@ -80,9 +83,5 @@ const styles = StyleSheet.create({
   },
   dim: {
     opacity: 0.8,
-  },
-  // 押せないガラスは、薄くする（ガラスは押しても暗くならないので、押せるものと見分ける）
-  off: {
-    opacity: 0.45,
   },
 });

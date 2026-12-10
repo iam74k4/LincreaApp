@@ -80,7 +80,7 @@ export function ApprovalScreen() {
               }}
             />
           </Section>
-          <Note text="左の丸で選ぶと、まとめて承認できます。" />
+          <Note text="左の丸で選択すると、まとめて承認できます。" />
           <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
             {({ items }) => (items.length === 0 ? <Empty text="承認待ちの申請はありません" /> : null)}
           </Loaded>

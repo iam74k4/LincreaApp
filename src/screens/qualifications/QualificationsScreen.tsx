@@ -59,6 +59,8 @@ export function QualificationsScreen() {
       keyExtractor={hitKey}
       renderItem={renderHit}
       title={`${shown.length}件`}
+      // 検索したら、結果の見出しまで送る（小さい画面では、条件の欄の下に隠れる）
+      revealOn={hits ?? undefined}
       refreshing={filters.refreshing}
       onRefresh={filters.refresh}
       header={

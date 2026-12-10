@@ -1,6 +1,7 @@
 // 審査用のデモの勤怠（サーバーには聞かない。src/demo/demoAccount.ts）。日の行と申請を端末のメモリに持ち、計算は本物と同じ決まりを使う。
 import type { DayForm } from '../attendance/timsSource';
 import type { Candidate } from '../attendance/approverRules';
+import { matchesTerms } from '../attendance/projectPicker';
 import {
   calendarDaysOf,
   closingNotice,
@@ -19,7 +20,7 @@ import {
   workTypeOf,
   type DayDraft,
 } from '../attendance/timsRules';
-import type { AttendanceMonth, DayRecord, LeaveBalance, MonthSummary, ProjectLine, TimsPerson, WorkApply } from '../models/attendance';
+import type { AttendanceMonth, DayRecord, LeaveBalance, MonthSummary, ProjectLine, TimsPerson, UsedProject, WorkApply } from '../models/attendance';
 import { DEMO_EMPLOYEE } from './demoEmployee';
 
 export const DEMO_TIMS_PERSON: TimsPerson = {
@@ -44,12 +45,26 @@ export const DEMO_CONTENTS = [
 
 const PROJECTS = [
   { no: '12345', name: 'デモ 業務システム開発', endDate: '2030-03-31', customer: 'デモ商事', team: 'デモチーム', other: false },
+  { no: '12346', name: 'デモ 業務システム保守', endDate: '2030-03-31', customer: 'デモ商事', team: 'デモチーム', other: false },
+  { no: '98414', name: 'デモ 基盤更改', endDate: '2030-03-31', customer: 'デモ物産', team: '基盤チーム', other: false },
+  { no: '98415', name: 'デモ 基盤更改（試験）', endDate: '2030-03-31', customer: 'デモ物産', team: '基盤チーム', other: false },
   { no: '901', name: '社内業務', endDate: '2030-03-31', customer: '', team: '', other: true },
 ];
 
-export function demoProjects(query: string) {
-  const q = query.trim();
-  return PROJECTS.filter((p) => !q || p.no === q || p.name.includes(q));
+/** 本物と同じく、語を全部含むもの（番号・名前・顧客名・チームの一部） */
+export function demoProjects(terms: readonly (readonly string[])[]) {
+  return PROJECTS.filter((p) => matchesTerms([p.no, p.name, p.customer, p.team], terms));
+}
+
+/** from〜to（to の日は含まない）に工数を付けたプロジェクト（新しい日から） */
+export function demoUsedProjects(from: string, to: string): UsedProject[] {
+  const used = new Map<string, UsedProject>();
+  for (const date of [...lines.keys()].filter((d) => d >= from && d < to).sort().reverse()) {
+    for (const l of lines.get(date) ?? []) {
+      if (l.projectNo && !used.has(l.projectNo)) used.set(l.projectNo, { no: l.projectNo, name: l.projectName, content: l.contentName, date });
+    }
+  }
+  return [...used.values()];
 }
 
 const HOLIDAYS = new Set<string>();
@@ -68,9 +83,12 @@ function seed(today: string): void {
   // 先月と今月の、昨日までの平日を 9:00〜18:00 で埋める（今月の最後の2日は未登録のまま）
   const month = today.slice(0, 7);
   const past = [...daysOfMonth(shiftMonth(month, -1)), ...daysOfMonth(month)].filter((d) => d < today && !isOffDay(d, HOLIDAYS));
+  // 工数は、先月は基盤更改の試験、今月は業務システム開発（プロジェクトを選ぶシートの「今月・先月使ったもの」が分かれて出る）
   for (const date of past.slice(0, Math.max(0, past.length - 2))) {
     records.set(date, recordOf(date, 540, 1080));
-    lines.set(date, [{ projectNo: '12345', projectName: PROJECTS[0].name, contentId: '101', contentName: 'プログラミング', telework: false, minutes: 480, remark: '' }]);
+    const p = date.startsWith(month) ? PROJECTS[0] : PROJECTS[3];
+    const content = date.startsWith(month) ? DEMO_CONTENTS[0] : DEMO_CONTENTS[1];
+    lines.set(date, [{ projectNo: p.no, projectName: p.name, contentId: content.id, contentName: content.name, telework: false, minutes: 480, remark: '' }]);
   }
 }
 

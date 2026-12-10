@@ -126,5 +126,6 @@ export function rankingClosed(now: Date, admin: boolean): boolean {
 /** 'YYYY-MM-DD' → 'YYYY/M/D（曜）時点' */
 export function updatedLabel(date: string): string {
   const [y, m, d] = date.split('-').map(Number);
-  return `${y}/${m}/${d}（${'日月火水木金土'.charAt(new Date(y, m - 1, d).getDay())}）時点`;
+  // ほかの画面の日付（2026/12/04(金)）と同じ書き方
+  return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}(${'日月火水木金土'.charAt(new Date(y, m - 1, d).getDay())}) 時点`;
 }

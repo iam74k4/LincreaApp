@@ -42,7 +42,8 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
   const [values, setValues] = useState(() =>
     days.map((d) => {
       const row = steps.find((s) => s.date === d);
-      return row ? String(row.steps) : '';
+      // 先の日の 0 は、7 日まとめて書いたときの空き。打っていない欄として「—」を出す（歩数の記録と同じ）
+      return row && !(d > today && row.steps === 0) ? String(row.steps) : '';
     }),
   );
   const [dirty, setDirty] = useState(false);
@@ -112,12 +113,12 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
           <Field
             key={d}
             first={i === 0}
-            label={`${shortDate(d)}（${WEEKDAYS[i]}）`}
+            label={`${shortDate(d)}(${WEEKDAYS[i]})`}
             // 打っていない欄は 3 桁ごとにカンマ（打つときはカンマなしの数）
             value={focused === i || values[i] === '' ? values[i] : comma(stepsOfText(values[i]))}
             editable={editable && !busy}
             keyboardType="number-pad"
-            placeholder="0"
+            placeholder={d > today ? '—' : '0'}
             unit="歩"
             maxLength={7}
             onFocus={() => {

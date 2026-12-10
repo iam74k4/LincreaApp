@@ -7,7 +7,7 @@ import { describeError, SessionExpiredError } from '../../server/http';
 import { useWithSession } from './useServerData';
 
 /** はい・いいえを聞く。はいなら true */
-export function confirm(title: string, message: string, yes = 'はい', destructive = false): Promise<boolean> {
+export function confirm(title: string, message: string | undefined, yes = 'はい', destructive = false): Promise<boolean> {
   return new Promise((resolve) => {
     Alert.alert(title, message, [
       { text: 'いいえ', style: 'cancel', onPress: () => resolve(false) },

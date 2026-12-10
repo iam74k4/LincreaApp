@@ -328,6 +328,7 @@ function calendarDay(date: string, patch: Partial<CalendarDay> = {}): CalendarDa
     lsmartHoliday: false,
     furiTo: null,
     openable: true,
+    overApplyMissing: false,
     record: null,
     ...patch,
   };

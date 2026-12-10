@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
-import { Button, Field, Loaded, Note, Row, Screen, Section } from '../../components/ui/kit';
+import { Button, Field, Loaded, Row, Screen, Section } from '../../components/ui/kit';
 import { notify, useWrite } from '../../components/ui/useWrite';
 import { useServerData } from '../../components/ui/useServerData';
 import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
@@ -58,12 +58,13 @@ function Goals({ goals }: { goals: WalkGoal[] }) {
 
   return (
     <Screen footer={anyOpen ? <Button title="保存" onPress={save} busy={busy} disabled={!dirty} /> : null}>
-      <Section title="1日の目標歩数" footer="それぞれの週の目標は、かっこの日の 23:59 まで変えられます。">
+      {/* どの週も期限を過ぎたときは、そのことを下に 1 回だけ言う（行ごとには言わない） */}
+      <Section title="1日の目標歩数" footer={anyOpen ? 'それぞれの週の目標は、かっこの日の 23:59 まで変えられます。' : '今回の期間の目標は、どの週も変更の期限を過ぎました。'}>
         {WALK_WEEKS.map((w, i) => {
           const label = `${shortDate(w.from)}〜${shortDate(w.to)}`;
           if (!canChangeGoal(w, now)) {
             const n = stepsOfText(values[i], GOAL_MAX);
-            return <Row key={w.week} first={i === 0} label={label} detail={`変更期限（${shortDate(w.goalUntil)}）を過ぎています`} value={values[i] ? `${comma(n)}歩` : '未設定'} />;
+            return <Row key={w.week} first={i === 0} label={label} detail={anyOpen ? `変更期限（${shortDate(w.goalUntil)}）を過ぎています` : undefined} value={values[i] ? `${comma(n)}歩` : '未設定'} />;
           }
           return (
             <Field
@@ -89,7 +90,6 @@ function Goals({ goals }: { goals: WalkGoal[] }) {
           );
         })}
       </Section>
-      {!anyOpen ? <Note text="今回の期間の目標は、どの週も変更の期限を過ぎました。" /> : null}
       <Section title="厚生労働省による基準目標歩数">
         <Row first label="1日" value={`${comma(STANDARD_GOAL)}歩`} />
       </Section>

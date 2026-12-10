@@ -14,8 +14,17 @@ export type Colors = {
   card: string;
   /** 入力欄など、地から少し浮かせる面 */
   fill: string;
+  /** 下から出す小さいシート（日付・時刻）の面。ダークは地の黒だと、暗くした後ろの画面に縁が溶けるので、カードの灰色 */
+  sheet: string;
   /** カードの中で押しているあいだの色 */
   pressed: string;
+  /**
+   * カードの中に置く小さな札（時刻・作業内訳の選択、工数の × など）の地。
+   * ライトはカードより一段暗い灰、ダークは一段明るい灰（地の黒だと、カードに穴があいたように見える）
+   */
+  chip: string;
+  /** 札を押しているあいだの地 */
+  chipPressed: string;
   text: string;
   /** 補足の文字（説明・日付など） */
   textSecondary: string;
@@ -43,8 +52,11 @@ export type Colors = {
 const light: Colors = {
   background: '#F2F2F7',
   card: '#FFFFFF',
+  sheet: '#F2F2F7',
   fill: '#FFFFFF',
   pressed: '#E5E5EA',
+  chip: '#F2F2F7',
+  chipPressed: '#E5E5EA',
   statusBar: 'dark',
   text: '#111114',
   textSecondary: '#6E6E73',
@@ -63,8 +75,11 @@ const light: Colors = {
 const dark: Colors = {
   background: '#000000',
   card: '#1C1C1E',
+  sheet: '#1C1C1E',
   fill: '#1C1C1E',
   pressed: '#2C2C2E',
+  chip: '#2C2C2E',
+  chipPressed: '#3A3A3C',
   statusBar: 'light',
   text: '#F5F5F7',
   textSecondary: '#98989F',

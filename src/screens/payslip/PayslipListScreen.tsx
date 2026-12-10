@@ -57,17 +57,12 @@ export function PayslipListScreen() {
             <Empty text={`${year}年の明細はありません。`} />
           ) : (
             <Section title="明細">
-              {items.map((e, i) => (
-                <Row
-                  key={`${e.kind}-${e.payDateRaw}-${i}`}
-                  first={i === 0}
-                  label={listTitle(e.title || e.kind, year)}
-                  detail={`支給日 ${dateLabel(e.payDate)}`}
-                  // 給与のほか（賞与・SAP・源泉徴収票）は、札で見分けられるようにする
-                  trailing={e.kind === '給与' ? undefined : <Badge text={KIND_BADGE[e.kind]} tone="plain" />}
-                  onPress={() => open(e)}
-                />
-              ))}
+              {items.map((e, i) => {
+                const label = listTitle(e.title || e.kind, year);
+                // 給与のほか（賞与・SAP・源泉徴収票）は、札で見分けられるようにする（名前に入っていれば、札は重ねない）
+                const badge = e.kind === '給与' || label.includes(KIND_BADGE[e.kind]) ? undefined : <Badge text={KIND_BADGE[e.kind]} tone="plain" />;
+                return <Row key={`${e.kind}-${e.payDateRaw}-${i}`} first={i === 0} label={label} detail={`支給日 ${dateLabel(e.payDate)}`} trailing={badge} onPress={() => open(e)} />;
+              })}
             </Section>
           )
         }

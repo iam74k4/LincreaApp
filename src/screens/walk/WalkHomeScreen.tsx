@@ -1,4 +1,4 @@
-// Walk the Talk の最初の画面: WTT ポイント・目標・累計・全社員の平均、いまいる所と次の目的地（写真つき）、各画面への入口。
+// Walk the Talk の最初の画面: WTT の基本ポイント（ランキングはボーナスを足すので、数が違う）・目標・累計・全社員の平均、いまいる所と次の目的地（写真つき）、各画面への入口。
 // 数字はページと同じ SQL で読む（src/server/ezcraft/walk.ts）。戻ってきたら読み直す（歩数や目標を変えたあと）。
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -58,8 +58,8 @@ export function WalkHomeScreen() {
           const week = currentWalkWeek(todayString());
           return (
             <>
-              <View style={[styles.head, { backgroundColor: c.card }]} accessible accessibilityLabel={`現在の WTT ポイント ${comma(Math.floor(h.point))}`}>
-                <Text style={[styles.headLabel, { color: c.textSecondary }]}>現在の WTT ポイント</Text>
+              <View style={[styles.head, { backgroundColor: c.card }]} accessible accessibilityLabel={`WTT 基本ポイント ${comma(Math.floor(h.point))}`}>
+                <Text style={[styles.headLabel, { color: c.textSecondary }]}>WTT 基本ポイント</Text>
                 <Text style={[styles.headValue, { color: c.text }]}>{comma(Math.floor(h.point))}</Text>
               </View>
               <Section>
@@ -81,7 +81,7 @@ export function WalkHomeScreen() {
                 title={week ? '今週の歩数を入力' : '歩数の記録を見る'}
                 onPress={() => (week ? router.push({ pathname: '/walk/week', params: { week: String(week) } }) : router.push('/walk/steps'))}
               />
-              <Section footer={closed ? '最終発表は納会までのお楽しみ！！' : 'ポイントは基本ポイントです。ボーナスポイント（運・LINGAGE）は、ランキングで合算して出します。'}>
+              <Section footer={closed ? '最終発表は納会までのお楽しみ！！' : 'ボーナスポイント（運・LINGAGE）は、ランキングで足して出します。'}>
                 <Row first label="歩数の記録" detail="週ごとの歩数と、ほかの週の入力" onPress={() => router.push('/walk/steps')} />
                 <Row label="目標歩数の設定" onPress={() => router.push('/walk/goal')} />
                 <Row label="ランキング" detail={closed ? '発表までお待ちください' : undefined} disabled={closed} onPress={closed ? undefined : () => router.push('/walk/ranking')} />

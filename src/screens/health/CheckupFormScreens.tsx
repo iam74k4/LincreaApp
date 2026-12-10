@@ -191,7 +191,7 @@ function Reservation({ form, state }: { form: CheckupForm; state: FormState }) {
     <FormScreen state={state} footer={footer}>
       <PersonSection form={form} />
       <Section
-        title="予約"
+        title="予約情報"
         footer={locked ? '受診済みのため、予約は変えられません。' : undefined}
       >
         <Row first label="状態" trailing={<Badge text={c.reserved ? '予約済み' : '未予約'} tone={c.reserved ? 'ok' : 'wait'} />} />
@@ -302,7 +302,7 @@ function Result({ year, form, state }: { year: string; form: CheckupForm; state:
       <Section title="予約情報">
         <Row first label="健診種別" value={courseText || '—'} />
         <Row label="健診予定日" value={c.dueDate ? dateLabel(c.dueDate) : '—'} />
-        <Row label="健診予約機関名" value={c.reserveAgencyName || '—'} />
+        <Row label="健診機関名" value={c.reserveAgencyName || '—'} />
       </Section>
       {!c.reserved ? (
         <>
