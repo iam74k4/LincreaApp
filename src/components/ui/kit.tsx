@@ -141,6 +141,8 @@ export function Screen({
  * 絞り込み・見出し・読み込みの知らせ（Loaded）は header に入れる（一覧の上に、Screen と同じ間をあけて並ぶ）。
  * title は、カードの上の小見出し（行があるときだけ出す）。
  * renderItem は、行ごとに作り直さない関数を渡し、行は React.memo にする（打つたび・選ぶたびに、全部の行を描き直さない）
+ * revealOn が変わったとき（検索し直したときなど）、行の見出しが画面の下半分にあれば、見出しが上に来るまで送る
+ * （条件の欄が長いと、小さい画面では結果が下に隠れる）
  */
 export function CardList<T>({
   items,
@@ -151,6 +153,7 @@ export function CardList<T>({
   refreshing,
   onRefresh,
   footer,
+  revealOn,
 }: {
   items: readonly T[];
   keyExtractor: (item: T, index: number) => string;
@@ -162,10 +165,58 @@ export function CardList<T>({
   onRefresh?: () => void;
   /** 画面の下に固定するもの（Screen と同じ） */
   footer?: ReactNode;
+  /** これが変わったら、行の見出しまで送る（上の説明） */
+  revealOn?: unknown;
 }) {
   const c = useColors();
   const root = useRef<ComponentRef<typeof View>>(null);
   const list = useRef<FlatList<T>>(null);
+  const head = useRef<ComponentRef<typeof View>>(null);
+  const titleRef = useRef<ComponentRef<typeof Text>>(null);
+  // 上のバーの下の高さ（一覧の中身が、どこから見え始めるか）。開いたとき、まだ送っていないうちに測る
+  const topInset = useRef<number | null>(null);
+  const measureTop = () => {
+    const l = list.current;
+    const content = l?.getScrollResponder()?.getInnerViewRef();
+    const frame = l?.getNativeScrollRef();
+    if (topInset.current !== null || !head.current || !content || !frame) return;
+    head.current.measureLayout(
+      content,
+      (_x, top) => {
+        head.current?.measureInWindow((_x2, y) => {
+          frame.measureInWindow((_x3, frameY) => {
+            // 送っていないとき、中身の top の点は frameY + top + 上のあき に見える
+            topInset.current = y - frameY - top;
+          });
+        });
+      },
+      () => {},
+    );
+  };
+  const hasItems = items.length > 0;
+  useEffect(() => {
+    if (revealOn === undefined || !hasItems) return;
+    const id = requestAnimationFrame(() => {
+      const l = list.current;
+      const content = l?.getScrollResponder()?.getInnerViewRef();
+      const frame = l?.getNativeScrollRef();
+      const t = titleRef.current;
+      if (!l || !content || !frame || !t) return;
+      t.measureLayout(
+        content,
+        (_x, top) => {
+          t.measureInWindow((_x2, y) => {
+            frame.measureInWindow((_x3, frameY, _w, frameHeight) => {
+              if (y < frameY + frameHeight / 2) return; // もう見えている
+              l.scrollToOffset({ offset: top - (topInset.current ?? 0) - 8, animated: true });
+            });
+          });
+        },
+        () => {},
+      );
+    });
+    return () => cancelAnimationFrame(id);
+  }, [revealOn, hasItems]);
   const bottom = useBottom(root, footer, () => {
     const l = list.current;
     if (l) revealFocusedInput({ content: l.getScrollResponder()?.getInnerViewRef(), frame: l.getNativeScrollRef(), scrollTo: (y) => l.scrollToOffset({ offset: y, animated: true }) });
@@ -187,9 +238,11 @@ export function CardList<T>({
         renderItem={renderCell}
         ListHeaderComponent={
           <>
-            <View style={styles.listHead}>{header}</View>
+            <View ref={head} style={styles.listHead} onLayout={measureTop}>
+              {header}
+            </View>
             {items.length === 0 ? null : title ? (
-              <Text style={[styles.sectionTitle, styles.listTitle, { color: c.textSecondary }]} accessibilityRole="header">
+              <Text ref={titleRef} style={[styles.sectionTitle, styles.listTitle, { color: c.textSecondary }]} accessibilityRole="header">
                 {title}
               </Text>
             ) : (
@@ -251,16 +304,25 @@ export function Loaded<T>({
   );
 }
 
-/** カードの組（見出し・下の説明つき） */
-export function Section({ title, footer, children, style }: { title?: string; footer?: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/** カードの組（見出し・下の説明つき）。trailing は見出しの右に置くもの（合計など） */
+export function Section({ title, footer, trailing, children, style }: { title?: string; footer?: string; trailing?: ReactNode; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
+  const head = title ? (
+    <Text style={[styles.sectionTitle, { color: c.textSecondary }]} accessibilityRole="header">
+      {title}
+    </Text>
+  ) : null;
   return (
     <View style={[styles.section, style]}>
-      {title ? (
-        <Text style={[styles.sectionTitle, { color: c.textSecondary }]} accessibilityRole="header">
-          {title}
-        </Text>
-      ) : null}
+      {trailing ? (
+        <View style={styles.sectionHead}>
+          {/* 見出しがなくても、右に寄せる */}
+          {head ?? <View />}
+          {trailing}
+        </View>
+      ) : (
+        head
+      )}
       <View style={[styles.card, { backgroundColor: c.card }]}>{children}</View>
       {footer ? <Text style={[styles.sectionFooter, { color: c.textSecondary }]}>{footer}</Text> : null}
     </View>
@@ -349,9 +411,11 @@ export function Button({
   const color = kind === 'primary' ? c.onAccent : kind === 'destructive' ? c.danger : c.accent;
   // 浮かせるボタンは Liquid Glass（主なボタンは差し色を透かす。ほかは色のないガラスに、差し色・赤の字）
   if (floating && glass) {
+    // 押せないときは、色のないガラスに薄い字（GlassButton）
+    const glassColor = disabled && !busy ? c.textSecondary : kind === 'primary' ? color : kind === 'destructive' ? c.danger : c.accent;
     return (
       <GlassButton onPress={onPress} disabled={disabled || busy} busy={busy} accessibilityLabel={title} tint={kind === 'primary' ? c.accent : null}>
-        {busy ? <ActivityIndicator color={color} /> : <Text style={[styles.buttonText, styles.glassText, { color }]}>{title}</Text>}
+        {busy ? <ActivityIndicator color={color} /> : <Text style={[styles.buttonText, styles.glassText, { color: glassColor }]}>{title}</Text>}
       </GlassButton>
     );
   }
@@ -512,6 +576,7 @@ const styles = StyleSheet.create({
   spinner: { marginTop: 48 },
   section: { gap: 6 },
   sectionTitle: { fontSize: 13, fontWeight: '600', marginLeft: 16 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginRight: 16 },
   sectionFooter: { fontSize: 13, lineHeight: 18, marginHorizontal: 16 },
   card: { borderRadius: sizes.cardRadius, overflow: 'hidden' },
   row: { minHeight: 50, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },

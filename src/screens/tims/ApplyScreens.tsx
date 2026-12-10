@@ -9,7 +9,7 @@ import { APPLY_FORMS, fieldsOf, formLabel, hm, statusRows, type ApplyDraft, type
 import { loadTimsMe } from '../../attendance/timsSource';
 import { hhmm, leaveAmount, minutesOf } from '../../attendance/timsRules';
 import { Badge, Button, Empty, Loaded, Note, Row, Screen, Section, Segmented, TextArea } from '../../components/ui/kit';
-import { dateLabel, DateField, nowMinutes, SelectField, TimeField } from '../../components/ui/pickers';
+import { dateLabel, DateField, nowMinutes, SelectField, TimeRange } from '../../components/ui/pickers';
 import { useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
@@ -191,16 +191,20 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
         />
         {f.to ? <DateField label="終了日" value={d.to} min={d.from || undefined} onChange={(t) => set({ to: t })} /> : null}
         {workType ? <Row label="勤務体系" value={workType} /> : null}
+        {/* 時刻は、勤怠実績と同じ 1 行の形（時間 09:00 〜 18:00。遅刻早退は時刻 1 つ）。ダイヤルの題は「開始」「終了」など */}
         {f.tmFrom ? (
-          <TimeField
-            label={tmLabels[0]}
-            // 残業の開始と早退の退勤は、いまの時刻から（いま残業を始める・いま帰る）。ほかは、ふつうの始まりの 9:00 から（前の版のダイヤルと同じ）
-            startAt={form === 'frmApply_zangyo' || (form === 'frmApply_chikokuSotai' && d.kind === '早退') ? nowMinutes() : 9 * 60}
-            value={timeText(d.tmFrom)}
-            onChange={(t) => set({ tmFrom: minutesOf(t) })}
+          <TimeRange
+            label={f.tmTo ? '時間' : tmLabels[0]}
+            from={{
+              label: tmLabels[0],
+              value: timeText(d.tmFrom),
+              onChange: (t) => set({ tmFrom: minutesOf(t) }),
+              // 残業の開始と早退の退勤は、いまの時刻から（いま残業を始める・いま帰る）。ほかは、ふつうの始まりの 9:00 から（前の版のダイヤルと同じ）
+              startAt: form === 'frmApply_zangyo' || (form === 'frmApply_chikokuSotai' && d.kind === '早退') ? nowMinutes() : 9 * 60,
+            }}
+            to={f.tmTo ? { label: tmLabels[1], value: timeText(d.tmTo), onChange: (t) => set({ tmTo: minutesOf(t) }), startAt: d.tmFrom ? d.tmFrom + 60 : nowMinutes() } : undefined}
           />
         ) : null}
-        {f.tmTo ? <TimeField label={tmLabels[1]} startAt={d.tmFrom ? d.tmFrom + 60 : nowMinutes()} value={timeText(d.tmTo)} onChange={(t) => set({ tmTo: minutesOf(t) })} /> : null}
       </Section>
 
       <Section title="理由（必須）">
@@ -347,7 +351,8 @@ export function LeaveScreen() {
                 <Row label="使用（申請中を含む）" value={leaveAmount(b.useDays, b.useHours * 60)} />
                 {b.expireDays || b.expireHours ? <Row label="期限切れ" value={leaveAmount(b.expireDays, b.expireHours * 60)} /> : null}
                 {b.details.map((x) => (
-                  <Row key={x.expire} label={`${dateLabel(x.expire)}まで`} value={leaveAmount(x.days, x.hours * 60)} />
+                  // 付与ごとの残り（残りのうち、その日が期限の分）
+                  <Row key={x.expire} label={`うち ${dateLabel(x.expire)} が期限`} value={leaveAmount(x.days, x.hours * 60)} />
                 ))}
               </Section>
             ))}

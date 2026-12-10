@@ -16,6 +16,7 @@ import {
   fetchProjectEnds,
   fetchProjectLines,
   fetchTimedApplies,
+  fetchUsedProjects,
   fetchWorkContents,
   findProject as findProjectOnServer,
   grantCompDay,
@@ -45,7 +46,7 @@ import {
   startMonthApply,
   takeMonthApplyNo,
 } from '../server/ezcraft/tims/month';
-import { CanceledError } from '../server/http';
+import { CanceledError, describeError, SessionExpiredError } from '../server/http';
 import { TIMS_ATTENDANCE, TIMS_DAY } from '../server/ezcraft/screens';
 import { inTransaction, type Writer } from '../server/ezcraft/session/write';
 import type { Session } from '../auth/login';
@@ -53,7 +54,7 @@ import { todayString } from '../core/clock';
 import * as demo from '../demo/demoAttendance';
 import { assignmentOn } from '../employee/assignment';
 import type { Approver } from '../models/employee';
-import type { AttendanceMonth, LeaveBalance, MonthDayFill, TimsPerson } from '../models/attendance';
+import type { AttendanceMonth, LeaveBalance, MonthDayFill, TimsPerson, UsedProject } from '../models/attendance';
 import { requestMail } from '../apply/applyRules';
 import { approverCandidates, type Candidate } from './approverRules';
 import {
@@ -86,6 +87,7 @@ import {
   overMinutesOf,
   packBreaks,
   shiftMonth,
+  validateDay,
   workTypeOf,
   type DayChoices,
   type DayDraft,
@@ -276,13 +278,23 @@ export async function loadCopy(session: Session, empNo: string, from: string, ta
 }
 
 export async function findProject(session: Session, no: string, date: string, options: { signal?: AbortSignal } = {}): Promise<Project | null> {
-  if (session.demo) return demo.demoProjects('').find((p) => p.no === no) ?? null;
+  if (session.demo) return demo.demoProjects([]).find((p) => p.no === no) ?? null;
   return findProjectOnServer(no, addMonths(date, -1), addMonths(date, 1), options);
 }
 
-export async function searchProjects(session: Session, query: string, date: string, options: { signal?: AbortSignal } = {}): Promise<Project[]> {
-  if (session.demo) return demo.demoProjects(query);
-  return searchProjectsOnServer(query, addMonths(date, -1), addMonths(date, 1), options);
+/** date の前後 1 か月にかかるプロジェクトから、terms（projectTerms で分けた語）を全部含むものを探す */
+export async function searchProjects(session: Session, terms: readonly (readonly string[])[], date: string, options: { signal?: AbortSignal } = {}): Promise<Project[]> {
+  if (session.demo) return demo.demoProjects(terms);
+  return searchProjectsOnServer(terms, addMonths(date, -1), addMonths(date, 1), options);
+}
+
+/** date の月と、その前の月に、empNo の人が工数を付けたプロジェクト（新しい日から） */
+export async function loadUsedProjects(session: Session, empNo: string, date: string, options: { signal?: AbortSignal } = {}): Promise<UsedProject[]> {
+  const month = date.slice(0, 7);
+  const from = `${shiftMonth(month, -1)}-01`;
+  const to = `${shiftMonth(month, 1)}-01`;
+  if (session.demo) return demo.demoUsedProjects(from, to);
+  return fetchUsedProjects(empNo, from, to, options);
 }
 
 let contentsCache: WorkContent[] | null = null;
@@ -398,6 +410,46 @@ export async function deleteDay(session: Session, form: DayForm, now: Date = new
     await removeCompDay(w, empNo, date);
     await rebuildMonth(w, person, date.slice(0, 7), now);
   });
+}
+
+/** まとめて写したときの 1 日分の結果（error は書けなかった理由。書けた日は null） */
+export type PasteResult = { date: string; error: string | null };
+
+/**
+ * from の日の出勤・退勤・休憩・工数を、dates の日へ写して登録する（勤務表で、いくつもの日を選んで写す）。
+ * 1 日ずつ、その日を読み、別の日から写すのと同じに写し（loadCopy）、日の登録と同じ確かめ（validateDay）をしてから書く。
+ * 書けなかった日は理由を残して次の日へ進む（書けた日は書いたまま）。ログアウトした（SessionExpiredError）ときだけ、そこで止める。
+ * each は 1 日分の読み書きを包む（画面は withSession を渡す。ログインが切れたら入り直して、その日だけやり直す）
+ */
+export async function pasteDays(
+  session: Session,
+  empNo: string,
+  from: string,
+  dates: readonly string[],
+  today: string,
+  viewer: Viewer,
+  each: (work: () => Promise<void>) => Promise<void> = (work) => work(),
+): Promise<PasteResult[]> {
+  const results: PasteResult[] = [];
+  for (const date of dates) {
+    try {
+      await each(async () => {
+        const form = await loadDay(session, empNo, date, today, viewer);
+        if (form.readOnly) throw new DayRuleError(form.readOnlyReason);
+        const copied = await loadCopy(session, empNo, from, date, form.draft);
+        // 登録済みの日に上書きするときも、その日の備考は残す（コピーは備考を空にする）
+        const draft: DayDraft = { ...copied, remarks: form.draft.remarks, breaks: packBreaks(copied.breaks), lines: copied.lines.filter((l) => l.projectNo || l.minutes) };
+        const errors = validateDay(draft);
+        if (errors.length > 0) throw new DayRuleError(errors.join('\n'));
+        await saveDay(session, form, draft);
+      });
+      results.push({ date, error: null });
+    } catch (e) {
+      if (e instanceof SessionExpiredError) throw e;
+      results.push({ date, error: describeError(e) });
+    }
+  }
+  return results;
 }
 
 // ---------------------------------------------------------------- 月の集計と休暇の残り

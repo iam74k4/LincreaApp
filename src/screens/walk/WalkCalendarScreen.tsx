@@ -1,4 +1,4 @@
-// Walk the Talk の歩数の記録: 今週の合計・これまでの合計・1日の平均・今週の目標と進み具合、4 週の日ごとの歩数。
+// Walk the Talk の歩数の記録: 今週の合計・累計歩数・1日の平均・今週の目標と進み具合、4 週の日ごとの歩数。
 // 週を押すと、その週の歩数入力へ。開けるのは今の週まで（ページと同じく端末の今日で決める。期間の外はどの週も開けない）。
 // 日ごとの歩数は日付で合わせて出す（ページは行の順に入れるので、週を飛ばした人はずれる）。
 import { router } from 'expo-router';
@@ -15,9 +15,9 @@ import { ProgressBar } from './ProgressBar';
 
 const WEEKDAYS = ['月', '火', '水', '木', '金', '土', '日'];
 
-/** 'YYYY-MM-DD' → 'M/D' */
+/** 'YYYY-MM-DD' → 'MM/DD'（勤怠・明細の日付と同じく、0 で埋める） */
 export function shortDate(day: string): string {
-  return `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
+  return `${day.slice(5, 7)}/${day.slice(8, 10)}`;
 }
 
 /** 曜日の色（日曜は赤、土曜は青。日付のシートと同じ） */
@@ -44,7 +44,7 @@ export function WalkCalendarScreen() {
             <>
               <Section>
                 <Row first label="今週の合計" value={week ? `${comma(totals.week)}歩` : '—'} />
-                <Row label="これまでの合計" value={`${comma(totals.all)}歩`} />
+                <Row label="累計歩数" value={`${comma(totals.all)}歩`} />
                 <Row label="1日の平均" value={`${comma(totals.average)}歩`} />
                 <Row label="今週の目標（1日）" value={week ? `${comma(goal)}歩` : '—'} />
                 {week ? <ProgressBar percent={progressOf(totals.week, goal)} /> : null}

@@ -14,6 +14,8 @@ const EXPECTED: Record<string, { ios: string; android: string }> = {
   'chevron-forward': { ios: 'chevron.right', android: 'chevron_right' },
   'chevron-down': { ios: 'chevron.down', android: 'expand_more' },
   check: { ios: 'checkmark', android: 'check' },
+  'circle-empty': { ios: 'circle', android: 'radio_button_unchecked' },
+  home: { ios: 'house', android: 'home' },
   eye: { ios: 'eye', android: 'visibility' },
   'eye-off': { ios: 'eye.slash', android: 'visibility_off' },
   face: { ios: 'faceid', android: 'face' },

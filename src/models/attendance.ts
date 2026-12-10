@@ -61,6 +61,9 @@ export type ProjectLine = {
   remark: string;
 };
 
+/** 工数を付けたことのあるプロジェクト（プロジェクトを選ぶとき、最近使ったものを上に出す。date は使った最後の日） */
+export type UsedProject = { no: string; name: string; content: string; date: string };
+
 /** 申請の状態 */
 export type ApplyStatus = '申請中' | '承認済' | '却下' | '取消' | '';
 
@@ -176,6 +179,8 @@ export type CalendarDay = {
   furiTo: string | null;
   /** 開けるか（退職後・休職などの日は開けない） */
   openable: boolean;
+  /** 残業したのに、その日にかかる残業の申請がない（取消・却下を除く。申請中はあることにする） */
+  overApplyMissing: boolean;
   record: DayRecord | null;
 };
 

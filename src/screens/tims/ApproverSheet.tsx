@@ -90,7 +90,7 @@ function ApproverForm({ applicant, viewer, date, forMonth, busy, onSubmit, onClo
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Section>
-          <SearchField first label="第1承認者" value={first?.name ?? ''} search={search} onPick={setFirst} placeholder="選ぶ（必須）" hint="社員番号・名前・かな・組織名" />
+          <SearchField first label="第1承認者" value={first?.name ?? ''} search={search} onPick={setFirst} placeholder="選択（必須）" hint="社員番号・名前・かな・組織名" />
           <SearchField label="第2承認者" value={second?.name ?? ''} search={search} onPick={setSecond} placeholder="なし" hint="社員番号・名前・かな・組織名" />
         </Section>
         {second ? <Button title="第2承認者を外す" kind="secondary" onPress={() => setSecond(null)} disabled={busy} /> : null}

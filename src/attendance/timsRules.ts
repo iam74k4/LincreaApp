@@ -475,6 +475,8 @@ export function calendarDaysOf(input: MonthInput): CalendarDay[] {
       lsmartHoliday: input.lsmartHolidays.has(date),
       furiTo: furi?.from ?? null,
       openable: !retired && !isAbsenceType(workType),
+      overApplyMissing:
+        registered && record !== null && record.overMinutes > 0 && !record.isHolidayWork && !input.applies.some((a) => a.kind === '残業' && a.from <= date && date <= (a.to ?? a.from)),
       record,
     };
   });
@@ -486,6 +488,32 @@ function weekdayLabel(record: DayRecord | null): string {
   if (record.overMinutes > 0) return `残業 ${hhmm(record.overMinutes)}`;
   if (record.leave1) return record.leave1;
   return '通常勤務';
+}
+
+/**
+ * 勤務表の日の行に出す文。time は出勤〜退勤（登録した日だけ）、value は右の状態。
+ * 状態は calendarDaysOf の label（ページと同じ文）を行の右に合わせて縮める: 通常勤務は実働（8:00）にし、残業の時は 0 を付けない（残業 0:30。月の集計と同じ書き方）
+ */
+export function dayRowText(day: CalendarDay): { time: string; value: string } {
+  const r = day.record;
+  const time = day.registered && r && r.end ? `${hhmm(r.start)}–${hhmm(r.end)}` : '';
+  let value = day.label.replace(/残業 (\d+):(\d{2})/, (_, h: string, m: string) => `残業 ${Number(h)}:${m}`);
+  if (r && day.tone === 'normal') value = value.replace('通常勤務', hm(r.workMinutes) || '通常勤務');
+  return { time, value };
+}
+
+/** コピー元にできる日か（出勤・退勤を登録した日。全日の休暇の日は写す物がない） */
+export function canCopyFrom(day: CalendarDay): boolean {
+  return day.registered && day.record !== null && day.record.end > 0;
+}
+
+/**
+ * 写して登録できる日か（勤務日。先の日も、登録済みの日〔上書き〕も選べる）。
+ * コピー元の日・休日・開けない日と、全日の休暇で登録した日（出勤・退勤を入れると休暇と食い違う）は除く
+ */
+export function canPasteTo(day: CalendarDay, from: string): boolean {
+  if (!day.openable || day.offDay || day.spOffDay || day.date === from) return false;
+  return !day.registered || (day.record !== null && day.record.end > 0);
 }
 
 /** 勤務表申請の前に、要る申請がそろっているか（ページの chkApply L7979-8032）。足りない日の文の一覧 */

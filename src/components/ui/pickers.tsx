@@ -29,8 +29,27 @@ function iso(y: number, m0: number, d: number): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
-/** 見出しと、押すとシートを開く欄（カードの1行） */
-export function PickerRow({ label, value, placeholder, onPress, first, disabled }: { label: string; value: string; placeholder: string; onPress: () => void; first?: boolean; disabled?: boolean }) {
+/**
+ * 見出しと、押すとシートを開く欄（カードの1行）。
+ * bare は見出しを出さず、値を左から太く出す（工数のプロジェクトのように、カードの題になる欄。見出しは読み上げとシートの題にだけ使う）
+ */
+export function PickerRow({
+  label,
+  value,
+  placeholder,
+  onPress,
+  first,
+  disabled,
+  bare,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  onPress: () => void;
+  first?: boolean;
+  disabled?: boolean;
+  bare?: boolean;
+}) {
   const c = useColors();
   return (
     <Pressable
@@ -40,11 +59,49 @@ export function PickerRow({ label, value, placeholder, onPress, first, disabled 
       accessibilityLabel={`${label}、${value || placeholder}`}
       style={({ pressed }) => [styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }, pressed && { backgroundColor: c.pressed }]}
     >
-      <Text style={[styles.label, { color: c.text }]}>{label}</Text>
-      <Text style={[styles.value, { color: value ? c.text : c.textSecondary }]} numberOfLines={1}>
-        {value || placeholder}
+      {bare ? null : <Text style={[styles.label, { color: c.text }]}>{label}</Text>}
+      <Text style={[bare ? styles.bareValue : styles.value, { color: value ? c.text : c.textSecondary }]} numberOfLines={1}>
+        {value || (bare ? `${label}を${placeholder}` : placeholder)}
       </Text>
       {!disabled ? <Icon name="chevron-down" size={13} weight="semibold" tintColor={c.textSecondary} /> : null}
+    </Pressable>
+  );
+}
+
+/** 押すとシートを開く小さな欄（行の中に並べる: 時刻・時間・作業内訳）。地を少し沈めて、押せる欄だと分かるようにする */
+export function PickerChip({
+  label,
+  value,
+  placeholder,
+  onPress,
+  disabled,
+  chevron,
+  small,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  onPress: () => void;
+  disabled?: boolean;
+  /** 右に ⌄ を出す（選択肢の欄） */
+  chevron?: boolean;
+  /** 字を一回り小さくする（長い名前の欄） */
+  small?: boolean;
+}) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}、${value || placeholder}`}
+      hitSlop={4}
+      style={({ pressed }) => [styles.chip, !small && !chevron && styles.chipFixed, { backgroundColor: pressed && !disabled ? c.chipPressed : c.chip }]}
+    >
+      <Text style={[small ? styles.chipSmall : styles.chipText, { color: value ? c.text : c.textSecondary }]} numberOfLines={1}>
+        {value || placeholder}
+      </Text>
+      {chevron && !disabled ? <Icon name="chevron-down" size={11} weight="semibold" tintColor={c.textSecondary} /> : null}
     </Pressable>
   );
 }
@@ -116,12 +173,14 @@ export function Sheet({
           >
             {glass ? (
               <GlassView glassEffectStyle="regular" style={styles.compactCard}>
+                {/* 中は地の色で塗る（ガラスは縁だけ）。透けると、後ろの画面の色（下に固定した青いボタンなど）が日付の行に写り、選んだ行のように見える */}
+                <View style={[StyleSheet.absoluteFill, { backgroundColor: c.sheet }]} />
                 {head}
                 <OnGlass>{children}</OnGlass>
               </GlassView>
             ) : (
-              // ダークでは地と同じ黒なので、細い線で縁を見せる
-              <View style={[styles.compactCard, styles.compactPlain, { backgroundColor: c.background, borderColor: c.separator }]}>
+              // 細い線で縁を見せる
+              <View style={[styles.compactCard, styles.compactPlain, { backgroundColor: c.sheet, borderColor: c.separator }]}>
                 {head}
                 <OnGlass>{children}</OnGlass>
               </View>
@@ -175,7 +234,7 @@ export function DateField({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <PickerRow label={label} value={dateLabel(value)} placeholder="選ぶ" onPress={() => setOpen(true)} first={first} disabled={disabled} />
+      <PickerRow label={label} value={dateLabel(value)} placeholder="選択" onPress={() => setOpen(true)} first={first} disabled={disabled} />
       <Sheet compact visible={open} title={label} onClose={() => setOpen(false)}>
         <Calendar
           value={value}
@@ -282,8 +341,9 @@ export function SelectField<V extends string>({
   options,
   onChange,
   first,
-  placeholder = '選ぶ',
+  placeholder = '選択',
   disabled,
+  chip,
 }: {
   label: string;
   value: V | '';
@@ -292,13 +352,19 @@ export function SelectField<V extends string>({
   first?: boolean;
   placeholder?: string;
   disabled?: boolean;
+  /** 行ではなく、行の中に並べる小さな欄にする（PickerChip） */
+  chip?: boolean;
 }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
   return (
     <>
-      <PickerRow label={label} value={current?.label ?? ''} placeholder={placeholder} onPress={() => setOpen(true)} first={first} disabled={disabled} />
+      {chip ? (
+        <PickerChip label={label} value={current?.label ?? ''} placeholder={`${label}を${placeholder}`} onPress={() => setOpen(true)} disabled={disabled} chevron small />
+      ) : (
+        <PickerRow label={label} value={current?.label ?? ''} placeholder={placeholder} onPress={() => setOpen(true)} first={first} disabled={disabled} />
+      )}
       <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
         <ScrollView contentContainerStyle={styles.options}>
           <View style={[styles.card, { backgroundColor: c.card }]}>
@@ -328,12 +394,12 @@ export function SelectField<V extends string>({
   );
 }
 
-/** 探して選ぶ一覧の1件 */
-export type Found<T> = { key: string; label: string; detail?: string; value: T };
+/** 探して選ぶ一覧の1件（group は小見出し。同じ group が続く行を 1 枚のカードにまとめ、上に出す） */
+export type Found<T> = { key: string; label: string; detail?: string; group?: string; value: T };
 
 /**
  * 文字で探して選ぶ欄（プロジェクト・承認者など）。押すとシートが開き、打った文字で search を呼ぶ（空の文字でも呼ぶ）。
- * search の失敗は、シートの中に文を出す
+ * search の失敗は、シートの中に文を出す。キーボードの検索のキーを押したとき、1 件に絞れていれば、それに決める
  */
 export function SearchField<T>({
   label,
@@ -341,9 +407,10 @@ export function SearchField<T>({
   search,
   onPick,
   first,
-  placeholder = '選ぶ',
+  placeholder = '選択',
   hint = '名前で探す',
   disabled,
+  bare,
 }: {
   label: string;
   value: string;
@@ -353,6 +420,8 @@ export function SearchField<T>({
   placeholder?: string;
   hint?: string;
   disabled?: boolean;
+  /** 見出しを出さず、値を左から太く出す（PickerRow の bare） */
+  bare?: boolean;
 }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
@@ -373,9 +442,13 @@ export function SearchField<T>({
       controller.abort();
     };
   }, [open, text, search]);
+  const pick = (o: Found<T>) => {
+    onPick(o.value);
+    setOpen(false);
+  };
   return (
     <>
-      <PickerRow label={label} value={value} placeholder={placeholder} onPress={() => setOpen(true)} first={first} disabled={disabled} />
+      <PickerRow label={label} value={value} placeholder={placeholder} onPress={() => setOpen(true)} first={first} disabled={disabled} bare={bare} />
       <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
         <View style={styles.searchBox}>
           <TextInput
@@ -387,6 +460,7 @@ export function SearchField<T>({
             autoCapitalize="none"
             clearButtonMode="while-editing"
             returnKeyType="search"
+            onSubmitEditing={() => !state.loading && state.items.length === 1 && pick(state.items[0])}
             accessibilityLabel={hint}
             style={[styles.searchInput, { backgroundColor: c.card, color: c.text }]}
           />
@@ -395,31 +469,46 @@ export function SearchField<T>({
           {state.loading ? <ActivityIndicator style={styles.searchSpinner} /> : null}
           {state.error ? <Text style={[styles.searchNote, { color: c.danger }]}>{state.error}</Text> : null}
           {!state.loading && !state.error && state.items.length === 0 ? <Text style={[styles.searchNote, { color: c.textSecondary }]}>見つかりません</Text> : null}
-          {state.items.length > 0 ? (
-            <View style={[styles.card, { backgroundColor: c.card }]}>
-              {state.items.map((o, i) => (
-                <Pressable
-                  key={o.key}
-                  onPress={() => {
-                    onPick(o.value);
-                    setOpen(false);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={[o.label, o.detail].filter(Boolean).join('、')}
-                  style={({ pressed }) => [styles.option, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }, pressed && { backgroundColor: c.pressed }]}
-                >
-                  <View style={styles.optionText}>
-                    <Text style={[styles.optionLabel, { color: c.text }]}>{o.label}</Text>
-                    {o.detail ? <Text style={[styles.optionDetail, { color: c.textSecondary }]}>{o.detail}</Text> : null}
-                  </View>
-                </Pressable>
-              ))}
+          {groupsOf(state.items).map((g, gi) => (
+            <View key={`${gi}:${g.title ?? ''}`} style={gi > 0 && styles.groupGap}>
+              {g.title ? (
+                <Text style={[styles.groupTitle, { color: c.textSecondary }]} accessibilityRole="header">
+                  {g.title}
+                </Text>
+              ) : null}
+              <View style={[styles.card, { backgroundColor: c.card }]}>
+                {g.items.map((o, i) => (
+                  <Pressable
+                    key={o.key}
+                    onPress={() => pick(o)}
+                    accessibilityRole="button"
+                    accessibilityLabel={[o.label, o.detail].filter(Boolean).join('、')}
+                    style={({ pressed }) => [styles.option, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }, pressed && { backgroundColor: c.pressed }]}
+                  >
+                    <View style={styles.optionText}>
+                      <Text style={[styles.optionLabel, { color: c.text }]}>{o.label}</Text>
+                      {o.detail ? <Text style={[styles.optionDetail, { color: c.textSecondary }]}>{o.detail}</Text> : null}
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
             </View>
-          ) : null}
+          ))}
         </ScrollView>
       </Sheet>
     </>
   );
+}
+
+/** 続けて同じ group の行を、1 つにまとめる（group のない行は、小見出しなしのまとまり） */
+export function groupsOf<T extends { group?: string }>(items: readonly T[]): { title?: string; items: T[] }[] {
+  const groups: { title?: string; items: T[] }[] = [];
+  for (const item of items) {
+    const last = groups[groups.length - 1];
+    if (last && last.title === item.group) last.items.push(item);
+    else groups.push({ title: item.group, items: [item] });
+  }
+  return groups;
 }
 
 /** 分 → 'HH:MM' */
@@ -502,7 +591,8 @@ function Wheel({ values, value, onPick, name }: { values: { label: string; value
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
     >
-      <View pointerEvents="none" style={[styles.wheelBand, { backgroundColor: c.card }]} />
+      {/* 選んでいる行の帯。シートの面とカードが同じ色（ダーク）のときは、押した色にして見えるようにする */}
+      <View pointerEvents="none" style={[styles.wheelBand, { backgroundColor: c.sheet === c.card ? c.pressed : c.card }]} />
       <Animated.ScrollView
         ref={ref}
         showsVerticalScrollIndicator={false}
@@ -558,6 +648,8 @@ export function TimeField({
   disabled,
   startAt = 9 * 60,
   duration,
+  chip,
+  placeholder = '選択',
 }: {
   label: string;
   value: string;
@@ -566,6 +658,10 @@ export function TimeField({
   disabled?: boolean;
   startAt?: number;
   duration?: boolean;
+  /** 行ではなく、行の中に並べる小さな欄にする（PickerChip。TimeRange が使う） */
+  chip?: boolean;
+  /** 空のときの字（何を入れる欄か。日付の欄と同じく「選択」、範囲は「開始」「終了」）。読むだけのときは「—」 */
+  placeholder?: string;
 }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
@@ -582,7 +678,11 @@ export function TimeField({
   const shown = duration && value ? `${Number(value.slice(0, value.indexOf(':')))}:${value.slice(-2)}` : value;
   return (
     <>
-      <PickerRow label={label} value={shown} placeholder="--:--" onPress={begin} first={first} disabled={disabled} />
+      {chip ? (
+        <PickerChip label={label} value={shown} placeholder={disabled ? '—' : placeholder} onPress={begin} disabled={disabled} />
+      ) : (
+        <PickerRow label={label} value={shown} placeholder={disabled ? '—' : placeholder} onPress={begin} first={first} disabled={disabled} />
+      )}
       <Sheet compact visible={open} title={label} onClose={() => setOpen(false)}>
         {open ? (
           <View style={styles.dial}>
@@ -619,10 +719,48 @@ export function TimeField({
   );
 }
 
+/** 時刻の欄（TimeField）の始まりと終わり */
+/** placeholder は空のときの字（省くと、範囲では「開始」「終了」、時刻 1 つでは「選択」） */
+export type TimeEnd = { label: string; value: string; onChange: (time: string) => void; startAt?: number; placeholder?: string };
+
+/**
+ * 始まりと終わりの時刻を 1 行に並べる欄（勤務 09:00 〜 18:00）。押した側の時刻のダイヤルが開く（題は from・to の label）。
+ * to を省くと、時刻が 1 つの行（遅刻の出勤 09:30）。勤怠実績も申請も、時刻はこの行の形にそろえる。
+ * trailing は右の端に置くもの（休憩の行を消す × など）
+ */
+export function TimeRange({ label, from, to, first, disabled, trailing }: { label: string; from: TimeEnd; to?: TimeEnd; first?: boolean; disabled?: boolean; trailing?: ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={[styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}>
+      <Text style={[styles.rangeLabel, { color: c.text }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <TimeField chip label={from.label} value={from.value} onChange={from.onChange} startAt={from.startAt} disabled={disabled} placeholder={from.placeholder ?? (to ? '開始' : '選択')} />
+      {to ? (
+        <>
+          <Text style={[styles.rangeSep, { color: c.textSecondary }]} accessible={false}>
+            〜
+          </Text>
+          <TimeField chip label={to.label} value={to.value} onChange={to.onChange} startAt={to.startAt} disabled={disabled} placeholder={to.placeholder ?? '終了'} />
+        </>
+      ) : null}
+      {trailing}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   row: { minHeight: 50, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
   label: { fontSize: 17, width: 110 },
   value: { flex: 1, fontSize: 17, textAlign: 'right' },
+  bareValue: { flex: 1, fontSize: 17, fontWeight: '600' },
+  chip: { minHeight: 36, paddingHorizontal: 12, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  // 時刻の札は、空（開始・選択など）でも入っていても同じ幅にする（入れたときに行がずれない）
+  chipFixed: { minWidth: 78, justifyContent: 'center' },
+  chipText: { fontSize: 17, fontVariant: ['tabular-nums'] },
+  chipSmall: { fontSize: 15, flexShrink: 1 },
+  rangeLabel: { flex: 1, fontSize: 17 },
+  rangeSep: { fontSize: 15 },
   dial: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginTop: 24 },
   dialSep: { fontSize: 22, fontWeight: '600', marginHorizontal: 8 },
   dialFoot: { padding: 16, gap: 4 },
@@ -659,4 +797,6 @@ const styles = StyleSheet.create({
   searchInput: { fontSize: 17, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
   searchSpinner: { marginVertical: 16 },
   searchNote: { fontSize: 15, textAlign: 'center', paddingVertical: 16 },
+  groupGap: { marginTop: 20 },
+  groupTitle: { fontSize: 13, fontWeight: '600', marginLeft: 16, marginBottom: 6 },
 });

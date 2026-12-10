@@ -48,7 +48,8 @@ export const SHORTCUTS: Shortcut[] = [
   },
   {
     key: 'tims-apply',
-    title: '申請',
+    // 開く画面の名前と同じ
+    title: '各種申請',
     subtitle: 'ほかの申請・状況',
     icon: 'document-add',
     app: 'L_Tims',

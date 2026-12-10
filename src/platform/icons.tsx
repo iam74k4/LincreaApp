@@ -16,6 +16,8 @@ const GLYPHS = {
   'chevron-forward': { ios: 'chevron.right', android: 'chevron_right' },
   'chevron-down': { ios: 'chevron.down', android: 'expand_more' },
   check: { ios: 'checkmark', android: 'check' },
+  'circle-empty': { ios: 'circle', android: 'radio_button_unchecked' },
+  home: { ios: 'house', android: 'home' },
   eye: { ios: 'eye', android: 'visibility' },
   'eye-off': { ios: 'eye.slash', android: 'visibility_off' },
   // 生体認証（Face ID と顔認証、Touch ID と指紋認証は、端末の名前が違うだけで同じ意味）
