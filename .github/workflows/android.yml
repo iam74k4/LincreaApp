@@ -1,23 +1,38 @@
-# Android の版を作る（docs/android-release.md）。Google Play にはまだ送らない
-# （Google Play は、最初の1回を Play Console に手で入れる決まり。送るのを自動にするのは、そのあと）。
-#   android フォルダを作る（expo prebuild）→ Gradle で作る。GitHub の ubuntu の実行環境で、全部 GitHub の中で行う（EAS は使わない）。
+# Android の版を作り、Google Play のテスト（内部テスト・クローズドテスト）に送る（docs/android-release.md）。
+#   android フォルダを作る（expo prebuild）→ Gradle で作る → Google Play に送る。GitHub の ubuntu の実行環境で、全部 GitHub の中で行う（EAS は使わない）。
 # 手順書・テスト・道具だけの変更では作らない（下の paths-ignore。iOS の testflight.yml と同じ）。
 #
 # ジョブは2つ:
 #   build   … プルリクエストで、作れるかだけを確かめる（Expo のひな形のデバッグ用の鍵で署名。Secrets を使わない）
-#   release … 手で始める（Actions のページの「Run workflow」で develop か hotfix/… を選ぶ）。アップロード鍵で署名した .aab を作り、
-#             Actions の成果物（Artifacts）に 14 日残す。それを Play Console に入れる。GitHub の Environment「google-play」の Secrets を使う
+#   release … アップロード鍵で署名した .aab を作り、Actions の成果物（Artifacts）に 14 日残して、Google Play のテストのトラックに送る。
+#             GitHub の Environment「google-play」の Secrets を使う。始まるのは:
+#             - develop に入ったとき（iOS の TestFlight と同じ）。リポジトリの変数 ANDROID_PLAY_AUTO が true のときだけ。内部テストに送る
+#             - 手で始めたとき（Actions のページの「Run workflow」で develop か hotfix/… を選ぶ）。送り先を選べる
+#               （内部テスト・クローズドテスト・送らない〔.aab を残すだけ。最初の1回を Play Console に手で入れるとき〕）
 #
 # 要るもの（GitHub の Settings → Environments →「google-play」の Environment secrets。作り方は docs/android-release.md）:
 #   ANDROID_UPLOAD_KEYSTORE_BASE64   アップロード鍵のファイル（.keystore）を base64 にしたもの
 #   ANDROID_UPLOAD_KEYSTORE_PASSWORD 鍵のファイルのパスワード
 #   ANDROID_UPLOAD_KEY_ALIAS         鍵の名前
 #   ANDROID_UPLOAD_KEY_PASSWORD      鍵のパスワード
+#   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON Google Play に送るサービスアカウントの鍵（JSON の中身）。送らないときは要らない
 # あるとよいもの（Settings → Secrets and variables → Actions → Variables）:
 #   ANDROID_UPLOAD_CERT_SHA256       アップロード鍵の証明書の SHA-256（ちがう鍵で署名したら止める）
+#   ANDROID_PLAY_AUTO                true にすると、develop に入るたびに内部テストに送る（Google Play の準備が済んでから）
 name: Android の版を作る
 
 on:
+  # develop に入ったら、内部テストに送る（リポジトリの変数 ANDROID_PLAY_AUTO が true のときだけ。下の release の if）
+  push:
+    branches: [develop]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'src/__tests__/**'
+      - 'scripts/**'
+      - '.claude/**'
+      - 'LICENSE'
+      - '.gitignore'
   pull_request:
     paths-ignore:
       - 'docs/**'
@@ -33,6 +48,11 @@ on:
         description: アップロード鍵で署名した .aab を作る（develop・hotfix/… のときだけ。外すと、作れるかだけを確かめる）
         type: boolean
         default: true
+      track:
+        description: 送り先（internal＝内部テスト、alpha＝クローズドテスト、none＝送らずに .aab を残すだけ）
+        type: choice
+        options: [internal, alpha, none]
+        default: internal
 
 # プルリクエストは、新しく push したら前の確かめをやめる
 concurrency:
@@ -45,8 +65,9 @@ permissions:
 jobs:
   build:
     if: >-
-      !(github.event_name == 'workflow_dispatch' && inputs.sign
-        && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/hotfix/')))
+      github.event_name == 'pull_request'
+      || (github.event_name == 'workflow_dispatch'
+        && !(inputs.sign && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/hotfix/'))))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -59,8 +80,9 @@ jobs:
 
   release:
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.sign
-      && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/hotfix/'))
+      (github.event_name == 'push' && vars.ANDROID_PLAY_AUTO == 'true')
+      || (github.event_name == 'workflow_dispatch' && inputs.sign
+        && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/hotfix/')))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # アップロード鍵は、この Environment にだけ置く（develop・hotfix/… 以外のブランチや、プルリクエストからは読めない）
@@ -137,8 +159,8 @@ jobs:
             exit 1
           fi
 
-      # リポジトリが Public なので、成果物は GitHub にログインしただれでも落とせる（中身はこのリポジトリのコードから作れるもので、
-      # 鍵は入っていない。署名があるだけ）。Play Console に入れたら要らないので、14 日で消す
+      # リポジトリが Public のときは、成果物は GitHub にログインしただれでも落とせる（中身はこのリポジトリのコードから作れるもので、
+      # 鍵は入っていない。署名があるだけ）。Google Play に入ったら要らないので、14 日で消す
       - name: .aab を残す
         uses: actions/upload-artifact@v4
         with:
@@ -158,6 +180,19 @@ jobs:
             android/app/build/outputs/mapping/release/
           retention-days: 90
           if-no-files-found: warn
+
+      # develop に入ったときは内部テスト、手で始めたときは選んだ送り先。テスターには Play ストアから届く。
+      # 送るのは自前のスクリプト（Node の組み込みだけ。よその Action を鍵のそばで動かさない）。
+      # 版の説明（テスターに見える「新機能」）は、コミットの1行目
+      - name: Google Play に送る
+        if: (github.event_name == 'push' && 'internal' || inputs.track) != 'none'
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          PACKAGE_NAME: com.iam74k4.LincreaApp
+          AAB: android/app/build/outputs/bundle/release/app-release.aab
+          TRACK: ${{ github.event_name == 'push' && 'internal' || inputs.track }}
+        run: |
+          RELEASE_NOTES="$(git log -1 --format=%s)" node .github/android/upload-to-play.mjs
 
       - name: アップロード鍵を消す
         if: always()
