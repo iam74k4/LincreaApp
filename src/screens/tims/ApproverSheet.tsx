@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { defaultApprovers, type Candidate } from '../../attendance/approverRules';
 import { loadApproverCandidates } from '../../attendance/timsSource';
+import { ReloginHost } from '../../components/ReloginSheet';
 import { Button, Note, OnGlass, Section } from '../../components/ui/kit';
 import { SearchField, type Found } from '../../components/ui/pickers';
 import { useWithSession } from '../../components/ui/useServerData';
@@ -35,6 +36,8 @@ export function ApproverSheet(props: Props) {
       {/* 状態バーに重なるとき（Android 15 から）だけ、上をあける */}
       <SafeAreaView edges={['top']} style={[styles.fill, { backgroundColor: c.background }]}>
         <OnGlass>{props.visible ? <ApproverForm {...props} /> : null}</OnGlass>
+        {/* 承認者を探しているあいだにログインが切れたら、このシートの上で入り直す */}
+        <ReloginHost />
       </SafeAreaView>
     </Modal>
   );

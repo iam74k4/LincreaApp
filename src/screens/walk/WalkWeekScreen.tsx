@@ -99,7 +99,7 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
     if (!session) return;
     const ok = await run('保存できませんでした', () => saveSteps(session, week.week, days, numbers));
     if (!ok) return;
-    await notify('登録完了', '歩数登録が完了しました。');
+    await notify('完了', '歩数を保存しました。');
     leave();
   };
 
@@ -107,7 +107,7 @@ function Entry({ week, today, steps, goals }: { week: WalkWeek; today: string; s
 
   return (
     <Screen footer={footer}>
-      <Section title={`第${week.week}週 ${shortDate(week.from)}〜${shortDate(week.to)}`} footer={editable ? `${shortDate(week.entryUntil)}まで入力できます。${dirty ? '' : '歩数を変えると保存できます。'}` : '入力の期限を過ぎたので、見るだけです。'}>
+      <Section title={`第${week.week}週 ${shortDate(week.from)}〜${shortDate(week.to)}`} footer={editable ? `${shortDate(week.entryUntil)}まで入力できます。` : '入力の期限を過ぎたので、見るだけです。'}>
         {days.map((d, i) => (
           <Field
             key={d}

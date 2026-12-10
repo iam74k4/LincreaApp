@@ -73,7 +73,7 @@ export function QualificationsScreen() {
               ) : hits === null ? (
                 <Empty text={'条件を選んで「検索」を押してください。'} />
               ) : hits.length === 0 ? (
-                <Empty text={'該当する人はいません。\n条件を変えて、もう一度検索してください。'} />
+                <Empty text="該当する人はいません。" />
               ) : null}
             </>
           )}

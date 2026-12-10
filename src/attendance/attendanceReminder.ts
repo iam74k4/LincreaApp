@@ -146,7 +146,7 @@ function idOf(reminder: Reminder): string {
 function contentOf(reminder: Reminder): Notifications.NotificationContentInput {
   return {
     title: '勤怠登録の最新化をお願いします',
-    body: `まだ登録していない勤務日が${reminder.days}日あります。押すと勤務表を開きます。`,
+    body: `まだ登録していない勤務日が${reminder.days}日あります。`,
     sound: 'default',
     data: { open: REMINDER_SHORTCUT },
   };

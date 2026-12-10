@@ -24,6 +24,7 @@ import { loadRememberedUsername, saveRememberedUsername } from '../auth/remember
 import { versionLabel } from '../core/appVersion';
 import { DEMO_SESSION, isDemoCredentials } from '../demo/demoAccount';
 import { GlassButton } from '../components/GlassButton';
+import { useKeyboardShown } from '../components/ui/useKeyboard';
 import { Icon } from '../platform/icons';
 import { ID_KEYBOARD, PASSWORD_KEYBOARD } from '../platform/keyboard';
 import { sizes, useColors, type Colors } from '../core/theme';
@@ -55,6 +56,9 @@ export function LoginScreen({ onLoggedIn, onForgotPassword, onLoginHelp }: Props
   const [kind, setKind] = useState<Biometry | null>(null);
   const [bioUser, setBioUser] = useState<string | null>(null);
   const [useBio, setUseBio] = useState(false); // 「Face ID でログイン」のスイッチ（パスワードでログインしたときに決まる）
+
+  // キーボードが出ているあいだは、下の版の字を出さない（キーボードの上に押し上げられて、下のリンクに重なる）
+  const keyboardShown = useKeyboardShown();
 
   // 「次へ」でパスワード欄に移るために、パスワード欄を直接触れるようにしておく
   const passwordRef = useRef<TextInputInstance>(null);
@@ -108,7 +112,7 @@ export function LoginScreen({ onLoggedIn, onForgotPassword, onLoginHelp }: Props
         if (bioUser === name) await renewFaceIdToken(name, refreshToken);
         else if (!(await enableFaceId(name, refreshToken, kind))) {
           // やめた・顔が合わなかった・保存できなかった。ログインはそのまま進め、次も同じかどうかを伝えておく
-          Alert.alert(`${kind} は使えるようになっていません`, `次もパスワードでログインします。${kind} を使うときは、ログイン画面のスイッチをオンにしてログインし直してください。`);
+          Alert.alert(`${kind} は使えるようになっていません`, '次もパスワードでログインします。');
         }
       } else if (bioUser) {
         await disableFaceId();
@@ -286,7 +290,7 @@ export function LoginScreen({ onLoggedIn, onForgotPassword, onLoginHelp }: Props
           </View>
         </ScrollView>
 
-        <Text style={styles.version}>{versionLabel()}</Text>
+        {keyboardShown ? null : <Text style={styles.version}>{versionLabel()}</Text>}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

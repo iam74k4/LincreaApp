@@ -192,13 +192,7 @@ function Reservation({ form, state }: { form: CheckupForm; state: FormState }) {
       <PersonSection form={form} />
       <Section
         title="予約"
-        footer={
-          locked
-            ? '受診済みのため、予約は変えられません。'
-            : c.reserved
-              ? '登録した予約状況の取消が可能です。ただし受診状況登録済みの場合は取消できません。'
-              : undefined
-        }
+        footer={locked ? '受診済みのため、予約は変えられません。' : undefined}
       >
         <Row first label="状態" trailing={<Badge text={c.reserved ? '予約済み' : '未予約'} tone={c.reserved ? 'ok' : 'wait'} />} />
         <SelectField label="健診種別" value={draft.course} options={COURSES} onChange={(course) => setDraft({ ...draft, course })} disabled={locked} />
@@ -321,13 +315,7 @@ function Result({ year, form, state }: { year: string; form: CheckupForm; state:
           <Note text="※受診日と受診した健診機関情報を登録してください。予約情報と異なる場合は予約登録画面より予約更新をお願いします。" />
           <Section
             title="受診情報"
-            footer={
-              actions.locked
-                ? '受診結果票を提出済みのため、変えられません。'
-                : actions.cancel
-                  ? '登録した受診状況の取消が可能です。ただし、受診結果票提出済みの場合は取消できません。'
-                  : undefined
-            }
+            footer={actions.locked ? '受診結果票を提出済みのため、変えられません。' : undefined}
           >
             <Row first label="状態" trailing={<Badge text={c.checkedUp ? '受診済み' : '未受診'} tone={c.checkedUp ? 'ok' : 'wait'} />} />
             <DateField

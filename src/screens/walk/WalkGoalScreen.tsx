@@ -58,7 +58,7 @@ function Goals({ goals }: { goals: WalkGoal[] }) {
 
   return (
     <Screen footer={anyOpen ? <Button title="保存" onPress={save} busy={busy} disabled={!dirty} /> : null}>
-      <Section title="1日の目標歩数" footer="それぞれの週の目標は、かっこの日の 23:59 まで変えられます。過ぎた週は変えられません。">
+      <Section title="1日の目標歩数" footer="それぞれの週の目標は、かっこの日の 23:59 まで変えられます。">
         {WALK_WEEKS.map((w, i) => {
           const label = `${shortDate(w.from)}〜${shortDate(w.to)}`;
           if (!canChangeGoal(w, now)) {

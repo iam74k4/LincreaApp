@@ -1,14 +1,14 @@
 // サーバーから読む画面の、読み込み・読み直し・失敗の出し方をそろえる。
 //
-// ログインが切れていたら、Face ID で入り直して一度だけ読み直す（マイアプリと同じ。src/screens/MyAppsScreen.tsx）。
-// 入り直せなければ、その理由を出してログイン画面へ戻す。つながらないときは「つながっていません」を出す（UnavailableView）。
+// ログインが切れていたら、その場で入り直して一度だけ読み直す（Face ID か、画面の上に出すシートでパスワード。src/session/relogin.ts）。
+// 書きかけの画面は残る。シートを閉じたら、失敗として「もう一度」を出す。つながらないときは「つながっていません」を出す（UnavailableView）。
 // 書き込み（保存・申請）も withSession で包むと、ログインが切れていたときに入り直してからやり直す。
 // 内部の口は、ログインが切れているとき最初の通信で断る（何も書かない）ので、やり直しても2回は書かない。
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
 
 import { CanceledError, describeError, NetworkError, SessionExpiredError } from '../../server/http';
+import { withLogin } from '../../session/relogin';
 import { useSession } from '../../session/SessionContext';
 
 export type LoadFailure = { kind: 'offline' | 'server'; message: string };
@@ -18,27 +18,14 @@ export function failureOf(e: unknown): LoadFailure {
   return { kind: e instanceof NetworkError ? 'offline' : 'server', message: describeError(e) };
 }
 
-/** ログインが切れていたら入り直して、もう一度だけ work をする。入り直せなければ投げる（SessionExpiredError か NetworkError） */
+/**
+ * ログインが切れていたら入り直して、もう一度だけ work をする（src/session/relogin.ts の withLogin）。
+ * 続けられなければ投げる: NetworkError（つながらない）・SessionExpiredError（ログアウトした。呼んだ側は何も出さない）・
+ * それ以外は、画面に出す文の Error（入り直さずに閉じた・入り直したのにまた切れていた）
+ */
 export function useWithSession() {
-  const { reauthenticate, signOut } = useSession();
-  return useCallback(
-    async <T>(work: () => Promise<T>): Promise<T> => {
-      try {
-        return await work();
-      } catch (e) {
-        if (!(e instanceof SessionExpiredError)) throw e;
-        const again = await reauthenticate();
-        if (again.status === 'offline') throw new NetworkError();
-        if (again.status === 'failed') {
-          Alert.alert('ログインが切れました', again.message);
-          signOut();
-          throw new SessionExpiredError(again.message);
-        }
-        return work();
-      }
-    },
-    [reauthenticate, signOut],
-  );
+  const { reauthenticate } = useSession();
+  return useCallback(<T>(work: () => Promise<T>): Promise<T> => withLogin(work, reauthenticate), [reauthenticate]);
 }
 
 type State<T> = { data: T | null; failure: LoadFailure | null; loading: boolean; refreshing: boolean };
@@ -70,7 +57,7 @@ export function useServerData<T>(load: (signal: AbortSignal) => Promise<T>, deps
         setState({ data, failure: null, loading: false, refreshing: false });
       } catch (e) {
         if (controller.signal.aborted || e instanceof CanceledError) return;
-        if (e instanceof SessionExpiredError) return; // ログイン画面へ戻る
+        if (e instanceof SessionExpiredError) return; // ログアウトした（ログイン画面へ戻る）
         setState((s) => ({ ...s, failure: failureOf(e), loading: false, refreshing: false }));
       }
     },

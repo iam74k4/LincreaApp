@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { router, Stack, usePathname } from 'expo-router';
 
 import { useAttendanceReminders } from '../../attendance/attendanceReminder';
+import { ReloginHost } from '../../components/ReloginSheet';
 
 export default function AppLayout() {
   // 勤怠登録の通知（src/attendance/attendanceReminder.ts）: アプリを開くたびに予約し直し、通知を押して開いたら勤務表を開く
@@ -20,10 +21,14 @@ export default function AppLayout() {
     else router.push('/tims');
   }, []);
   useAttendanceReminders(openTimesheet);
+  // ログインが切れたときに、画面の上で入り直すシート（src/components/ReloginSheet.tsx）
   return (
-    <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
-      {/* 大きな見出し。下に引っぱると縮んで、上のバーに収まる（iOS 標準の動き）。いちばん下の画面なので、戻る操作はない */}
-      <Stack.Screen name="index" options={{ title: 'マイアプリ', headerLargeTitle: true, headerBackVisible: false, gestureEnabled: false }} />
-    </Stack>
+    <>
+      <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
+        {/* 大きな見出し。下に引っぱると縮んで、上のバーに収まる（iOS 標準の動き）。いちばん下の画面なので、戻る操作はない */}
+        <Stack.Screen name="index" options={{ title: 'マイアプリ', headerLargeTitle: true, headerBackVisible: false, gestureEnabled: false }} />
+      </Stack>
+      <ReloginHost />
+    </>
   );
 }

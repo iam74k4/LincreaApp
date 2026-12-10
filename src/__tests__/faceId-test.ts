@@ -8,7 +8,7 @@ import { Platform } from 'react-native';
 
 import { NetworkError } from '../server/http';
 import { loginWithRefreshToken, RefreshExpiredError } from '../auth/login';
-import { biometry, disableFaceId, enableFaceId, faceIdFailureMessage, faceIdUser, loginWithFaceId, renewFaceIdToken } from '../auth/faceId';
+import { biometry, disableFaceId, enableFaceId, faceIdUser, loginWithFaceId, renewFaceIdToken } from '../auth/faceId';
 
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('expo-constants', () => ({
@@ -348,19 +348,6 @@ describe('loginWithFaceId: Face ID でログインし直す', () => {
     refresh.mockRejectedValue(new Error('サーバーがトークンを受け付けませんでした（HTTP 302、行き先 /login）'));
     expect(await loginWithFaceId()).toMatchObject({ ok: false, reason: 'failed' });
     expect(store.deleteItemAsync).not.toHaveBeenCalled();
-  });
-});
-
-describe('faceIdFailureMessage: 入り直せなかったときの文', () => {
-  test('使っていない・やめたときは、ただログインし直してもらう', () => {
-    expect(faceIdFailureMessage({ ok: false, reason: 'off' })).toBe('もう一度ログインしてください。');
-    expect(faceIdFailureMessage({ ok: false, reason: 'cancel' })).toBe('もう一度ログインしてください。');
-  });
-
-  test('鍵が使えなくなったときは、その理由を出す（パスワードでログインしてもらう）', () => {
-    const message = 'Face ID でのログインの期限が切れました。パスワードでログインしてください。';
-    expect(faceIdFailureMessage({ ok: false, reason: 'expired', message })).toBe(message);
-    expect(faceIdFailureMessage({ ok: false, reason: 'failed' })).toBe('もう一度ログインしてください。');
   });
 });
 

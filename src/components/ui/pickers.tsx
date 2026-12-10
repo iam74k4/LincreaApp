@@ -8,6 +8,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GlassView } from 'expo-glass-effect';
 
 import { useGlass } from '../GlassButton';
+import { ReloginHost } from '../ReloginSheet';
 import { Button, OnGlass } from './kit';
 import { Icon } from '../../platform/icons';
 import { MODAL_REPORTS_DISMISS } from '../../platform/modal';
@@ -126,6 +127,8 @@ export function Sheet({
               </View>
             )}
           </Animated.View>
+          {/* シートを開いているあいだにログインが切れたら、このシートの上で入り直す（src/components/ReloginSheet.tsx） */}
+          <ReloginHost />
         </View>
       </Modal>
     );
@@ -142,6 +145,7 @@ export function Sheet({
       <SafeAreaView edges={['top']} style={[styles.sheet, { backgroundColor: c.background }]}>
         {head}
         <OnGlass>{children}</OnGlass>
+        <ReloginHost />
       </SafeAreaView>
     </Modal>
   );

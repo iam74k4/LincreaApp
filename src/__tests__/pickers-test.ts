@@ -3,6 +3,8 @@ import { dateLabel, nowMinutes } from '../components/ui/pickers';
 
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('expo-haptics', () => ({ selectionAsync: () => Promise.resolve() }));
+// シートの中の入り直しのシート（ログインの仕組みまで読み込まない）
+jest.mock('../components/ReloginSheet', () => ({ ReloginHost: () => null }));
 
 describe('nowMinutes（終わりの時刻を空から開いたときの始めの値）', () => {
   it('いまの時刻を 5 分に丸める。23:55 で止める', () => {

@@ -85,7 +85,7 @@ async function fetchCsrfToken(): Promise<string> {
   if (landedOnLogin(res)) throw new SessionExpiredError();
   const html = await textWithin(res);
   const token = csrfOf(html);
-  if (!token) throw new Error('サーバーの合言葉（CSRF トークン）を読めませんでした。');
+  if (!token) throw new Error('一覧を読み込めませんでした。');
   rememberCsrf(html);
   return token;
 }

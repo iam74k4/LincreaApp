@@ -304,7 +304,7 @@ function ApplyDetail({ me, detail }: { me: TimsPerson; detail: NonNullable<Await
       </Section>
       {approve || reject || cancel ? (
         <Section title="コメント" footer={reject || cancel ? '却下・取消のときは、理由を書いてください。' : undefined}>
-          <TextArea label="コメント" value={comment} onChangeText={setComment} placeholder="承認コメント、却下理由、取消理由等" />
+          <TextArea label="コメント" value={comment} onChangeText={setComment} placeholder="入力" />
         </Section>
       ) : null}
       {approve || reject || cancel ? (
@@ -351,7 +351,7 @@ export function LeaveScreen() {
                 ))}
               </Section>
             ))}
-            <Note text={`${dateLabel(today)} 時点。今年度の付与と、勤務表の登録・申請中と承認済の申請から数えています。付与のない休暇は出していません。`} />
+            <Note text={`${dateLabel(today)} 時点の残りです。`} />
           </>
         )}
       </Loaded>

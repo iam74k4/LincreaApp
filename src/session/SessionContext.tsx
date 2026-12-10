@@ -5,7 +5,8 @@
 // 切れていても、Face ID でログインできるようにしてあれば、Face ID で入り直す（src/auth/faceId.ts）。
 // 確かめている間は restoring が true（その間は画面を出さずに待つ）。
 //
-// 使っているあいだにログインが切れたときも、Face ID で入り直せれば、その場で続けられる（reauthenticate）。
+// 使っているあいだにログインが切れたときも、その場で入り直して続けられる（reauthenticate）。Face ID で入り直せなければ、
+// 画面の上にシートを出して、パスワードで入り直してもらう（書きかけの画面は、そのまま残る。src/session/relogin.ts）。
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
@@ -14,19 +15,22 @@ import { forgetCachedApps } from '../myApps/myAppsCache';
 import { attendanceRemindersFor, forgetAttendanceReminders } from '../attendance/attendanceReminder';
 import { forgetServerLogin, type Session } from '../auth/login';
 import { forgetCognitoTokens, loadCognitoStorage } from '../auth/cognitoStorage';
-import { faceIdFailureMessage, loginWithFaceId } from '../auth/faceId';
+import { loginWithFaceId, type Biometry } from '../auth/faceId';
 import { forgetPayslipPassword } from '../auth/payslipPassword';
 import { clearSavedSession, restoreSession, saveSession } from '../auth/savedSession';
 import { lockPayslips } from '../payslip/payslipSource';
 import { discardOld } from '../platform/files';
+import { reloginBiometry, reloginWithBiometrics, type Reauth } from './relogin';
+
+export type { Reauth } from './relogin';
 
 /**
- * 入り直した結果:
- *   ok      … 入り直せた（そのまま続ける）
- *   offline … つながらなかった（ログインのまま。電波のよい所でもう一度）
- *   failed  … 入り直せない（Face ID を使っていない・やめた・鍵が使えない・別の人の鍵）。message を出して、ログイン画面へ
+ * 入り直しのシート（src/components/ReloginSheet.tsx）に出すもの。
+ * message は、Face ID で入り直せなかった理由（やめた・使っていないときは null）。biometry は、シートから Face ID で入り直せるなら、その名前
  */
-export type Reauth = { status: 'ok' } | { status: 'offline' } | { status: 'failed'; message: string };
+export type ReloginRequest = { message: string | null; biometry: Biometry | null };
+/** シートの終わり方: ok 入り直せた / cancel 入り直さずに閉じた / signOut ログアウトする */
+export type ReloginOutcome = 'ok' | 'cancel' | 'signOut';
 
 type SessionContextValue = {
   session: Session | null;
@@ -38,9 +42,14 @@ type SessionContextValue = {
    */
   signOut: (options?: { byUser?: boolean }) => void;
   /**
-   * ログインが切れたときに、いまの人の Face ID で入り直す。いくつもの画面が同時に気づいても、Face ID は1回だけ出す
+   * ログインが切れたときに、いまの人で入り直す。まず Face ID で。入り直せなければ、シートを出して、決まるまで待つ。
+   * いくつもの画面が同時に気づいても、Face ID もシートも1回だけ出す
    */
   reauthenticate: () => Promise<Reauth>;
+  /** 入り直しのシートに出すもの（入り直しを待っていなければ null） */
+  relogin: ReloginRequest | null;
+  /** 入り直しのシートが閉じ終えたら呼ぶ（閉じ終える前に、待っていた画面が確かめ〔Alert〕を出すと、iPhone が捨てる。src/platform/modal.ts） */
+  finishRelogin: (outcome: ReloginOutcome) => void;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -48,6 +57,9 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [restoring, setRestoring] = useState(true);
+  const [relogin, setRelogin] = useState<ReloginRequest | null>(null);
+  // 入り直しのシートの答えを待っている約束（シートを出していなければ null）
+  const reloginDone = useRef<((result: Reauth) => void) | null>(null);
 
   // いまの人（reauthenticate が、その人の鍵でだけ入り直すため）
   const sessionRef = useRef(session);
@@ -128,33 +140,56 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     rememberDemo(false); // 審査用のデモの印も消す
     setSession(null);
     clearSavedSession();
+    // 入り直しのシートを出していたら、閉じて、待っていた画面に「ログアウトした」と返す
+    const done = reloginDone.current;
+    reloginDone.current = null;
+    setRelogin(null);
+    done?.('signedOut');
   }, []);
 
   const reauthenticating = useRef<Promise<Reauth> | null>(null);
   const reauthenticate = useCallback(() => {
+    const current = sessionRef.current;
     // 審査用のデモは、ログインが切れない（サーバーにつないでいない）
-    if (isDemoSession(sessionRef.current)) return Promise.resolve<Reauth>({ status: 'ok' });
+    if (isDemoSession(current)) return Promise.resolve<Reauth>('ok');
+    if (!current) return Promise.resolve<Reauth>('signedOut');
     if (!reauthenticating.current) {
-      // いまの人の鍵でだけ入り直す（別の人の鍵で入ると、画面の人とサーバーにログインした人が食い違う）
-      reauthenticating.current = loginWithFaceId(null, sessionRef.current?.username ?? null)
-        .then((result): Reauth => {
-          // つながらなかっただけなら、ログインのまま（電波のよい所でもう一度。ログアウトさせない）
-          if (!result.ok) {
-            return result.reason === 'offline' ? { status: 'offline' } : { status: 'failed', message: faceIdFailureMessage(result) };
-          }
-          return { status: 'ok' };
-        })
-        .finally(() => {
-          reauthenticating.current = null;
+      reauthenticating.current = (async (): Promise<Reauth> => {
+        // まず Face ID で。いまの人の鍵でだけ入り直す（別の人の鍵で入ると、画面の人とサーバーにログインした人が食い違う）
+        const first = await reloginWithBiometrics(current.username);
+        if (first.ok) return 'ok';
+        // つながらなかっただけなら、ログインのまま（電波のよい所でもう一度。ログアウトさせない）
+        if (first.offline) return 'offline';
+        // Face ID を使っていない・やめた・鍵が使えない: 画面の上にシートを出して、パスワードで入り直してもらう（決まるまで待つ）
+        const biometry = await reloginBiometry(current.username);
+        return new Promise<Reauth>((resolve) => {
+          reloginDone.current = resolve;
+          setRelogin({ message: first.message, biometry });
         });
+      })().finally(() => {
+        reauthenticating.current = null;
+      });
     }
     return reauthenticating.current;
   }, []);
 
+  const finishRelogin = useCallback(
+    (outcome: ReloginOutcome) => {
+      const done = reloginDone.current;
+      if (!done) return; // もう答えた（ログアウトしたなど）
+      reloginDone.current = null;
+      setRelogin(null);
+      // シートのログアウトは、ログインが切れて戻るのと同じ扱い（覚えさせた明細のパスワードは消さない）
+      if (outcome === 'signOut') signOut();
+      done(outcome === 'ok' ? 'ok' : outcome === 'cancel' ? 'cancelled' : 'signedOut');
+    },
+    [signOut],
+  );
+
   // 中身が変わらない限り同じ値を渡す（使う側の再描画や useEffect の空回りを防ぐ）
   const value = useMemo(
-    () => ({ session, restoring, signIn, signOut, reauthenticate }),
-    [session, restoring, signIn, signOut, reauthenticate],
+    () => ({ session, restoring, signIn, signOut, reauthenticate, relogin, finishRelogin }),
+    [session, restoring, signIn, signOut, reauthenticate, relogin, finishRelogin],
   );
   return <SessionContext value={value}>{children}</SessionContext>;
 }

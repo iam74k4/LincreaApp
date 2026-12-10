@@ -13,12 +13,13 @@ import {
 } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
 
-import { describeError, NetworkError, SessionExpiredError } from '../server/http';
+import { describeError, SessionExpiredError } from '../server/http';
 import { fetchMyApps } from '../myApps/myAppsSource';
 import type { MyApp } from '../models/myApp';
 import { logout } from '../auth/login';
 import { versionLabel } from '../core/appVersion';
 import { MyAppRow } from '../components/MyAppRow';
+import { useWithSession } from '../components/ui/useServerData';
 import { Icon } from '../platform/icons';
 import { appOrder, displayName, knownApp } from '../myApps/knownApps';
 import { useSession } from '../session/SessionContext';
@@ -42,7 +43,8 @@ function isDoubleTap(last: { current: number }): boolean {
 }
 
 export function MyAppsScreen() {
-  const { session, signOut, reauthenticate } = useSession();
+  const { session, signOut } = useSession();
+  const withSession = useWithSession();
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]); // ライト / ダークが切り替わったら作り直す
 
@@ -79,14 +81,11 @@ export function MyAppsScreen() {
         fromCache.current = false;
         setApps(null);
       }
-      if (e instanceof SessionExpiredError) {
-        Alert.alert('ログインが切れました', e.message);
-        signOut(); // 守り役がログイン画面へ戻す
-        return;
-      }
+      // ログインが切れて入り直さずにログアウトした（守り役がログイン画面へ戻す）
+      if (e instanceof SessionExpiredError) return;
       setError(describeError(e));
     },
-    [signOut],
+    [],
   );
 
   // サーバーに聞き直して、一覧を入れ替える。読み込み中は、いま出ている一覧をそのまま見せておく。
@@ -100,19 +99,8 @@ export function MyAppsScreen() {
     if (loading.current) return loading.current;
     const run = (async () => {
       try {
-        let result: MyApp[];
-        try {
-          result = demo ? DEMO_APPS : await fetchMyApps();
-        } catch (e) {
-          // ログインが切れていても、Face ID で入り直せたら、もう一度読む。
-          // 入り直すときにつながらなかっただけなら、ログアウトさせずに「つながりません」を出す
-          if (!(e instanceof SessionExpiredError)) throw e;
-          const again = await reauthenticate();
-          if (again.status === 'offline') throw new NetworkError();
-          // 入り直せなかった: その理由を出して、ログイン画面へ（handleError）
-          if (again.status === 'failed') throw new SessionExpiredError(again.message);
-          result = await fetchMyApps();
-        }
+        // ログインが切れていたら、その場で入り直して、もう一度読む（入り直すときにつながらなかっただけなら、「つながりません」を出す）
+        const result: MyApp[] = demo ? DEMO_APPS : await withSession(fetchMyApps);
         if (focusedRef.current) {
           fresh.current = true;
           fromCache.current = false;
@@ -128,7 +116,7 @@ export function MyAppsScreen() {
     });
     loading.current = run;
     return run;
-  }, [handleError, reauthenticate, username, demo]);
+  }, [handleError, withSession, username, demo]);
 
   // この画面が前に出るたびに読み直す。
   //   - 最初に開いたとき
@@ -187,7 +175,7 @@ export function MyAppsScreen() {
   const openApp = (app: MyApp) => {
     if (isDoubleTap(lastOpenAt)) return;
     if (!app.isAvailable) {
-      Alert.alert('起動できません', 'このアプリは稼働していないため起動できません。');
+      Alert.alert('起動できません', 'このアプリはいま止まっています。');
       return;
     }
     const route = knownApp(app.logicName)?.route;
