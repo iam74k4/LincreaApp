@@ -647,14 +647,28 @@ const Wheel = memo(function Wheel({
     [rows, scrollY, c.text],
   );
 
+  // 指が触れているあいだ（合わせ直さない）
+  const dragging = useRef(false);
+  // 自分で動かした（scrollTo）あとの「止まった」の知らせ（onMomentumScrollEnd）を、一度だけ聞き流す。
+  // React Native は scrollTo で動かし終えたとき（途中で止められたときも）にもこの知らせを出すので、
+  // そこでまた合わせ直すと、合わせ直しが前の合わせ直しを途中で止めて、また知らせが来る、の輪になり、
+  // 行の途中で止まったまま、指で回しても動かなくなる
+  const moved = useRef(false);
   const settle = (y: number) => {
+    if (dragging.current) return;
     const i = Math.round(y / DIAL_ROW);
     const k = ((i % n) + n) % n;
     const centered = mid * n + k;
     // 真ん中の写しへ戻す。Android は 1 行（44）がちょうどの画素にならず、遠い行ほど止まる所が半行ずれるので、
     // 同じ行でも、ずれていれば行にぴったり合わせ直す
-    if (centered !== i) ref.current?.scrollTo({ y: centered * DIAL_ROW, animated: false });
-    else if (Math.abs(y - i * DIAL_ROW) > 0.5) ref.current?.scrollTo({ y: i * DIAL_ROW, animated: true });
+    if (centered !== i) {
+      moved.current = true;
+      ref.current?.scrollTo({ y: centered * DIAL_ROW + (y - i * DIAL_ROW), animated: false });
+    }
+    if (Math.abs(y - i * DIAL_ROW) > 0.5) {
+      moved.current = true;
+      ref.current?.scrollTo({ y: centered * DIAL_ROW, animated: true });
+    }
     at.current = centered;
   };
   // 止まる前に続けてはじくと、止まったときの戻し（settle）が来ないまま進み、並びの端に着いて回らなくなる。
@@ -696,9 +710,19 @@ const Wheel = memo(function Wheel({
         contentContainerStyle={{ paddingVertical: ((DIAL_SHOWN - 1) / 2) * DIAL_ROW }}
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
-        onScrollBeginDrag={(e) => recenter(e.nativeEvent.contentOffset.y)}
-        onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
+        onScrollBeginDrag={(e) => {
+          dragging.current = true;
+          recenter(e.nativeEvent.contentOffset.y);
+        }}
+        onMomentumScrollEnd={(e) => {
+          if (moved.current) {
+            moved.current = false;
+            return;
+          }
+          settle(e.nativeEvent.contentOffset.y);
+        }}
         onScrollEndDrag={(e) => {
+          dragging.current = false;
           // はじかずに指を離したとき（惰性がない）は、ここで止まる
           if (!e.nativeEvent.velocity?.y) settle(e.nativeEvent.contentOffset.y);
         }}
