@@ -1,6 +1,7 @@
 // 勤怠 TiMS の勤務表（月。下のタブの最初）。日を押すと日の登録へ。月の集計・お知らせと、勤務表の申請。申請・承認・休暇の残りは、下のタブの「申請」「承認」から。
 // empNo を渡すと、承認する人として、その人の勤務表を読むだけで見る（承認はこの画面の下のボタン。applyNo があるとき）。
 // 自分の勤務表では、登録した日の行を左へスワイプして「削除」すると、その日の登録を消せる（未登録に戻る。日の登録の画面の「削除」と同じ）。
+// 自分の勤務表では「まとめて残業申請」で、残業の申請が要る日（要申請）をいくつか選び、まとめて残業申請の画面へ進める（src/screens/tims/OverApplyScreen.tsx）。
 // 自分の勤務表では「まとめてコピー」で、コピー元の日を 1 つ選び、コピー先の日（登録済みの日は上書き）をいくつか選んで、まとめて登録できる。
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -45,6 +46,9 @@ function toneColor(tone: DayTone, c: Colors): string {
 /** まとめてコピーときの選び途中（from が null のあいだは、コピー元を選んでいる） */
 type Paste = { from: string | null; picked: string[] };
 
+/** 選んでいるあいだの 1 行の印（source: コピー元、picking: 行の左に選んだかの丸を出す、checked: 選んだ） */
+type Select = { source: boolean; picking: boolean; checked: boolean };
+
 /** 'YYYY-MM-DD' → 「12/08(火)」 */
 const shortDate = (date: string) => dateLabel(date).slice(5);
 
@@ -57,14 +61,18 @@ export function AttendanceScreen({ month: initialMonth, onMonthChange, empNo, ap
   const [ownMonth, setOwnMonth] = useState(initialMonth && /^\d{4}-\d{2}$/.test(initialMonth) ? initialMonth : today.slice(0, 7));
   const month = onMonthChange && initialMonth ? initialMonth : ownMonth;
   const [paste, setPaste] = useState<Paste | null>(null);
-  // 月が変わったら、まとめてコピーはやめる（工数のタブで月を変えたときも。前の月の日を選んだまま登録しないように）
+  // まとめて残業申請で選んだ日（null のときは選んでいない）
+  const [over, setOver] = useState<string[] | null>(null);
+  // 月が変わったら、まとめてコピーとまとめて残業申請はやめる（工数のタブで月を変えたときも。前の月の日を選んだまま登録しないように）
   const [pasteMonth, setPasteMonth] = useState(month);
   if (pasteMonth !== month) {
     setPasteMonth(month);
     setPaste(null);
+    setOver(null);
   }
   const setMonth = (m: string) => {
     setPaste(null);
+    setOver(null);
     if (onMonthChange) onMonthChange(m);
     else setOwnMonth(m);
   };
@@ -93,10 +101,23 @@ export function AttendanceScreen({ month: initialMonth, onMonthChange, empNo, ap
       refreshing={state.refreshing}
       onRefresh={state.refresh}
       onTouchStart={swipe.onTouchStart}
-      footer={paste && loaded ? <PasteBar paste={paste} data={loaded.data} viewer={loaded.viewer} today={today} onCancel={() => setPaste(null)} onDone={() => {
+      footer={
+        paste && loaded ? (
+          <PasteBar
+            paste={paste}
+            data={loaded.data}
+            viewer={loaded.viewer}
+            today={today}
+            onCancel={() => setPaste(null)}
+            onDone={() => {
               setPaste(null);
               state.reload();
-            }} /> : undefined}
+            }}
+          />
+        ) : over && loaded ? (
+          <OverBar picked={over} onCancel={() => setOver(null)} onNext={() => setOver(null)} />
+        ) : undefined
+      }
     >
       {/* 月の切り替えは、読み込み中も出しておく（読み終わるまで、‹ › が消えないように） */}
       <MonthBar month={month} setMonth={setMonth} status={loaded ? loaded.data.summary.status || '未申請' : null} />
@@ -111,6 +132,8 @@ export function AttendanceScreen({ month: initialMonth, onMonthChange, empNo, ap
               onChanged={state.reload}
               paste={paste}
               setPaste={setPaste}
+              over={over}
+              setOver={setOver}
             />
           )}
         </Loaded>
@@ -127,6 +150,8 @@ function MonthBody({
   onChanged,
   paste,
   setPaste,
+  over,
+  setOver,
 }: {
   me: TimsPerson;
   data: AttendanceMonth;
@@ -135,6 +160,8 @@ function MonthBody({
   onChanged: () => void;
   paste: Paste | null;
   setPaste: (p: Paste | null) => void;
+  over: string[] | null;
+  setOver: (o: string[] | null) => void;
 }) {
   const c = useColors();
   const { session } = useSession();
@@ -149,6 +176,9 @@ function MonthBody({
   const unregistered = data.days.filter((d) => d.date <= today && d.label.includes('未登録')).length;
   // まとめて写せるのは、自分の、まだ申請していない月だけ。コピー元かコピー先になる日がなければ出さない
   const canPaste = isSelf && !data.readOnly && data.days.some(canCopyFrom) && data.days.some((d) => canPasteTo(d, ''));
+  // まとめて残業申請は、自分の、まだ申請していない月に、残業の申請が要る日があるときだけ
+  const overDays = isSelf && !data.readOnly ? data.days.filter((d) => d.overApplyMissing).map((d) => d.date) : [];
+  const choosing = paste !== null || over !== null;
 
   const submit = async (first: { empNo: string; name: string }, second: { empNo: string; name: string } | null) => {
     let result: { applyNo: number; mailed: boolean } | null = null;
@@ -177,7 +207,7 @@ function MonthBody({
 
   // 左へスワイプして消せる日: 自分の、まだ申請していない月の、登録した日（日の登録の画面で「削除」が出る日と同じ）。まとめてコピーのあいだは消さない
   const deletable = (d: CalendarDay) =>
-    isSelf && !data.readOnly && !paste && d.registered && d.openable && !(data.person.useStartDate && d.date < data.person.useStartDate);
+    isSelf && !data.readOnly && !choosing && d.registered && d.openable && !(data.person.useStartDate && d.date < data.person.useStartDate);
   const removeDay = async (d: CalendarDay) => {
     if (busy) return;
     if (!(await confirm('勤怠実績登録', `${dateLabel(d.date)} の登録を削除します。よろしいですか？`, '削除', true))) return;
@@ -185,8 +215,20 @@ function MonthBody({
     if (ok) onChanged();
   };
 
+  /** 選んでいるあいだの行の印（まとめてコピー・まとめて残業申請） */
+  const selectOf = (d: CalendarDay): Select | null =>
+    paste
+      ? { source: paste.from === d.date, picking: paste.from !== null, checked: paste.picked.includes(d.date) }
+      : over
+        ? { source: false, picking: true, checked: over.includes(d.date) }
+        : null;
+
   /** 日の行を押したとき: ふだんはその日を開く。まとめてコピーあいだは、コピー元を決めるか、コピー先を選ぶ・外す */
   const pressOf = (d: CalendarDay): (() => void) | undefined => {
+    if (over) {
+      if (!d.overApplyMissing) return undefined;
+      return () => setOver(over.includes(d.date) ? over.filter((x) => x !== d.date) : [...over, d.date].sort());
+    }
     if (paste) {
       if (paste.from === null) return canCopyFrom(d) ? () => setPaste({ from: d.date, picked: [] }) : undefined;
       // コピー元をもう一度押したら、コピー元を選び直す
@@ -220,27 +262,36 @@ function MonthBody({
       <Section
         title="日ごと"
         trailing={
-          canPaste && !paste ? (
-            <Pressable onPress={() => setPaste({ from: null, picked: [] })} accessibilityRole="button" hitSlop={10}>
-              <Text style={[styles.headAction, { color: c.accent }]}>まとめてコピー</Text>
-            </Pressable>
+          !choosing && (overDays.length > 0 || canPaste) ? (
+            <View style={styles.headActions}>
+              {overDays.length > 0 ? (
+                <Pressable onPress={() => setOver(overDays)} accessibilityRole="button" hitSlop={10}>
+                  <Text style={[styles.headAction, { color: c.accent }]}>まとめて残業申請</Text>
+                </Pressable>
+              ) : null}
+              {canPaste ? (
+                <Pressable onPress={() => setPaste({ from: null, picked: [] })} accessibilityRole="button" hitSlop={10}>
+                  <Text style={[styles.headAction, { color: c.accent }]}>まとめてコピー</Text>
+                </Pressable>
+              ) : null}
+            </View>
           ) : undefined
         }
       >
         {data.days.map((d, i) =>
           deletable(d) ? (
             <SwipeToDelete key={d.date} label={`${shortDate(d.date)} の登録を削除`} onDelete={() => void removeDay(d)} first={i === 0} keep>
-              <DayRow day={d} today={today} first onPress={pressOf(d)} paste={paste} />
+              <DayRow day={d} today={today} first onPress={pressOf(d)} select={selectOf(d)} />
             </SwipeToDelete>
           ) : (
-            <DayRow key={d.date} day={d} today={today} first={i === 0} onPress={pressOf(d)} paste={paste} />
+            <DayRow key={d.date} day={d} today={today} first={i === 0} onPress={pressOf(d)} select={selectOf(d)} />
           ),
         )}
       </Section>
 
       {isSelf ? (
         <>
-          {data.canApply && !paste ? <Button title="勤務表を申請する" onPress={() => setSheet(true)} busy={busy} /> : null}
+          {data.canApply && !choosing ? <Button title="勤務表を申請する" onPress={() => setSheet(true)} busy={busy} /> : null}
           <ApproverSheet visible={sheet} applicant={data.person} viewer={me} date={`${month}-01`} forMonth busy={busy} onSubmit={submit} onClose={() => setSheet(false)} />
         </>
       ) : null}
@@ -273,7 +324,7 @@ function Total({ label, value, tint, spoken }: { label: string; value: string; t
  * 日の行: 日付・出勤〜退勤・右に状態（通常は実働、残業・休暇・未登録）。休日は低く控えめに、今日は地を青く。
  * まとめてコピーあいだは、選べない行を薄くし、コピー先の行の左に選んだかの丸を出す
  */
-function DayRow({ day, today, first, onPress, paste }: { day: CalendarDay; today: string; first: boolean; onPress?: () => void; paste: Paste | null }) {
+function DayRow({ day, today, first, onPress, select }: { day: CalendarDay; today: string; first: boolean; onPress?: () => void; select: Select | null }) {
   const c = useColors();
   const label = shortDate(day.date);
   const { time, value } = dayRowText(day);
@@ -288,10 +339,10 @@ function DayRow({ day, today, first, onPress, paste }: { day: CalendarDay; today
   const isToday = day.date === today;
   // 登録のない休日は、低く控えめな行にする（働く日を見つけやすく）
   const quiet = (day.offDay || day.spOffDay) && !day.registered && day.tone !== 'none';
-  const source = paste?.from === day.date;
-  const picking = paste !== null && paste.from !== null;
-  const checked = picking && paste.picked.includes(day.date);
-  const dimmed = paste !== null && !onPress && !source;
+  const source = select?.source ?? false;
+  const picking = select?.picking ?? false;
+  const checked = picking && (select?.checked ?? false);
+  const dimmed = select !== null && !onPress && !source;
   const spoken = [
     label,
     isToday ? '今日' : '',
@@ -342,12 +393,12 @@ function DayRow({ day, today, first, onPress, paste }: { day: CalendarDay; today
           {day.overApplyMissing && !source ? <Text style={[styles.dayWarn, { color: c.developing.text }]}>要申請</Text> : null}
         </View>
       )}
-      {onPress && !paste && !quiet ? <Icon name="chevron-forward" size={13} weight="semibold" tintColor={c.textSecondary} /> : null}
+      {onPress && !select && !quiet ? <Icon name="chevron-forward" size={13} weight="semibold" tintColor={c.textSecondary} /> : null}
     </View>
   );
   if (!onPress) {
     return (
-      <View accessible accessibilityLabel={spoken} accessibilityState={paste ? { disabled: !source } : undefined}>
+      <View accessible accessibilityLabel={spoken} accessibilityState={select ? { disabled: !source } : undefined}>
         {body}
       </View>
     );
@@ -363,6 +414,32 @@ function DayRow({ day, today, first, onPress, paste }: { day: CalendarDay; today
     >
       {body}
     </Pressable>
+  );
+}
+
+/** まとめて残業申請で日を選んでいるあいだ、画面の下に出す帯: やめる・選んだ日でまとめて残業申請の画面へ進む */
+function OverBar({ picked, onCancel, onNext }: { picked: string[]; onCancel: () => void; onNext: () => void }) {
+  const c = useColors();
+  const count = picked.length;
+  return (
+    <View style={styles.pasteBar}>
+      <Text style={[styles.pasteText, { color: c.text, backgroundColor: c.card, borderColor: c.separator }]} accessibilityLiveRegion="polite">
+        申請する日を選択
+      </Text>
+      <View style={styles.pasteButtons}>
+        <Button title="やめる" kind="secondary" onPress={onCancel} />
+        <View style={styles.grow}>
+          <Button
+            title={count > 0 ? `${count}日を申請` : '申請'}
+            disabled={count === 0}
+            onPress={() => {
+              router.push({ pathname: '/tims/apply/over', params: { dates: picked.join(',') } });
+              onNext();
+            }}
+          />
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -419,6 +496,8 @@ const styles = StyleSheet.create({
   totalValue: { fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
   totalsNote: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
   headAction: { fontSize: 15, fontWeight: '600' },
+  // 文字を大きくして 1 行に入らないときは、折り返して右に寄せる
+  headActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: 16, rowGap: 4, flexShrink: 1 },
   dayRow: { minHeight: 50, paddingLeft: 16, paddingRight: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 },
   quietRow: { minHeight: 34, paddingLeft: 16, paddingRight: 12, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 10 },
   dimmed: { opacity: 0.35 },
