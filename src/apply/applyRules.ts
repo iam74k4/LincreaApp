@@ -1,8 +1,9 @@
 // 勤怠の申請・承認の決まり（サーバーに聞かない部分）。今のページ（L_Tims の frmApply・frmApply_*）と同じ文言と順。
 // ページの誤りを直した所は、その場所に書いた（private/specs/tims-apply.md 14 節の番号）。
 import type { Approver } from '../models/employee';
-import type { ApplyChange, ApplyStatus, Stamp, WorkApply } from '../models/attendance';
+import type { ApplyChange, ApplyStatus, DayRecord, Stamp, WorkApply } from '../models/attendance';
 import { slash } from '../core/calendar';
+import { workMinutesOf } from '../attendance/timsRules';
 
 /** 承認・却下で書く物（理由は呼ぶ側が足す） */
 export type ApprovalStep = Omit<ApplyChange, 'comment'>;
@@ -94,6 +95,35 @@ export function overlapMessage(draft: ApplyDraft, hits: readonly WorkApply[]): s
       }
       return `既に${from}に${first.kind}${hits.length > 1 ? `（他${hits.length - 1}件）` : ''}申請済みのため、申請できません。`;
   }
+}
+
+/**
+ * まとめて残業申請で、日ごとに初めに入れておく時刻。残業は、その日に働いた時間のうち所定（勤務 − 残業の分）を超えた分なので、
+ * 出勤から休憩・時間単位の休暇を除いて数え、所定に届いた時刻から退勤までにする（早出の日・休憩を挟む日も、記録のとおりに数える）。
+ * 届いた時刻が休憩の中や始まりなら、休憩の終わりからにする。数えても届かない（記録の数が合わない）日は null（画面で入れてもらう）
+ */
+export function overtimeSpan(
+  record: Pick<DayRecord, 'start' | 'end' | 'breaks' | 'leave1Span' | 'leave2Span' | 'workMinutes' | 'overMinutes'>,
+): { tmFrom: number; tmTo: number } | null {
+  const { start, end, overMinutes } = record;
+  if (overMinutes <= 0 || end <= start) return null;
+  const base = record.workMinutes - overMinutes;
+  const spans = [...record.breaks, record.leave1Span, record.leave2Span].filter((s) => s.to > s.from);
+  for (let t = start; t < end; t++) {
+    if (workMinutesOf(start, t, spans) < base) continue;
+    let from = t;
+    for (let moved = true; moved; ) {
+      moved = false;
+      for (const s of spans) {
+        if (s.from <= from && from < s.to) {
+          from = s.to;
+          moved = true;
+        }
+      }
+    }
+    return from < end ? { tmFrom: from, tmTo: end } : null;
+  }
+  return null;
 }
 
 /** 'H:MM' */

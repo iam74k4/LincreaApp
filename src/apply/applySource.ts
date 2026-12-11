@@ -49,6 +49,7 @@ import {
   type MailFacts,
 } from './applyRules';
 import { dashed, slash } from '../core/calendar';
+import { describeError, NetworkError, SessionExpiredError } from '../server/http';
 
 /** 申請を止める誤り（画面にそのまま出す文） */
 export class ApplyError extends Error {}
@@ -164,6 +165,47 @@ export async function submitApply(session: Session, person: TimsPerson, draft: A
   });
 }
 
+/** まとめて残業申請の 1 日分 */
+export type OverDay = { date: string; tmFrom: number; tmTo: number };
+
+/**
+ * まとめて残業申請の 1 日分の結果（error は出せなかった理由。出せた日は null）。
+ * unsure は、つながりが切れて答えが分からなかった日（サーバーには届いて、申請できていることがある）
+ */
+export type OverResult = { date: string; error: string | null; unsure?: boolean };
+
+/**
+ * 残業申請をまとめて出す（勤務表の「まとめて残業申請」）。1 日を 1 件の申請として、日の順に submitApply を呼ぶ
+ * （ページで 1 日ずつ出すのと同じ確かめを通り、承認者には日ごとに依頼のメールが届く）。理由・備考・承認者は全部の日で同じ。
+ * 出せなかった日は理由を results に残して次の日へ進む（出せた日は出したまま）。
+ * ログインが切れた（SessionExpiredError）ときは、そこで止めて投げ直す。results は呼ぶ側が持つ配列で、止まったときもそれまでの結果が残る。
+ * 画面は全体を 1 回だけ withSession（useWrite の run）で包む: 入り直したら同じ results でもう一度呼ばれ、results にある日は飛ばして続きから出す
+ * （出した日を出し直さない。入り直しをやめたら、残りの日は出さずに終わる）
+ */
+export async function submitOverApplies(
+  session: Session,
+  person: TimsPerson,
+  kind: string,
+  days: readonly OverDay[],
+  text: { reason: string; remarks: string },
+  first: Approver,
+  second: Approver | null,
+  results: OverResult[] = [],
+): Promise<OverResult[]> {
+  for (const d of days) {
+    if (results.some((r) => r.date === d.date)) continue;
+    const draft: ApplyDraft = { form: 'frmApply_zangyo', kind, from: d.date, to: d.date, transferDate: '', tmFrom: d.tmFrom, tmTo: d.tmTo, ...text };
+    try {
+      await submitApply(session, person, draft, first, second);
+      results.push({ date: d.date, error: null });
+    } catch (e) {
+      if (e instanceof SessionExpiredError) throw e;
+      const error = describeError(e);
+      results.push({ date: d.date, error, unsure: error === new NetworkError().message });
+    }
+  }
+  return results;
+}
 
 /**
  * 先に送っておく読み取り。互いに関係ない読み取りを並べて送り、結果はページと同じ順に確かめる（待ちは一番長い物の分だけ）。
