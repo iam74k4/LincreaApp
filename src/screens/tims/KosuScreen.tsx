@@ -72,7 +72,7 @@ function ByProject({ work, projects, colorOf }: { work: MonthWork; projects: Pro
   return (
     <>
       <Section>
-        <View style={styles.summary} accessible accessibilityLabel={`工数の合計 ${time(totals.minutes)}、${projects.length}件のプロジェクト。${balanceText(totals)}`}>
+        <View style={styles.summary} accessible accessibilityLabel={`工数の合計 ${time(totals.minutes)}、${projects.length}件のプロジェクト。${balanceText(totals)}`.replace(/。$/, '')}>
           <View style={styles.summaryHead}>
             <Text style={[styles.summaryTotal, { color: c.text }]}>{time(totals.minutes)}</Text>
             <Text style={[styles.summaryCount, { color: c.textSecondary }]}>{`${projects.length}件のプロジェクト`}</Text>
@@ -159,19 +159,20 @@ function ByDay({ work, colorOf }: { work: MonthWork; colorOf: Map<string, string
   );
 }
 
-/** 工数の合計と、勤務時間の合計が合っているか */
+/** 工数の合計が、勤務時間の合計と合わないときだけ、差を出す（合っていれば何も出さない） */
 function Balance({ totals, c }: { totals: { minutes: number; work: number }; c: Colors }) {
-  const ok = totals.minutes === totals.work;
+  const text = balanceText(totals);
+  if (!text) return null;
   return (
     <View style={styles.balance}>
-      {ok ? <Icon name="check" size={12} weight="bold" tintColor={c.available.text} /> : null}
-      <Text style={[styles.balanceText, { color: ok ? c.available.text : c.danger }]}>{balanceText(totals)}</Text>
+      <Text style={[styles.balanceText, { color: c.danger }]}>{text}</Text>
     </View>
   );
 }
 
+/** 合計の差（合っていれば空） */
 function balanceText({ minutes, work }: { minutes: number; work: number }): string {
-  if (minutes === work) return '総労働と合っています';
+  if (minutes === work) return '';
   return `総労働 ${time(work)} より ${time(Math.abs(work - minutes))} ${minutes < work ? '少ない' : '多い'}`;
 }
 
