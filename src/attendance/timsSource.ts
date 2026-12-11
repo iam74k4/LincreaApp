@@ -403,8 +403,8 @@ async function manageCompDay(w: Writer, empNo: string, date: string, d: DayDraft
   await removeCompDay(w, empNo, date);
 }
 
-/** 日を消す（ページの btnDel_onClick L10900-10958） */
-export async function deleteDay(session: Session, form: DayForm, now: Date = new Date()): Promise<void> {
+/** 日を消す（ページの btnDel_onClick L10900-10958）。日の登録の画面のほか、勤務表の行を左へスワイプしたときも呼ぶ（人と日だけを使う） */
+export async function deleteDay(session: Session, form: Pick<DayForm, 'person' | 'date'>, now: Date = new Date()): Promise<void> {
   if (session.demo) return demo.deleteDemoDay(form.date);
   const { person, date } = form;
   const empNo = person.empNo;

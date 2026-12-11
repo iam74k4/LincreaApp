@@ -1,9 +1,10 @@
-// 左へスワイプして消せる行（休憩・工数）。依存を足さずに、React Native の PanResponder と Animated で書く。
+// 左へスワイプして消せる行（休憩・工数、勤務表の日）。依存を足さずに、React Native の PanResponder と Animated で書く。
 // 少し引くと、行の右に赤い「削除」が出る。高さは行の高さから上下 10 ずつ引いたもの（時刻の行の札と同じ余白）で、角の丸みは札と同じ 10。
 // 休憩の行では時刻の札と同じ 36 になり、何段もある工数の行では、かたまりの高さいっぱいになる。後ろはカードの地のまま。
 // 行の半分より先まで引いて離すと、そのまま消す。開いているときに行を触る、ほかの行を開く、画面のほかの所を触る（スクロールも）と閉じる。
 // 区切りの線は、動く行ではなくこの外枠に引く（行と一緒に線が動かないように。中の行には first を渡して線を引かせない）。
 // 読み上げでは、閉じていても「削除」のボタンを読める（スワイプできなくても消せる）。
+// keep の行（勤務表の日）は、消しても行が残る（未登録の行になる）ので、横へ流して詰めずに、閉じてから onDelete を呼ぶ（呼ぶ側が確かめてから消す）。
 import * as Haptics from 'expo-haptics';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Animated, LayoutAnimation, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -72,6 +73,7 @@ class SwipeState {
   group: SwipeGroupState | null = null;
   onDelete: () => void = () => undefined;
   enabled = true;
+  keep = false;
   readonly pan;
 
   constructor() {
@@ -100,10 +102,11 @@ class SwipeState {
   }
 
   /** 描くたびに変わる値を受け取る（手の動きの中で使う） */
-  update(group: SwipeGroupState | null, onDelete: () => void, enabled: boolean) {
+  update(group: SwipeGroupState | null, onDelete: () => void, enabled: boolean, keep: boolean) {
     this.group = group;
     this.onDelete = onDelete;
     this.enabled = enabled;
+    this.keep = keep;
   }
 
   measured(width: number) {
@@ -119,6 +122,11 @@ class SwipeState {
   }
 
   remove() {
+    if (this.keep) {
+      this.to(0);
+      this.onDelete();
+      return;
+    }
     this.base = 0;
     this.group?.closed(this);
     Animated.timing(this.x, { toValue: -this.width, duration: 160, useNativeDriver: true }).start(() => {
@@ -144,6 +152,7 @@ class SwipeState {
  * 左へスワイプして消せる行。
  * first はカードの最初の行（上に区切りの線を引かない）。
  * label は読み上げの「削除」のボタンの名前（例「休憩1 を削除」）。enabled が false なら、引けず「削除」も出さない。
+ * keep は、消しても行が残るとき（上の説明）。
  */
 export function SwipeToDelete({
   children,
@@ -151,17 +160,19 @@ export function SwipeToDelete({
   label,
   first,
   enabled = true,
+  keep = false,
 }: {
   children: ReactNode;
   onDelete: () => void;
   label: string;
   first?: boolean;
   enabled?: boolean;
+  keep?: boolean;
 }) {
   const c = useColors();
   const group = useContext(SwipeGroupContext);
   const [s] = useState(() => new SwipeState());
-  const sync = () => s.update(group, onDelete, enabled);
+  const sync = () => s.update(group, onDelete, enabled, keep);
 
   return (
     <View
