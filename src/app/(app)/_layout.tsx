@@ -16,7 +16,8 @@ export default function AppLayout() {
   }, [pathname]);
   const openTimesheet = useCallback(() => {
     const now = pathnameRef.current;
-    if (now === '/tims') return;
+    // 勤務表を開いているときは、勤務表のタブにする（ほかのタブを開いていても）
+    if (now === '/tims') return router.setParams({ tab: 'sheet' });
     if (now.startsWith('/tims/')) router.dismissTo('/tims');
     else router.push('/tims');
   }, []);

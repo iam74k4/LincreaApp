@@ -73,7 +73,33 @@ export function GlassButton({ onPress, disabled, accessibilityLabel, busy, style
   );
 }
 
+/**
+ * 浮かせる面（下のタブの板など）。ガラスが使えるときは色のない Liquid Glass、使えないときはカードの色の板に影と細い縁を付ける。
+ * 角の丸みと大きさは style で決める（中身は children）
+ */
+export function GlassSurface({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const c = useColors();
+  const glass = useGlass();
+  return glass ? (
+    <GlassView glassEffectStyle="regular" style={[styles.surface, style]}>
+      {children}
+    </GlassView>
+  ) : (
+    <View style={[styles.plainSurface, { backgroundColor: c.card, borderColor: c.separator }, style]}>{children}</View>
+  );
+}
+
 const styles = StyleSheet.create({
+  /** ガラスは角で切る（ふつうの板は切らない。切ると iPhone で影が消える） */
+  surface: { overflow: 'hidden' },
+  plainSurface: {
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
   body: {
     height: sizes.control,
     borderRadius: sizes.control / 2,

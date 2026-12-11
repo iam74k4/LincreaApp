@@ -42,6 +42,10 @@ const GLYPHS = {
   timer: { ios: 'timer', android: 'more_time' },
   'sun-beach': { ios: 'sun.max.fill', android: 'beach_access' },
   'document-add': { ios: 'doc.text.fill', android: 'post_add' },
+  calendar: { ios: 'calendar', android: 'calendar_month' },
+  briefcase: { ios: 'briefcase', android: 'work' },
+  'document-check': { ios: 'checkmark.rectangle.portrait', android: 'assignment_turned_in' },
+  'person-check': { ios: 'person.crop.circle.badge.checkmark', android: 'how_to_reg' },
 } as const satisfies Record<string, Glyph>;
 
 /** アイコンの名前（意味の名前。端末ごとの名前ではない） */

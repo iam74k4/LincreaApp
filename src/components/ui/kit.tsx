@@ -36,23 +36,31 @@ export function OnGlass({ children }: { children: ReactNode }) {
 }
 
 /**
+ * 画面の下に浮かせたタブ（src/components/ui/tabBar.tsx）が覆う高さ。タブの中の画面は、一覧の下をこの高さだけあけ、
+ * 下に固定するもの（footer）をタブの上に載せる。キーボードが出ているあいだは、タブはキーボードの陰になるので数えない
+ */
+export const BottomBarSpace = createContext(0);
+
+/**
  * 画面の下に固定するもの。ガラスが使えるときは、帯を透明にして一覧の上に浮かせる（一覧はボタンの下まで流れる）。
  * 使えないときは、いままでどおり地の色の帯に線を引いて、一覧の下に置く。onHeight は、一覧の下にあける高さ。
  * キーボードが出ているあいだは、キーボードの上に載せる（keyboard は、キーボードが画面の下を覆う高さ）。
  * 下の余白は、ホームバーをよけるためのものなので、キーボードの上では詰める
  */
-function FixedFooter({ children, onHeight, keyboard }: { children: ReactNode; onHeight: (height: number) => void; keyboard: number }) {
+function FixedFooter({ children, onHeight, keyboard, bar }: { children: ReactNode; onHeight: (height: number) => void; keyboard: number; bar: number }) {
   const c = useColors();
   const glass = useGlass();
+  // キーボードがなければ、下のタブの上に載せる（タブがホームバーをよけているので、下の余白は詰める）
+  const below = keyboard > 0 ? keyboard : bar;
   return (
     <View
       onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
       style={[
         styles.footer,
-        keyboard > 0 && styles.footerOnKeyboard,
+        below > 0 && styles.footerOnKeyboard,
         glass
-          ? [styles.footerFloat, { bottom: keyboard }]
-          : { marginBottom: keyboard, backgroundColor: c.background, borderTopColor: c.separator, borderTopWidth: StyleSheet.hairlineWidth },
+          ? [styles.footerFloat, { bottom: below }]
+          : { marginBottom: below, backgroundColor: c.background, borderTopColor: c.separator, borderTopWidth: StyleSheet.hairlineWidth },
       ]}
     >
       <OnGlass>{children}</OnGlass>
@@ -71,8 +79,11 @@ function FixedFooter({ children, onHeight, keyboard }: { children: ReactNode; on
 function useBottom(root: RefObject<ComponentRef<typeof View> | null>, footer: ReactNode, reveal: () => void) {
   const glass = useGlass();
   const keyboard = useKeyboardOverlap(root);
+  const bar = useContext(BottomBarSpace);
   const [height, setHeight] = useState(0);
   const space = glass && footer ? height : 0;
+  // 一覧の下をあける高さ: 浮かせた帯と、下のタブ（浮かせない帯は一覧の下にあり、タブの上に載るので、タブのぶんはあけない）
+  const under = keyboard === 0 ? space + (footer && !glass ? 0 : bar) : 0;
   const lift = keyboard > 0 && !(footer && !glass) ? keyboard + space : 0;
   const revealRef = useRef(reveal);
   useEffect(() => {
@@ -83,12 +94,13 @@ function useBottom(root: RefObject<ComponentRef<typeof View> | null>, footer: Re
   }, [keyboard, lift]);
   return {
     keyboard,
+    bar,
     setFooterHeight: setHeight,
     /** 一覧の枠 */
     frameStyle: [styles.fill, lift > 0 && { marginBottom: lift }],
     /** 一覧の中身の下（浮かせた帯の下まで流すときだけ、帯のぶんをあける） */
-    contentPadding: space > 0 && keyboard === 0 ? { paddingBottom: space + 16 } : undefined,
-    indicatorInsets: space > 0 && keyboard === 0 ? { bottom: space } : undefined,
+    contentPadding: under > 0 ? { paddingBottom: under + 16 } : undefined,
+    indicatorInsets: under > 0 ? { bottom: under } : undefined,
   };
 }
 
@@ -131,7 +143,7 @@ export function Screen({
         {children}
       </ScrollView>
       {footer ? (
-        <FixedFooter onHeight={bottom.setFooterHeight} keyboard={bottom.keyboard}>
+        <FixedFooter onHeight={bottom.setFooterHeight} keyboard={bottom.keyboard} bar={bottom.bar}>
           {footer}
         </FixedFooter>
       ) : null}
@@ -262,7 +274,7 @@ export function CardList<T>({
         refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} /> : undefined}
       />
       {footer ? (
-        <FixedFooter onHeight={bottom.setFooterHeight} keyboard={bottom.keyboard}>
+        <FixedFooter onHeight={bottom.setFooterHeight} keyboard={bottom.keyboard} bar={bottom.bar}>
           {footer}
         </FixedFooter>
       ) : null}

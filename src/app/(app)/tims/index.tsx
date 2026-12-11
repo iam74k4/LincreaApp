@@ -1,15 +1,10 @@
-// 勤怠 TiMS の最初の画面: 勤務表（month: 'YYYY-MM'。emp と applyNo は、承認する人が勤務表の申請を開いたとき）
-import { Stack, useLocalSearchParams } from 'expo-router';
+// 勤怠 TiMS: 下のタブ（tab: sheet 勤務表・kosu 工数・apply 申請・approval 承認。month: 'YYYY-MM'）。見出しはタブの側で決める。
+// ほかの人の勤務表（承認する人が開く）は member.tsx
+import { router, useLocalSearchParams } from 'expo-router';
 
-import { AttendanceScreen } from '../../../screens/tims/AttendanceScreen';
+import { timsTabOf, TimsTabs } from '../../../screens/tims/TimsTabs';
 
 export default function Route() {
-  const { month, emp, applyNo } = useLocalSearchParams<{ month?: string; emp?: string; applyNo?: string }>();
-  const no = Number(applyNo);
-  return (
-    <>
-      <Stack.Screen options={{ title: emp ? '勤務表の承認' : '勤務表' }} />
-      <AttendanceScreen month={month ? String(month) : undefined} empNo={emp ? String(emp) : undefined} applyNo={Number.isInteger(no) && no > 0 ? no : undefined} />
-    </>
-  );
+  const { month, tab } = useLocalSearchParams<{ month?: string; tab?: string }>();
+  return <TimsTabs tab={timsTabOf(tab ? String(tab) : undefined)} onTab={(t) => router.setParams({ tab: t })} month={month ? String(month) : undefined} />;
 }

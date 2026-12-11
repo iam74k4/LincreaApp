@@ -61,6 +61,12 @@ export type ProjectLine = {
   remark: string;
 };
 
+/** 日付つきの工数の1行（月の工数を、プロジェクトごと・日ごとにまとめる） */
+export type DatedProjectLine = ProjectLine & { date: string };
+
+/** 月の工数と、その月の日ごとの勤務時間（工数の画面。勤務時間と工数の合計が合っているかを見る） */
+export type MonthWork = { lines: DatedProjectLine[]; workByDate: Record<string, number> };
+
 /** 工数を付けたことのあるプロジェクト（プロジェクトを選ぶとき、最近使ったものを上に出す。date は使った最後の日） */
 export type UsedProject = { no: string; name: string; content: string; date: string };
 

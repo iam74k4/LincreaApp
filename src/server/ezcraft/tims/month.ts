@@ -1,6 +1,6 @@
 // 勤務表の月を読む（ページの frmAttendance の getWorkCalender と、トップのお知らせ）、休暇の残りを数えるための行を読む（leaveMan3）。
 // SQL はページと同じ表・同じ条件。読む本数を減らすため、並べて送る。計算は src/attendance/timsRules.ts。
-import type { DayRecord, MonthDayFill, MonthHead, MonthSummary, Stamp, TimsNotice, WorkApply } from '../../../models/attendance';
+import type { DatedProjectLine, DayRecord, MonthDayFill, MonthHead, MonthSummary, Stamp, TimsNotice, WorkApply } from '../../../models/attendance';
 import type { Approver } from '../../../models/employee';
 import { TIMS_TOP } from '../screens';
 import { getData, ShapeError, type RunScreen } from '../session/client';
@@ -19,6 +19,32 @@ export async function fetchMonthRecords(empNo: string, month: string, screen: Ru
     { screen, ...options },
   );
   return rows.flatMap((r) => toDayRecord(r) ?? []);
+}
+
+/** その月の工数（日付の順、同じ日は pk の順。ページの勤務表の「工数」タブの一覧と同じ表） */
+export async function fetchMonthLines(empNo: string, month: string, screen: RunScreen, options: ReadOptions = {}): Promise<DatedProjectLine[]> {
+  const { from, to } = monthRange(month);
+  const { rows } = await getData(
+    sql`select work_dt, proj_no, proj_nm, work_detail_id, work_detail, is_tw, remarks, work_tm from t_attd_work_details
+      where emp_no = ${empNo} and work_dt between ${from} and ${to} order by work_dt, pk`,
+    { screen, ...options },
+  );
+  return rows.flatMap((r) => {
+    const date = calendarDateOf(r.work_dt);
+    if (!date) return [];
+    return [
+      {
+        date,
+        projectNo: textOf(r.proj_no),
+        projectName: textOf(r.proj_nm),
+        contentId: textOf(r.work_detail_id),
+        contentName: textOf(r.work_detail),
+        telework: countOf(r.is_tw) > 0,
+        minutes: countOf(r.work_tm),
+        remark: textOf(r.remarks) === 'null' ? '' : textOf(r.remarks),
+      },
+    ];
+  });
 }
 
 /** その月にかかる申請（取消・却下を除く）と、振出の日がその月にある振休（ページの getWkApply・getWkApplyFurikyu） */

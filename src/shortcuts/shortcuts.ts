@@ -53,6 +53,6 @@ export const SHORTCUTS: Shortcut[] = [
     subtitle: 'ほかの申請・状況',
     icon: 'document-add',
     app: 'L_Tims',
-    route: '/tims/apply',
+    route: { pathname: '/tims', params: { tab: 'apply' } },
   },
 ];
