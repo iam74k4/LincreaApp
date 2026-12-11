@@ -2,8 +2,9 @@
 import { getData } from '../server/ezcraft/session/client';
 import { fetchOverlaps } from '../server/ezcraft/tims/apply';
 import { submitApplies, submitApply, submitOverApplies, type BulkResult } from '../apply/applySource';
-import { draftProblem, overtimeSpan, type ApplyDraft } from '../apply/applyRules';
+import { draftProblem, formLabel, LEAVE_APPLY_FORMS, overtimeSpan, type ApplyDraft } from '../apply/applyRules';
 import { loadDay, loadDayRecord } from '../attendance/timsSource';
+import { appliesOn } from '../attendance/timsRules';
 import * as demoApply from '../demo/demoApply';
 import { DEMO_TIMS_PERSON, demoMonth } from '../demo/demoAttendance';
 import { SessionExpiredError } from '../server/http';
@@ -171,6 +172,27 @@ describe('日の画面から残業申請へ', () => {
     const record = await loadDayRecord(demo, DEMO_TIMS_PERSON.empNo, day.date);
     expect(overtimeSpan(record!)).toEqual({ tmFrom: 1050, tmTo: 1080 });
     await submitApply(demo, DEMO_TIMS_PERSON, { form: 'frmApply_zangyo', kind: '残業', from: day.date, to: day.date, transferDate: '', tmFrom: 1050, tmTo: 1080, reason: '見本', remarks: '' }, { empNo: 'bs000002', name: '承認 者' }, null);
-    expect((await loadDay(demo, DEMO_TIMS_PERSON.empNo, day.date, today, viewer)).overToApply).toBe(0);
+    const after = await loadDay(demo, DEMO_TIMS_PERSON.empNo, day.date, today, viewer);
+    expect(after.overToApply).toBe(0);
+    // 出した残業申請は、日の画面の「申請」の欄に申請中で並ぶ
+    expect(form.dayApplies!.some((a) => a.kind === '残業')).toBe(false);
+    expect(after.dayApplies!.filter((a) => a.kind === '残業').map((a) => a.status)).toEqual(['申請中']);
+  });
+});
+
+describe('日の画面の申請の欄', () => {
+  test('その日にかかる申請だけを選ぶ（1 日の申請・期間の申請。終わりの日がない物は開始日だけ）', () => {
+    const applies = [
+      { no: 1, from: '2026-12-10', to: null },
+      { no: 2, from: '2026-12-09', to: '2026-12-11' },
+      { no: 3, from: '2026-12-11', to: '2026-12-12' },
+      { no: 4, from: '2026-12-08', to: '2026-12-09' },
+    ];
+    expect(appliesOn(applies, '2026-12-10').map((a) => a.no)).toEqual([1, 2]);
+    expect(appliesOn(applies, '2026-12-11').map((a) => a.no)).toEqual([2, 3]);
+    expect(appliesOn(applies, '2026-12-13')).toEqual([]);
+  });
+  test('休暇の欄から進める申請は、休暇を取る 4 種（有給・特別休暇・代休・振休）', () => {
+    expect(LEAVE_APPLY_FORMS.map(formLabel)).toEqual(['有給休暇申請', '特別休暇申請', '代休申請', '振休申請']);
   });
 });

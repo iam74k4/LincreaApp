@@ -5,16 +5,18 @@
 // 区切りの線は、動く行ではなくこの外枠に引く（行と一緒に線が動かないように。中の行には first を渡して線を引かせない）。
 // 読み上げでは、閉じていても「削除」のボタンを読める（スワイプできなくても消せる）。
 // keep の行（勤務表の日）は、消しても行が残る（未登録の行になる）ので、横へ流して詰めずに、閉じてから onDelete を呼ぶ（呼ぶ側が確かめてから消す）。
+// lead を渡すと、右へもスワイプでき、行の左に青い操作（勤務表の日の「申請」）が出る。押すか、行の半分より先まで引いて離すと、閉じてから呼ぶ。
+// 消せない行（enabled が false）でも、lead があれば右へは引ける。
 import * as Haptics from 'expo-haptics';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Animated, LayoutAnimation, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '../../core/theme';
 
-/** 「削除」の幅と、右の余白 */
+/** 「削除」「申請」の幅と、端の余白 */
 const BUTTON = 64;
 const EDGE = 16;
-/** 開いたときに行が左へ動く幅 */
+/** 開いたときに行が横へ動く幅 */
 const OPEN = BUTTON + EDGE;
 /** 札の上下の余白（時刻の行の上下の余白と同じ） */
 const INSET = 10;
@@ -72,7 +74,10 @@ class SwipeState {
   width = 0;
   group: SwipeGroupState | null = null;
   onDelete: () => void = () => undefined;
+  /** 左へ引いて消せるか */
   enabled = true;
+  /** 右へ引いたときの操作（なければ右へは引けない） */
+  onLead: (() => void) | null = null;
   keep = false;
   readonly pan;
 
@@ -80,16 +85,17 @@ class SwipeState {
     this.pan = PanResponder.create({
       // 開いているときは、行の中の欄を押させず、触れたら閉じる
       onStartShouldSetPanResponderCapture: () => this.base !== 0,
-      // 横にはっきり引いたときだけ受け取る（縦のスクロールや、欄を押すのは邪魔しない）
-      onMoveShouldSetPanResponderCapture: (_, g) => this.enabled && Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      // 横にはっきり引いたときだけ受け取る（縦のスクロールや、欄を押すのは邪魔しない）。閉じているときは、操作のある向きだけ
+      onMoveShouldSetPanResponderCapture: (_, g) =>
+        Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5 && (this.base !== 0 || (g.dx < 0 ? this.enabled : this.onLead !== null)),
       onPanResponderGrant: () => {
         this.past = false;
       },
       onPanResponderMove: (_, g) => {
-        const v = Math.min(0, Math.max(-this.width, this.base + g.dx));
+        const v = Math.min(this.onLead ? this.width : 0, Math.max(this.enabled ? -this.width : 0, this.base + g.dx));
         this.now = v;
         this.x.setValue(v);
-        const past = v < -this.width * FULL;
+        const past = Math.abs(v) > this.width * FULL;
         if (past !== this.past) {
           this.past = past;
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
@@ -102,11 +108,12 @@ class SwipeState {
   }
 
   /** 描くたびに変わる値を受け取る（手の動きの中で使う） */
-  update(group: SwipeGroupState | null, onDelete: () => void, enabled: boolean, keep: boolean) {
+  update(group: SwipeGroupState | null, onDelete: () => void, enabled: boolean, keep: boolean, onLead: (() => void) | null) {
     this.group = group;
     this.onDelete = onDelete;
     this.enabled = enabled;
     this.keep = keep;
+    this.onLead = onLead;
   }
 
   measured(width: number) {
@@ -139,10 +146,21 @@ class SwipeState {
     });
   }
 
+  /** 右の操作: 閉じてから呼ぶ */
+  lead() {
+    this.to(0);
+    this.onLead?.();
+  }
+
   settle(dx: number, dy: number, vx: number) {
     // 開いているときに行を触っただけなら閉じる
     if (this.base !== 0 && Math.abs(dx) < 6 && Math.abs(dy) < 6) return this.to(0);
     if (this.now < -this.width * FULL) return this.remove();
+    if (this.now > this.width * FULL) return this.lead();
+    if (this.now > 0) {
+      if (vx < -0.3) return this.to(0);
+      return this.to(this.now > OPEN / 2 || vx > 0.5 ? OPEN : 0);
+    }
     if (vx > 0.3) return this.to(0);
     this.to(this.now < -OPEN / 2 || vx < -0.5 ? -OPEN : 0);
   }
@@ -153,6 +171,7 @@ class SwipeState {
  * first はカードの最初の行（上に区切りの線を引かない）。
  * label は読み上げの「削除」のボタンの名前（例「休憩1 を削除」）。enabled が false なら、引けず「削除」も出さない。
  * keep は、消しても行が残るとき（上の説明）。
+ * lead は、右へ引いたときに左に出す操作（title は見える名前、label は読み上げの名前。例「12/08(火) の新規申請」）。
  */
 export function SwipeToDelete({
   children,
@@ -161,6 +180,7 @@ export function SwipeToDelete({
   first,
   enabled = true,
   keep = false,
+  lead,
 }: {
   children: ReactNode;
   onDelete: () => void;
@@ -168,11 +188,13 @@ export function SwipeToDelete({
   first?: boolean;
   enabled?: boolean;
   keep?: boolean;
+  lead?: { title: string; label: string; onPress: () => void };
 }) {
   const c = useColors();
   const group = useContext(SwipeGroupContext);
   const [s] = useState(() => new SwipeState());
-  const sync = () => s.update(group, onDelete, enabled, keep);
+  const sync = () => s.update(group, onDelete, enabled, keep, lead?.onPress ?? null);
+  const movable = enabled || lead !== undefined;
 
   return (
     <View
@@ -183,8 +205,23 @@ export function SwipeToDelete({
       }}
       style={[styles.frame, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}
     >
+      {lead ? (
+        <View style={[StyleSheet.absoluteFill, styles.underLead]} pointerEvents="box-none">
+          <Pressable
+            onPress={() => {
+              sync();
+              s.lead();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={lead.label}
+            style={({ pressed }) => [styles.button, { backgroundColor: c.accent, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Text style={[styles.buttonText, { color: c.onAccent }]}>{lead.title}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {enabled ? (
-        <View style={[StyleSheet.absoluteFill, styles.under]}>
+        <View style={[StyleSheet.absoluteFill, styles.under]} pointerEvents="box-none">
           <Pressable
             onPress={() => {
               sync();
@@ -198,7 +235,7 @@ export function SwipeToDelete({
           </Pressable>
         </View>
       ) : null}
-      <Animated.View {...(enabled ? s.pan.panHandlers : null)} style={{ backgroundColor: c.card, transform: [{ translateX: s.x }] }}>
+      <Animated.View {...(movable ? s.pan.panHandlers : null)} style={{ backgroundColor: c.card, transform: [{ translateX: s.x }] }}>
         {children}
       </Animated.View>
     </View>
@@ -208,6 +245,7 @@ export function SwipeToDelete({
 const styles = StyleSheet.create({
   frame: { overflow: 'hidden' },
   under: { alignItems: 'flex-end', paddingRight: EDGE, paddingVertical: INSET },
+  underLead: { alignItems: 'flex-start', paddingLeft: EDGE, paddingVertical: INSET },
   button: { flex: 1, width: BUTTON, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 15, fontWeight: '600' },
 });

@@ -22,6 +22,9 @@ export type TimsTab = 'sheet' | 'kosu' | 'apply' | 'approval';
 
 const TABS: readonly TimsTab[] = ['sheet', 'kosu', 'apply', 'approval'];
 
+/** 勤務表のタブで、なぞって戻れる左の端の幅（行の右スワイプとぶつからないように） */
+const BACK_EDGE = 28;
+
 /** 画面の上の見出し */
 export const TIMS_TAB_TITLES: Record<TimsTab, string> = { sheet: '勤務表', kosu: '工数', apply: '各種申請', approval: '承認待ち' };
 
@@ -74,8 +77,9 @@ export function TimsTabs({ tab: asked, onTab, month: initialMonth }: { tab: Tims
   const windowHeight = useWindowDimensions().height;
   return (
     <BottomBarSpace.Provider value={barSpace}>
-      {/* iOS 26 は画面のどこを右へなぞっても前の画面に戻る。タブの板の上では戻らず、板をなぞれるようにする（端からの戻るはそのまま） */}
-      <Stack.Screen options={{ title: TIMS_TAB_TITLES[tab], gestureResponseDistance: { bottom: windowHeight - barSpace } }} />
+      {/* iOS 26 は画面のどこを右へなぞっても前の画面に戻る。タブの板の上では戻らず、板をなぞれるようにする（端からの戻るはそのまま）。
+          勤務表のタブでは、日の行を右へスワイプして申請するので、なぞって戻るのは左の端からだけにする */}
+      <Stack.Screen options={{ title: TIMS_TAB_TITLES[tab], gestureResponseDistance: { bottom: windowHeight - barSpace, ...(tab === 'sheet' ? { end: BACK_EDGE } : {}) } }} />
       <View style={styles.fill}>
         {TABS.filter((t) => opened.includes(t)).map((t) => {
           const visible = t === tab;

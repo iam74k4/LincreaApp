@@ -55,12 +55,13 @@ import { todayString } from '../core/clock';
 import * as demo from '../demo/demoAttendance';
 import { assignmentOn } from '../employee/assignment';
 import type { Approver } from '../models/employee';
-import type { AttendanceMonth, DayRecord, LeaveBalance, MonthDayFill, MonthWork, TimsPerson, UsedProject } from '../models/attendance';
+import type { AttendanceMonth, DayRecord, LeaveBalance, MonthDayFill, MonthWork, TimsPerson, UsedProject, WorkApply } from '../models/attendance';
 import { requestMail } from '../apply/applyRules';
 import { approverCandidates, type Candidate } from './approverRules';
 import {
   addDays,
   addMonths,
+  appliesOn,
   baseMinutes,
   calendarDaysOf,
   closingNotice,
@@ -221,6 +222,8 @@ export type DayForm = {
   lateLabels: string[];
   /** 申請がまだの残業の分（勤務表の「要申請」。自分の、まだ出していない月の日だけ。0 は申請が要らない） */
   overToApply: number;
+  /** その日にかかる自分の申請（取消・却下を除く。日の画面の「申請」の欄）。ほかの人の日は null（申請の欄を出さない） */
+  dayApplies: WorkApply[] | null;
 };
 
 /** 日の登録の画面に出すもの（ページの frmAttendanceDtl_onInit L12669-13029） */
@@ -268,6 +271,7 @@ export async function loadDay(session: Session, empNo: string, date: string, tod
     copyFrom: latest,
     lateLabels: choices.late.map((l) => `${l.kind === '遅刻申請' ? '遅刻' : '早退'}の申請 ${hm(l.time)}`.trim()),
     overToApply: monthApplies && isMonthOpen(summary.status) && needsOverApply(record, monthApplies.applies, date) ? record!.overMinutes : 0,
+    dayApplies: monthApplies ? appliesOn(monthApplies.applies, date) : null,
   };
 }
 

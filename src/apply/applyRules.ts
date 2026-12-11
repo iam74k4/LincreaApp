@@ -21,6 +21,9 @@ export const APPLY_FORMS = [
 
 export type ApplyForm = (typeof APPLY_FORMS)[number]['form'];
 
+/** 休暇を取る申請（日の画面の休暇の欄から、その日の申請へ進める物） */
+export const LEAVE_APPLY_FORMS: readonly ApplyForm[] = ['frmApply_yukyu', 'frmApply_tokkyu', 'frmApply_daikyu', 'frmApply_hurikyu'];
+
 export function isApplyForm(value: string): value is ApplyForm {
   return APPLY_FORMS.some((f) => f.form === value);
 }

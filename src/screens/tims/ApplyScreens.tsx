@@ -2,14 +2,14 @@
 // 確かめの文と書く値は今のページ（frmApply・frmApply_*）と同じ（src/apply/applySource.ts）。
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, StyleSheet, Text, View } from 'react-native';
 
 import { approveApply, balanceKindsOf, cancelApply, loadApply, loadBalances, loadCompGrant, loadKinds, loadMyApplies, loadWorkType, rejectApply, submitApplies, submitApply } from '../../apply/applySource';
-import { APPLY_FORMS, draftProblem, fieldsOf, formLabel, hm, overtimeSpan, statusRows, type ApplyDraft, type ApplyForm } from '../../apply/applyRules';
+import { draftProblem, fieldsOf, formLabel, hm, overtimeSpan, statusRows, type ApplyDraft, type ApplyForm } from '../../apply/applyRules';
 import { loadDayRecord, loadTimsMe } from '../../attendance/timsSource';
 import { hhmm, leaveAmount, minutesOf } from '../../attendance/timsRules';
 import { Badge, Button, Empty, Loaded, Note, Row, Screen, Section, Segmented, TextArea } from '../../components/ui/kit';
-import { dateLabel, DateField, MultiDateField, nowMinutes, SelectField, Sheet, TimeRange } from '../../components/ui/pickers';
+import { dateLabel, DateField, MultiDateField, nowMinutes, SelectField, TimeRange } from '../../components/ui/pickers';
 import { useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
@@ -20,6 +20,7 @@ import { useSession } from '../../session/SessionContext';
 import { ApplyList, statusTone } from './ApplyList';
 import { ApproverSheet } from './ApproverSheet';
 import { sendBulk, shortDate } from './bulkApply';
+import { NewApplySheet } from './NewApplySheet';
 import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 
 const timeText = (m: number) => (m ? hhmm(m) : '');
@@ -45,9 +46,8 @@ export function ApplyHomeScreen() {
   const { session } = useSession();
   const today = todayString();
   const [filter, setFilter] = useState<Filter>('open');
-  // 新規申請の種類を選ぶシート。選んだら、閉じ終えてから申請の画面へ進む（閉じきる前に進むと、iOS で画面が出ないことがある）
+  // 新規申請の種類を選ぶシート（src/screens/tims/NewApplySheet.tsx）
   const [picking, setPicking] = useState(false);
-  const [next, setNext] = useState<ApplyForm | null>(null);
   const state = useServerData(
     async (signal) => {
       const me = await loadTimsMe(session!, today, { signal });
@@ -71,32 +71,7 @@ export function ApplyHomeScreen() {
             <Row first label="新規申請" detail="残業・有給休暇・遅刻早退など" onPress={() => setPicking(true)} />
             <Row label="休暇の残り" detail="有休・振休・代休など" onPress={() => router.push('/tims/leave')} />
           </Section>
-          <Sheet
-            visible={picking}
-            title="新規申請"
-            onClose={() => setPicking(false)}
-            onClosed={() => {
-              if (next) router.push({ pathname: '/tims/apply/new', params: { form: next } });
-              setNext(null);
-            }}
-          >
-            <ScrollView contentContainerStyle={styles.sheetList}>
-              <Section>
-                {APPLY_FORMS.map((f, i) => (
-                  <Row
-                    key={f.form}
-                    first={i === 0}
-                    label={f.label}
-                    detail={f.note}
-                    onPress={() => {
-                      setNext(f.form);
-                      setPicking(false);
-                    }}
-                  />
-                ))}
-              </Section>
-            </ScrollView>
-          </Sheet>
+          <NewApplySheet visible={picking} onClose={() => setPicking(false)} />
           <Section title="自分の申請">
             <Segmented items={FILTERS} value={filter} onChange={setFilter} />
           </Section>
@@ -475,5 +450,4 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: 12, justifyContent: 'flex-end', marginTop: 8 },
   big: { fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
   // シートの中の選択肢（ほかのシートの選択肢と同じ余白）
-  sheetList: { padding: 16, paddingBottom: 40 },
 });

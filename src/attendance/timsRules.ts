@@ -148,6 +148,11 @@ export function holidayWorkKindOf(empClass: string, workType: string): 1 | 2 | n
   return null;
 }
 
+/** その日にかかる申請（開始日〜終了日にその日が入る物。日の画面の「申請」の欄） */
+export function appliesOn<T extends Pick<WorkApply, 'from' | 'to'>>(applies: readonly T[], date: string): T[] {
+  return applies.filter((a) => a.from <= date && date <= (a.to ?? a.from));
+}
+
 /** 残業の申請が要る日か（残業があり、休日出勤ではなく、その日に残業の申請〔取消・却下を除く〕がない。勤務表の「要申請」） */
 export function needsOverApply(record: DayRecord | null, applies: readonly Pick<WorkApply, 'kind' | 'from' | 'to'>[], date: string): boolean {
   return record !== null && record.overMinutes > 0 && !record.isHolidayWork && !applies.some((a) => a.kind === '残業' && a.from <= date && date <= (a.to ?? a.from));
