@@ -1,6 +1,6 @@
 // 選ぶ部品: 日付（月のカレンダー）・選択肢の一覧・時刻（HH:MM）・文字で探して選ぶ一覧。依存を足さずに、RN の部品だけで作る。
 // 日付は 'YYYY-MM-DD'、時刻は 'HH:MM' の文字でやりとりする（空は ''）。
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import * as Haptics from 'expo-haptics';
 import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -579,8 +579,23 @@ const DIAL_SHOWN = 5;
  * 同じ並びを何回も続けて置き、止まったら真ん中の並びの同じ値へ、見た目を変えずに移る。
  * 真ん中に来た値が変わるたびに、小さく震えて知らせる
  */
-function Wheel({ values, value, onPick, name }: { values: { label: string; value: number }[]; value: number; onPick: (v: number) => void; name: string }) {
+const Wheel = memo(function Wheel({
+  values,
+  value,
+  onPick,
+  name,
+}: {
+  values: { label: string; value: number }[];
+  value: number;
+  onPick: (v: number) => void;
+  name: string;
+}) {
   const c = useColors();
+  // 回すたびに親が描き直しても、行を作り直さないように、最新の onPick は ref で持つ
+  const pickRef = useRef(onPick);
+  useEffect(() => {
+    pickRef.current = onPick;
+  });
   const n = values.length;
   const copies = Math.max(5, Math.ceil(12000 / (n * DIAL_ROW))) | 1;
   const mid = Math.floor(copies / 2);
@@ -600,10 +615,37 @@ function Wheel({ values, value, onPick, name }: { values: { label: string; value
       if (i === at.current || i < 0 || i >= rows.length) return;
       at.current = i;
       void Haptics.selectionAsync().catch(() => undefined);
-      onPick(rows[i].value);
+      pickRef.current(rows[i].value);
     });
     return () => scrollY.removeListener(id);
-  }, [scrollY, rows, onPick]);
+  }, [scrollY, rows]);
+
+  // 行ごとの傾きと濃さは、並びが変わらない限り一度だけ作る（回すたびに作り直すと、何百もの動きを作り直して、
+  // 速く回し続けたときに追いつかなくなり、ホイールが止まる）
+  const items = useMemo(
+    () =>
+      rows.map((v, i) => {
+        const range = [(i - 2) * DIAL_ROW, i * DIAL_ROW, (i + 2) * DIAL_ROW];
+        return (
+          <Animated.View
+            key={i}
+            style={[
+              styles.wheelItem,
+              {
+                opacity: scrollY.interpolate({ inputRange: range, outputRange: [0.3, 1, 0.3], extrapolate: 'clamp' }),
+                transform: [
+                  { perspective: 600 },
+                  { rotateX: scrollY.interpolate({ inputRange: range, outputRange: ['-50deg', '0deg', '50deg'], extrapolate: 'clamp' }) },
+                ],
+              },
+            ]}
+          >
+            <Text style={[styles.wheelText, { color: c.text }]}>{v.label}</Text>
+          </Animated.View>
+        );
+      }),
+    [rows, scrollY, c.text],
+  );
 
   const settle = (y: number) => {
     const i = Math.round(y / DIAL_ROW);
@@ -613,6 +655,15 @@ function Wheel({ values, value, onPick, name }: { values: { label: string; value
     // 同じ行でも、ずれていれば行にぴったり合わせ直す
     if (centered !== i) ref.current?.scrollTo({ y: centered * DIAL_ROW, animated: false });
     else if (Math.abs(y - i * DIAL_ROW) > 0.5) ref.current?.scrollTo({ y: i * DIAL_ROW, animated: true });
+    at.current = centered;
+  };
+  // 止まる前に続けてはじくと、止まったときの戻し（settle）が来ないまま進み、並びの端に着いて回らなくなる。
+  // 指を置いたときに、真ん中の並びから離れていたら、同じ値の真ん中の行へ、見た目を変えずに移す
+  const recenter = (y: number) => {
+    const i = Math.round(y / DIAL_ROW);
+    if (Math.abs(i - (mid * n + (((i % n) + n) % n))) < n) return;
+    const centered = mid * n + (((i % n) + n) % n);
+    ref.current?.scrollTo({ y: centered * DIAL_ROW + (y - i * DIAL_ROW), animated: false });
     at.current = centered;
   };
   const step = (d: number) => {
@@ -645,36 +696,18 @@ function Wheel({ values, value, onPick, name }: { values: { label: string; value
         contentContainerStyle={{ paddingVertical: ((DIAL_SHOWN - 1) / 2) * DIAL_ROW }}
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+        onScrollBeginDrag={(e) => recenter(e.nativeEvent.contentOffset.y)}
         onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
         onScrollEndDrag={(e) => {
           // はじかずに指を離したとき（惰性がない）は、ここで止まる
           if (!e.nativeEvent.velocity?.y) settle(e.nativeEvent.contentOffset.y);
         }}
       >
-        {rows.map((v, i) => {
-          const range = [(i - 2) * DIAL_ROW, i * DIAL_ROW, (i + 2) * DIAL_ROW];
-          return (
-            <Animated.View
-              key={i}
-              style={[
-                styles.wheelItem,
-                {
-                  opacity: scrollY.interpolate({ inputRange: range, outputRange: [0.3, 1, 0.3], extrapolate: 'clamp' }),
-                  transform: [
-                    { perspective: 600 },
-                    { rotateX: scrollY.interpolate({ inputRange: range, outputRange: ['-50deg', '0deg', '50deg'], extrapolate: 'clamp' }) },
-                  ],
-                },
-              ]}
-            >
-              <Text style={[styles.wheelText, { color: c.text }]}>{v.label}</Text>
-            </Animated.View>
-          );
-        })}
+        {items}
       </Animated.ScrollView>
     </View>
   );
-}
+});
 
 /**
  * 時刻・時間の欄。押すと、キーボードではなく、時と分を回して選ぶシートを出す（前の版の勤怠のダイヤルと同じ）。
@@ -717,6 +750,8 @@ export function TimeField({
   const m = picked % 60;
   const hours = useMemo(() => Array.from({ length: 25 }, (_, i) => ({ label: duration ? String(i) : String(i).padStart(2, '0'), value: i })), [duration]);
   const minutes = useMemo(() => Array.from({ length: 60 }, (_, i) => ({ label: String(i).padStart(2, '0'), value: i })), []);
+  const pickHour = useCallback((v: number) => setPicked((p) => v * 60 + (p % 60)), []);
+  const pickMinute = useCallback((v: number) => setPicked((p) => Math.floor(p / 60) * 60 + v), []);
   const shown = duration && value ? `${Number(value.slice(0, value.indexOf(':')))}:${value.slice(-2)}` : value;
   return (
     <>
@@ -728,9 +763,9 @@ export function TimeField({
       <Sheet compact visible={open} title={label} onClose={() => setOpen(false)}>
         {open ? (
           <View style={styles.dial}>
-            <Wheel name={duration ? '時間' : '時'} values={hours} value={h} onPick={(v) => setPicked((p) => v * 60 + (p % 60))} />
+            <Wheel name={duration ? '時間' : '時'} values={hours} value={h} onPick={pickHour} />
             <Text style={[styles.dialSep, { color: c.text }]}>{duration ? '時間' : ':'}</Text>
-            <Wheel name="分" values={minutes} value={m} onPick={(v) => setPicked((p) => Math.floor(p / 60) * 60 + v)} />
+            <Wheel name="分" values={minutes} value={m} onPick={pickMinute} />
             {duration ? <Text style={[styles.dialSep, { color: c.text }]}>分</Text> : null}
           </View>
         ) : null}
