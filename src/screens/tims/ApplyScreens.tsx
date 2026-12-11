@@ -1,4 +1,4 @@
-// 勤怠の申請の画面: 入口（新規申請の 7 種類と、自分の申請の一覧）・新規申請・申請の詳細（承認・却下・取消）・休暇の残り。
+// 勤怠の申請の画面: 入口（勤怠のタブの「申請」。休暇の残り・新規申請の 7 種類・自分の申請の一覧）・新規申請・申請の詳細（承認・却下・取消）・休暇の残り。
 // 確かめの文と書く値は今のページ（frmApply・frmApply_*）と同じ（src/apply/applySource.ts）。
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -55,6 +55,9 @@ export function ApplyHomeScreen() {
       onRefresh={state.refresh}
       header={
         <>
+          <Section>
+            <Row first label="休暇の残り" detail="有休・振休・代休などの残り" onPress={() => router.push('/tims/leave')} />
+          </Section>
           <Section title="新規申請">
             {APPLY_FORMS.map((f, i) => (
               <Row key={f.form} first={i === 0} label={f.label} detail={f.note} onPress={() => router.push({ pathname: '/tims/apply/new', params: { form: f.form } })} />

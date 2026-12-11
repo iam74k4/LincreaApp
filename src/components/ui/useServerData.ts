@@ -5,7 +5,7 @@
 // 書き込み（保存・申請）も withSession で包むと、ログインが切れていたときに入り直してからやり直す。
 // 内部の口は、ログインが切れているとき最初の通信で断る（何も書かない）ので、やり直しても2回は書かない。
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { CanceledError, describeError, NetworkError, SessionExpiredError } from '../../server/http';
 import { withLogin } from '../../session/relogin';
@@ -80,15 +80,37 @@ export function useServerData<T>(load: (signal: AbortSignal) => Promise<T>, deps
 }
 
 /** 戻ってきたら読み直す（登録・申請のあとなど。最初に開いたときは読まない） */
+/**
+ * 画面が見えているか（勤怠の下のタブで、隠れているタブは false。src/screens/tims/TimsTabs.tsx）。
+ * 隠れているあいだは読み直さず、次に見えたときに読み直す
+ */
+export const ScreenVisible = createContext(true);
+
 export function useReloadOnFocus(reload: () => void) {
+  const visible = useContext(ScreenVisible);
+  const visibleRef = useRef(visible);
   const first = useRef(true);
+  const wasHidden = useRef(!visible);
+  // 隠れていたタブが見えたら読み直す（ほかのタブで登録した分や、隠れているあいだに戻ってきた分）
+  useEffect(() => {
+    visibleRef.current = visible;
+    if (!visible) {
+      wasHidden.current = true;
+      return;
+    }
+    if (wasHidden.current) {
+      wasHidden.current = false;
+      reload();
+    }
+  }, [visible, reload]);
   useFocusEffect(
     useCallback(() => {
       if (first.current) {
         first.current = false;
         return;
       }
-      reload();
+      // 隠れているタブは、見えたときに読み直す（ほかの画面から戻るたびに、開いたことのあるタブが全部読み直さないように）
+      if (visibleRef.current) reload();
     }, [reload]),
   );
 }

@@ -1,13 +1,6 @@
-// 承認待ち
-import { Stack } from 'expo-router';
-
-import { ApprovalScreen } from '../../../screens/tims/ApprovalScreen';
+// 承認待ち: 勤怠 TiMS の「承認」のタブへ
+import { Redirect } from 'expo-router';
 
 export default function Route() {
-  return (
-    <>
-      <Stack.Screen options={{ title: '承認待ち' }} />
-      <ApprovalScreen />
-    </>
-  );
+  return <Redirect href={{ pathname: '/tims', params: { tab: 'approval' } }} />;
 }

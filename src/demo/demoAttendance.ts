@@ -20,7 +20,7 @@ import {
   workTypeOf,
   type DayDraft,
 } from '../attendance/timsRules';
-import type { AttendanceMonth, DayRecord, LeaveBalance, MonthSummary, ProjectLine, TimsPerson, UsedProject, WorkApply } from '../models/attendance';
+import type { AttendanceMonth, DayRecord, LeaveBalance, MonthSummary, MonthWork, ProjectLine, TimsPerson, UsedProject, WorkApply } from '../models/attendance';
 import { DEMO_EMPLOYEE } from './demoEmployee';
 
 export const DEMO_TIMS_PERSON: TimsPerson = {
@@ -91,10 +91,41 @@ function seed(today: string): void {
   // 工数は、先月は基盤更改の試験、今月は業務システム開発（プロジェクトを選ぶシートの「今月・先月使ったもの」が分かれて出る）
   for (const date of past.slice(0, Math.max(0, past.length - 2))) {
     records.set(date, recordOf(date, 540, 1080));
-    const p = date.startsWith(month) ? PROJECTS[0] : PROJECTS[3];
-    const content = date.startsWith(month) ? DEMO_CONTENTS[0] : DEMO_CONTENTS[1];
-    lines.set(date, [{ projectNo: p.no, projectName: p.name, contentId: content.id, contentName: content.name, telework: false, minutes: 480, remark: '' }]);
+    lines.set(date, demoLinesOf(date, date.startsWith(month)));
   }
+}
+
+/**
+ * 見本の日の工数（工数の画面で、プロジェクトごと・作業内訳ごとに分かれて見えるように、日によって分ける）。
+ * 今月は業務システム開発が主で、保守・社内業務が混じる。先月は基盤更改の試験
+ */
+function demoLinesOf(date: string, thisMonth: boolean): ProjectLine[] {
+  const line = (p: (typeof PROJECTS)[number], content: (typeof DEMO_CONTENTS)[number], minutes: number, telework = false): ProjectLine => ({
+    projectNo: p.no,
+    projectName: p.name,
+    contentId: content.id,
+    contentName: content.name,
+    telework,
+    minutes,
+    remark: '',
+  });
+  if (!thisMonth) return [line(PROJECTS[3], DEMO_CONTENTS[1], 480)];
+  const day = Number(date.slice(8));
+  const telework = day % 7 === 4;
+  if (day % 6 === 3) return [line(PROJECTS[0], DEMO_CONTENTS[3], 240), line(PROJECTS[0], DEMO_CONTENTS[5], 60), line(PROJECTS[2], DEMO_CONTENTS[2], 180)];
+  if (day % 6 === 1) return [line(PROJECTS[4], DEMO_CONTENTS[6], 480)];
+  if (day % 2 === 0) return [line(PROJECTS[0], DEMO_CONTENTS[0], 360, telework), line(PROJECTS[1], DEMO_CONTENTS[1], 120, telework)];
+  return [line(PROJECTS[0], DEMO_CONTENTS[0], 480, telework)];
+}
+
+/** 月の工数と、日ごとの勤務時間 */
+export function demoMonthWork(month: string, today: string): MonthWork {
+  seed(today);
+  const dates = [...records.keys()].filter((d) => d.startsWith(month)).sort();
+  return {
+    lines: dates.flatMap((date) => (lines.get(date) ?? []).map((l) => ({ ...l, date }))),
+    workByDate: Object.fromEntries(dates.map((d) => [d, records.get(d)!.workMinutes])),
+  };
 }
 
 function recordOf(date: string, start: number, end: number): DayRecord {

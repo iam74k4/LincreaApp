@@ -1,4 +1,4 @@
-// 勤怠 TiMS の最初の画面: 勤務表（月）。日を押すと日の登録へ。月の集計・お知らせ・勤務表の申請と、申請・承認・休暇の残りへの入口。
+// 勤怠 TiMS の勤務表（月。下のタブの最初）。日を押すと日の登録へ。月の集計・お知らせと、勤務表の申請。申請・承認・休暇の残りは、下のタブの「申請」「承認」から。
 // empNo を渡すと、承認する人として、その人の勤務表を読むだけで見る（承認はこの画面の下のボタン。applyNo があるとき）。
 // 自分の勤務表では「まとめてコピー」で、コピー元の日を 1 つ選び、コピー先の日（登録済みの日は上書き）をいくつか選んで、まとめて登録できる。
 import { router } from 'expo-router';
@@ -7,9 +7,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { noteAttendanceDays } from '../../attendance/attendanceReminder';
 import { applyMonth, loadMonth, loadTimsMe, pasteDays, type PasteResult, type Viewer } from '../../attendance/timsSource';
-import { canCopyFrom, canPasteTo, dayRowText, hm, leaveAmount, shiftMonth } from '../../attendance/timsRules';
+import { canCopyFrom, canPasteTo, dayRowText, hm, leaveAmount } from '../../attendance/timsRules';
 import { decideMonth, loadMonthApply } from '../../approval/approvalSource';
-import { Badge, Button, Loaded, Note, Row, Screen, Section, TextArea } from '../../components/ui/kit';
+import { Badge, Button, Loaded, Note, Screen, Section, TextArea } from '../../components/ui/kit';
 import { dateLabel } from '../../components/ui/pickers';
 import { useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
@@ -19,7 +19,7 @@ import { useColors, type Colors } from '../../core/theme';
 import type { AttendanceMonth, CalendarDay, DayTone, TimsPerson } from '../../models/attendance';
 import { Icon } from '../../platform/icons';
 import { useSession } from '../../session/SessionContext';
-import { statusTone } from './ApplyList';
+import { MonthBar } from './MonthBar';
 import { ApproverSheet } from './ApproverSheet';
 
 function toneColor(tone: DayTone, c: Colors): string {
@@ -46,14 +46,25 @@ type Paste = { from: string | null; picked: string[] };
 /** 'YYYY-MM-DD' → 「12/08(火)」 */
 const shortDate = (date: string) => dateLabel(date).slice(5);
 
-export function AttendanceScreen({ month: initialMonth, empNo, applyNo }: { month?: string; empNo?: string; applyNo?: number }) {
+/**
+ * 勤務表。month は初めに開く月。onMonthChange を渡すと、月は呼ぶ側が持つ（勤怠のタブで、工数の画面と同じ月を見せる）
+ */
+export function AttendanceScreen({ month: initialMonth, onMonthChange, empNo, applyNo }: { month?: string; onMonthChange?: (month: string) => void; empNo?: string; applyNo?: number }) {
   const { session } = useSession();
   const today = todayString();
-  const [month, setMonthState] = useState(initialMonth && /^\d{4}-\d{2}$/.test(initialMonth) ? initialMonth : today.slice(0, 7));
+  const [ownMonth, setOwnMonth] = useState(initialMonth && /^\d{4}-\d{2}$/.test(initialMonth) ? initialMonth : today.slice(0, 7));
+  const month = onMonthChange && initialMonth ? initialMonth : ownMonth;
   const [paste, setPaste] = useState<Paste | null>(null);
+  // 月が変わったら、まとめてコピーはやめる（工数のタブで月を変えたときも。前の月の日を選んだまま登録しないように）
+  const [pasteMonth, setPasteMonth] = useState(month);
+  if (pasteMonth !== month) {
+    setPasteMonth(month);
+    setPaste(null);
+  }
   const setMonth = (m: string) => {
     setPaste(null);
-    setMonthState(m);
+    if (onMonthChange) onMonthChange(m);
+    else setOwnMonth(m);
   };
   const state = useServerData(
     async (signal) => {
@@ -99,25 +110,6 @@ export function AttendanceScreen({ month: initialMonth, empNo, applyNo }: { mont
         )}
       </Loaded>
     </Screen>
-  );
-}
-
-/** 月の見出しと、前の月・次の月。読み終えたら、勤務表の申請の状態を横に出す */
-function MonthBar({ month, setMonth, status }: { month: string; setMonth: (m: string) => void; status: string | null }) {
-  const c = useColors();
-  return (
-    <View style={styles.monthBar}>
-      <Pressable onPress={() => setMonth(shiftMonth(month, -1))} accessibilityRole="button" accessibilityLabel="前の月" hitSlop={10} style={styles.monthArrow}>
-        <Text style={[styles.arrow, { color: c.accent }]}>‹</Text>
-      </Pressable>
-      <View style={styles.monthTitleBox} accessible accessibilityRole="header" accessibilityLabel={`${month.slice(0, 4)}年${Number(month.slice(5))}月${status ? `、${status}` : ''}`}>
-        <Text style={[styles.monthTitle, { color: c.text }]}>{`${month.slice(0, 4)}年${Number(month.slice(5))}月`}</Text>
-        {status ? <Badge text={status} tone={statusTone(status)} /> : null}
-      </View>
-      <Pressable onPress={() => setMonth(shiftMonth(month, 1))} accessibilityRole="button" accessibilityLabel="次の月" hitSlop={10} style={styles.monthArrow}>
-        <Text style={[styles.arrow, { color: c.accent }]}>›</Text>
-      </Pressable>
-    </View>
   );
 }
 
@@ -227,11 +219,6 @@ function MonthBody({
       {isSelf ? (
         <>
           {data.canApply && !paste ? <Button title="勤務表を申請する" onPress={() => setSheet(true)} busy={busy} /> : null}
-          <Section title={me.isApprover ? '申請・承認' : '申請'}>
-            <Row first label="各種申請" detail="残業・休暇・振休などの申請と、自分の申請の一覧" onPress={() => router.push('/tims/apply')} />
-            {me.isApprover ? <Row label="承認待ち" detail="あなたが承認する申請と勤務表" onPress={() => router.push('/tims/approval')} /> : null}
-            <Row label="休暇の残り" onPress={() => router.push('/tims/leave')} />
-          </Section>
           <ApproverSheet visible={sheet} applicant={data.person} viewer={me} date={`${month}-01`} forMonth busy={busy} onSubmit={submit} onClose={() => setSheet(false)} />
         </>
       ) : null}
@@ -404,11 +391,6 @@ function PasteBar({ paste, data, viewer, today, onCancel, onDone }: { paste: Pas
 }
 
 const styles = StyleSheet.create({
-  monthBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  monthArrow: { paddingHorizontal: 16, paddingVertical: 4 },
-  arrow: { fontSize: 30, fontWeight: '300' },
-  monthTitleBox: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  monthTitle: { fontSize: 20, fontWeight: '700' },
   totals: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
   total: { flex: 1, gap: 2 },
   totalLabel: { fontSize: 12 },

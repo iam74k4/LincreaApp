@@ -1,13 +1,6 @@
-// 勤怠の申請: 新規申請の 7 種類と、自分の申請の一覧
-import { Stack } from 'expo-router';
-
-import { ApplyHomeScreen } from '../../../../screens/tims/ApplyScreens';
+// 各種申請（近道から開く）: 勤怠 TiMS の「申請」のタブへ
+import { Redirect } from 'expo-router';
 
 export default function Route() {
-  return (
-    <>
-      <Stack.Screen options={{ title: '各種申請' }} />
-      <ApplyHomeScreen />
-    </>
-  );
+  return <Redirect href={{ pathname: '/tims', params: { tab: 'apply' } }} />;
 }

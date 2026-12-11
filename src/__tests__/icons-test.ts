@@ -36,6 +36,10 @@ const EXPECTED: Record<string, { ios: string; android: string }> = {
   timer: { ios: 'timer', android: 'more_time' },
   'sun-beach': { ios: 'sun.max.fill', android: 'beach_access' },
   'document-add': { ios: 'doc.text.fill', android: 'post_add' },
+  calendar: { ios: 'calendar', android: 'calendar_month' },
+  briefcase: { ios: 'briefcase', android: 'work' },
+  'document-check': { ios: 'checkmark.rectangle.portrait', android: 'assignment_turned_in' },
+  'person-check': { ios: 'person.crop.circle.badge.checkmark', android: 'how_to_reg' },
 };
 
 describe('アイコンの名前（src/platform/icons.tsx）', () => {

@@ -21,7 +21,7 @@ export const applyKey = (it: PendingItem) => `${it.isMonth ? 'm' : 'a'}${it.appl
 
 /** 勤務表の申請は、その月の勤務表を開く */
 function openApply(it: PendingItem) {
-  if (it.isMonth) router.push({ pathname: '/tims', params: { month: it.target.replace('/', '-'), emp: it.empNo, applyNo: String(it.applyNo) } });
+  if (it.isMonth) router.push({ pathname: '/tims/member', params: { month: it.target.replace('/', '-'), emp: it.empNo, applyNo: String(it.applyNo) } });
   else router.push({ pathname: '/tims/apply/[no]', params: { no: String(it.applyNo) } });
 }
 

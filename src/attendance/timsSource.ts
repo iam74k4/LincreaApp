@@ -38,6 +38,7 @@ import {
   fetchLeaveInputs,
   fetchLsmartHolidays,
   fetchMonthApplies,
+  fetchMonthLines,
   fetchMonthApplyNo,
   fetchMonthRecords,
   fetchMonthSummaries,
@@ -54,7 +55,7 @@ import { todayString } from '../core/clock';
 import * as demo from '../demo/demoAttendance';
 import { assignmentOn } from '../employee/assignment';
 import type { Approver } from '../models/employee';
-import type { AttendanceMonth, LeaveBalance, MonthDayFill, TimsPerson, UsedProject } from '../models/attendance';
+import type { AttendanceMonth, LeaveBalance, MonthDayFill, MonthWork, TimsPerson, UsedProject } from '../models/attendance';
 import { requestMail } from '../apply/applyRules';
 import { approverCandidates, type Candidate } from './approverRules';
 import {
@@ -188,6 +189,14 @@ export async function loadMonth(session: Session, empNo: string, month: string, 
     healthHours: healthHoursOf(month),
     notices: [...(closing ? [closing] : []), ...notices],
   };
+}
+
+/** 自分の月の工数と、日ごとの勤務時間（工数の画面） */
+export async function loadMonthWork(session: Session, month: string, today: string, options: { signal?: AbortSignal } = {}): Promise<MonthWork> {
+  if (session.demo) return demo.demoMonthWork(month, today);
+  const me = await loadTimsMe(session, today, options);
+  const [lines, records] = await Promise.all([fetchMonthLines(me.empNo, month, TIMS_ATTENDANCE, options), fetchMonthRecords(me.empNo, month, TIMS_ATTENDANCE, options)]);
+  return { lines, workByDate: Object.fromEntries(records.map((r) => [r.date, r.workMinutes])) };
 }
 
 // ---------------------------------------------------------------- 日の登録

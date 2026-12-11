@@ -45,6 +45,8 @@ export type Colors = {
   danger: string;
   /** 白い字を載せる赤い地（スワイプで出す「削除」）。ダークの danger は字の色で明るいので、白い字が読める濃さにする */
   dangerFill: string;
+  /** 並べて見分ける色（工数の画面のプロジェクト。帯と、名前の横の小さな四角）。足りなければ初めから繰り返す */
+  series: readonly string[];
   /** 状態のしるし（文字色 / 地の色） */
   available: { text: string; background: string };
   stopped: { text: string; background: string };
@@ -70,6 +72,7 @@ const light: Colors = {
   iconGlyph: '#007AFF',
   danger: '#D92D20',
   dangerFill: '#D92D20',
+  series: ['#007AFF', '#30B0C7', '#AF52DE', '#FF9500', '#34C759', '#FF2D55', '#5856D6', '#A2845E'],
   available: { text: '#1E7B34', background: '#E3F5E7' },
   stopped: { text: '#B42318', background: '#FDE7E5' },
   developing: { text: '#8A5A00', background: '#FFF1D6' },
@@ -94,6 +97,7 @@ const dark: Colors = {
   iconGlyph: '#409CFF',
   danger: '#FF6B5E',
   dangerFill: '#DD3428',
+  series: ['#0A84FF', '#40C8E0', '#BF5AF2', '#FF9F0A', '#30D158', '#FF375F', '#5E5CE6', '#AC8E68'],
   available: { text: '#7EE2A0', background: '#123620' },
   stopped: { text: '#FF9C94', background: '#3D1714' },
   developing: { text: '#F5C46B', background: '#3A2A09' },
