@@ -4,7 +4,7 @@
 // 勤務表と工数は同じ月を見る（片方で月を変えると、もう片方も変わる）。承認のタブには、承認待ちの数を出す。
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { loadPending } from '../../approval/approvalSource';
 import { loadTimsMe } from '../../attendance/timsSource';
@@ -70,9 +70,12 @@ export function TimsTabs({ tab: asked, onTab, month: initialMonth }: { tab: Tims
     apply: () => <ApplyHomeScreen />,
     approval: () => <ApprovalScreen />,
   };
+  const barSpace = useTabBarSpace();
+  const windowHeight = useWindowDimensions().height;
   return (
-    <BottomBarSpace.Provider value={useTabBarSpace()}>
-      <Stack.Screen options={{ title: TIMS_TAB_TITLES[tab] }} />
+    <BottomBarSpace.Provider value={barSpace}>
+      {/* iOS 26 は画面のどこを右へなぞっても前の画面に戻る。タブの板の上では戻らず、板をなぞれるようにする（端からの戻るはそのまま） */}
+      <Stack.Screen options={{ title: TIMS_TAB_TITLES[tab], gestureResponseDistance: { bottom: windowHeight - barSpace } }} />
       <View style={styles.fill}>
         {TABS.filter((t) => opened.includes(t)).map((t) => {
           const visible = t === tab;
