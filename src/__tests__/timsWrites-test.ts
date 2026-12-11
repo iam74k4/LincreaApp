@@ -256,6 +256,7 @@ function dayForm(date: string, workType: string, patch: Partial<DayForm> = {}): 
     draft: draft(),
     copyFrom: null,
     lateLabels: [],
+    overToApply: 0,
     ...patch,
   };
 }

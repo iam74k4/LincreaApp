@@ -9,9 +9,9 @@ import { projectChoices, projectTerms } from '../../attendance/projectPicker';
 import { workContentChoices } from '../../attendance/workContentPicker';
 import { deleteDay, findProject, loadCopy, loadDay, loadTimsMe, loadUsedProjects, loadWorkContents, saveDay, searchProjects, type DayForm } from '../../attendance/timsSource';
 import { draftWorkMinutes, EMPTY_LINE, fixedContentOf, hhmm, hm, minutesOf, packBreaks, validateDay, type DayDraft } from '../../attendance/timsRules';
-import { Button, Loaded, Note, Screen, Section, TextArea } from '../../components/ui/kit';
+import { Badge, Button, Loaded, Note, Row, Screen, Section, TextArea } from '../../components/ui/kit';
 import { Calendar, dateLabel, nowMinutes, SearchField, SelectField, Sheet, TimeField, TimeRange, type Found } from '../../components/ui/pickers';
-import { type LoadFailure, useServerData, useWithSession } from '../../components/ui/useServerData';
+import { type LoadFailure, useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { SwipeGroup, SwipeToDelete, useSwipeGroup } from '../../components/ui/swipe';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { addDays } from '../../core/calendar';
@@ -49,6 +49,8 @@ export function DayScreen({ date, empNo }: { date: string; empNo?: string }) {
     },
     [session, date, empNo, today],
   );
+  // 残業申請などから戻ったら読み直す（申請を出したら「残業申請」の行を消す。入力中の内容は、記録が同じなら残る）
+  useReloadOnFocus(state.reload);
   if (state.data) {
     const { form, contents } = state.data;
     return <DayEditor key={form.date + JSON.stringify(form.draft) + form.exists} form={form} contents={contents} refreshing={state.refreshing} onRefresh={state.refresh} failure={state.failure} onRetry={state.reload} />;
@@ -262,6 +264,18 @@ function DayEditor({
         </Pressable>
       </View>
       {ro ? <Note text={form.readOnlyReason} /> : null}
+      {/* 残業の申請がまだの日（勤務表の「要申請」）は、日付と時刻を入れた残業申請へ進める */}
+      {form.overToApply > 0 ? (
+        <Section>
+          <Row
+            first
+            label="残業申請"
+            detail={`残業 ${hm(form.overToApply)}`}
+            trailing={<Badge text="要申請" tone="wait" />}
+            onPress={guard(() => router.push({ pathname: '/tims/apply/new', params: { form: 'frmApply_zangyo', date: form.date } }))}
+          />
+        </Section>
+      ) : null}
       <Section
         trailing={
           ro ? undefined : (
@@ -318,7 +332,7 @@ function DayEditor({
           </>
         ) : null}
       </Section>
-      {form.choices.leave1.length <= 1 ? <Note text="休暇は、申請した日に選べます（欠勤のほか）。" /> : null}
+      {form.choices.leave1.length <= 1 ? <Note text="休暇は、申請済みの日のみ選択できます（欠勤を除く）。" /> : null}
 
       {fullDay ? (
         <Note text={`${d.leave1}の日は、勤務と工数なしで登録します。`} />

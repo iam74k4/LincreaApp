@@ -1,8 +1,8 @@
 // 勤怠 TiMS の勤務表（月。下のタブの最初）。日を押すと日の登録へ。月の集計・お知らせと、勤務表の申請。申請・承認・休暇の残りは、下のタブの「申請」「承認」から。
 // empNo を渡すと、承認する人として、その人の勤務表を読むだけで見る（承認はこの画面の下のボタン。applyNo があるとき）。
 // 自分の勤務表では、登録した日の行を左へスワイプして「削除」すると、その日の登録を消せる（未登録に戻る。日の登録の画面の「削除」と同じ）。
-// 自分の勤務表では「まとめて残業申請」で、残業の申請が要る日（要申請）をいくつか選び、まとめて残業申請の画面へ進める（src/screens/tims/OverApplyScreen.tsx）。
-// 自分の勤務表では「まとめてコピー」で、コピー元の日を 1 つ選び、コピー先の日（登録済みの日は上書き）をいくつか選んで、まとめて登録できる。
+// 自分の勤務表では「残業一括申請」で、残業の申請が要る日（要申請）をいくつか選び、まとめて残業申請の画面へ進める（src/screens/tims/OverApplyScreen.tsx）。
+// 自分の勤務表では「一括コピー」で、コピー元の日を 1 つ選び、コピー先の日（登録済みの日は上書き）をいくつか選んで、まとめて登録できる。
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -266,12 +266,12 @@ function MonthBody({
             <View style={styles.headActions}>
               {overDays.length > 0 ? (
                 <Pressable onPress={() => setOver(overDays)} accessibilityRole="button" hitSlop={10}>
-                  <Text style={[styles.headAction, { color: c.accent }]}>まとめて残業申請</Text>
+                  <Text style={[styles.headAction, { color: c.accent }]}>残業一括申請</Text>
                 </Pressable>
               ) : null}
               {canPaste ? (
                 <Pressable onPress={() => setPaste({ from: null, picked: [] })} accessibilityRole="button" hitSlop={10}>
-                  <Text style={[styles.headAction, { color: c.accent }]}>まとめてコピー</Text>
+                  <Text style={[styles.headAction, { color: c.accent }]}>一括コピー</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -424,13 +424,13 @@ function OverBar({ picked, onCancel, onNext }: { picked: string[]; onCancel: () 
   return (
     <View style={styles.pasteBar}>
       <Text style={[styles.pasteText, { color: c.text, backgroundColor: c.card, borderColor: c.separator }]} accessibilityLiveRegion="polite">
-        申請する日を選択
+        申請する日付を選択
       </Text>
       <View style={styles.pasteButtons}>
-        <Button title="やめる" kind="secondary" onPress={onCancel} />
+        <Button title="キャンセル" kind="secondary" onPress={onCancel} />
         <View style={styles.grow}>
           <Button
-            title={count > 0 ? `${count}日を申請` : '申請'}
+            title={count > 0 ? `次へ（${count}件）` : '次へ'}
             disabled={count === 0}
             onPress={() => {
               router.push({ pathname: '/tims/apply/over', params: { dates: picked.join(',') } });
@@ -443,7 +443,7 @@ function OverBar({ picked, onCancel, onNext }: { picked: string[]; onCancel: () 
   );
 }
 
-/** まとめてコピーあいだ、画面の下に出す帯: いまの段（コピー元を選ぶ・コピー先を選ぶ）と、やめる・登録する */
+/** 一括コピーのあいだ、画面の下に出す帯: いまの段（コピー元を選ぶ・コピー先を選ぶ）と、キャンセル・登録 */
 function PasteBar({ paste, data, viewer, today, onCancel, onDone }: { paste: Paste; data: AttendanceMonth; viewer: Viewer; today: string; onCancel: () => void; onDone: () => void }) {
   const c = useColors();
   const { session } = useSession();
@@ -455,33 +455,33 @@ function PasteBar({ paste, data, viewer, today, onCancel, onDone }: { paste: Pas
     if (!from || count === 0) return;
     const list = paste.picked.map(shortDate).join('、');
     const overwrite = data.days.filter((d) => d.registered && paste.picked.includes(d.date)).length;
-    const note = overwrite > 0 ? `\n登録済みの${overwrite}日は上書きします（備考は残します）。` : '';
-    if (!(await confirm('まとめてコピー', `${shortDate(from)} の内容を、${list} に登録します。${note}`, '登録する'))) return;
+    const note = overwrite > 0 ? `\n登録済みの${overwrite}件は上書きされます（備考は保持されます）。` : '';
+    if (!(await confirm('一括コピー', `${shortDate(from)}の内容を${list}に登録します。${note}`, '登録する'))) return;
     let results: PasteResult[] = [];
-    const ok = await run('まとめてコピー', async () => {
+    const ok = await run('一括コピー', async () => {
       results = await pasteDays(session!, data.person.empNo, from, paste.picked, today, viewer, (work) => withSession(work));
     });
     if (!ok) return;
     const failed = results.filter((r) => r.error);
     const done = results.length - failed.length;
     await notify(
-      'まとめてコピー',
+      '一括コピー',
       failed.length === 0
-        ? `${done}日を登録しました。`
-        : [done > 0 ? `${done}日を登録しました。` : '', '登録できなかった日:', ...failed.map((r) => `${shortDate(r.date)}  ${r.error}`)].filter(Boolean).join('\n'),
+        ? `${done}件登録しました。`
+        : [done > 0 ? `${done}件登録しました。` : '', ['次の日付は登録できませんでした。', ...failed.map((r) => `${shortDate(r.date)}  ${r.error}`)].join('\n')].filter(Boolean).join('\n\n'),
     );
     onDone();
   };
   return (
     <View style={styles.pasteBar}>
       <Text style={[styles.pasteText, { color: c.text, backgroundColor: c.card, borderColor: c.separator }]} accessibilityLiveRegion="polite">
-        {paste.from === null ? 'コピー元の日を選択' : 'コピー先の日を選択'}
+        {paste.from === null ? 'コピー元の日付を選択' : 'コピー先の日付を選択'}
       </Text>
       <View style={styles.pasteButtons}>
-        <Button title="やめる" kind="secondary" onPress={onCancel} disabled={busy} />
+        <Button title="キャンセル" kind="secondary" onPress={onCancel} disabled={busy} />
         {paste.from !== null ? (
           <View style={styles.grow}>
-            <Button title={count > 0 ? `${count}日を登録` : '登録'} onPress={guard(register)} busy={busy} disabled={count === 0} />
+            <Button title={count > 0 ? `登録（${count}件）` : '登録'} onPress={guard(register)} busy={busy} disabled={count === 0} />
           </View>
         ) : null}
       </View>

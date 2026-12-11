@@ -38,6 +38,8 @@ import {
   afterStep,
   applyTitle,
   approveColumns,
+  byTargetDate,
+  draftProblem,
   fieldsOf,
   overlapMessage,
   requestMail,
@@ -169,20 +171,43 @@ export async function submitApply(session: Session, person: TimsPerson, draft: A
 export type OverDay = { date: string; tmFrom: number; tmTo: number };
 
 /**
- * まとめて残業申請の 1 日分の結果（error は出せなかった理由。出せた日は null）。
+ * まとめて出した申請の 1 日分の結果（error は出せなかった理由。出せた日は null）。
  * unsure は、つながりが切れて答えが分からなかった日（サーバーには届いて、申請できていることがある）
  */
-export type OverResult = { date: string; error: string | null; unsure?: boolean };
+export type BulkResult = { date: string; error: string | null; unsure?: boolean };
 
 /**
- * 残業申請をまとめて出す（勤務表の「まとめて残業申請」）。1 日を 1 件の申請として、日の順に submitApply を呼ぶ
- * （ページで 1 日ずつ出すのと同じ確かめを通り、承認者には日ごとに依頼のメールが届く）。理由・備考・承認者は全部の日で同じ。
- * 出せなかった日は理由を results に残して次の日へ進む（出せた日は出したまま）。
+ * 1 日 1 件の申請をまとめて出す（まとめて残業申請・飛び飛びの日の有給）。drafts の順に submitApply を呼ぶ
+ * （ページで 1 件ずつ出すのと同じ確かめを通り、承認者には 1 件ごとに依頼のメールが届く。有給の残りは、先に出した申請中の分も引いて数える）。
+ * 出せなかった日は理由を results に残して次へ進む（出せた日は出したまま）。日は draft.from で見分ける（同じ日を 2 つ渡さない）。
  * ログインが切れた（SessionExpiredError）ときは、そこで止めて投げ直す。results は呼ぶ側が持つ配列で、止まったときもそれまでの結果が残る。
  * 画面は全体を 1 回だけ withSession（useWrite の run）で包む: 入り直したら同じ results でもう一度呼ばれ、results にある日は飛ばして続きから出す
  * （出した日を出し直さない。入り直しをやめたら、残りの日は出さずに終わる）
  */
-export async function submitOverApplies(
+export async function submitApplies(
+  session: Session,
+  person: TimsPerson,
+  drafts: readonly ApplyDraft[],
+  first: Approver,
+  second: Approver | null,
+  results: BulkResult[] = [],
+): Promise<BulkResult[]> {
+  for (const draft of drafts) {
+    if (results.some((r) => r.date === draft.from)) continue;
+    try {
+      await submitApply(session, person, draft, first, second);
+      results.push({ date: draft.from, error: null });
+    } catch (e) {
+      if (e instanceof SessionExpiredError) throw e;
+      const error = describeError(e);
+      results.push({ date: draft.from, error, unsure: error === new NetworkError().message });
+    }
+  }
+  return results;
+}
+
+/** 残業申請をまとめて出す（勤務表の「残業一括申請」）。1 日を 1 件の残業申請にして submitApplies で出す。理由・備考・承認者は全部の日で同じ */
+export function submitOverApplies(
   session: Session,
   person: TimsPerson,
   kind: string,
@@ -190,21 +215,10 @@ export async function submitOverApplies(
   text: { reason: string; remarks: string },
   first: Approver,
   second: Approver | null,
-  results: OverResult[] = [],
-): Promise<OverResult[]> {
-  for (const d of days) {
-    if (results.some((r) => r.date === d.date)) continue;
-    const draft: ApplyDraft = { form: 'frmApply_zangyo', kind, from: d.date, to: d.date, transferDate: '', tmFrom: d.tmFrom, tmTo: d.tmTo, ...text };
-    try {
-      await submitApply(session, person, draft, first, second);
-      results.push({ date: d.date, error: null });
-    } catch (e) {
-      if (e instanceof SessionExpiredError) throw e;
-      const error = describeError(e);
-      results.push({ date: d.date, error, unsure: error === new NetworkError().message });
-    }
-  }
-  return results;
+  results: BulkResult[] = [],
+): Promise<BulkResult[]> {
+  const drafts = days.map((d): ApplyDraft => ({ form: 'frmApply_zangyo', kind, from: d.date, to: d.date, transferDate: '', tmFrom: d.tmFrom, tmTo: d.tmTo, ...text }));
+  return submitApplies(session, person, drafts, first, second, results);
 }
 
 /**
@@ -225,16 +239,8 @@ async function applyUrl(kind: string, query: string, read: ReadOptions): Promise
 
 /** 入力だけで分かる確かめ（サーバーに聞かない。デモもここは通す） */
 function checkDraft(draft: ApplyDraft): void {
-  const f = fieldsOf(draft.form, draft.kind);
-  if (!draft.from) throw new ApplyError('日付を入れてください');
-  if (!draft.reason.trim()) throw new ApplyError('理由を入れてください');
-  if (draft.reason.length > 255 || draft.remarks.length > 255) throw new ApplyError('理由と備考は 255 文字までです');
-  if (f.to && !draft.to) throw new ApplyError('終わりの日を入れてください');
-  if ((f.tmFrom && !draft.tmFrom) || (f.tmTo && !draft.tmTo)) throw new ApplyError('時刻を入れてください');
-  if (f.transfer && !draft.transferDate) throw new ApplyError('休日出勤日を入れてください');
-  if (f.to && draft.to < draft.from) throw new ApplyError('日付が不正です');
-  // 開始と終了が同じ（0 分）の申請も止める
-  if (f.tmFrom && f.tmTo && draft.tmFrom >= draft.tmTo) throw new ApplyError('時刻が不正です');
+  const problem = draftProblem(draft);
+  if (problem) throw new ApplyError(problem);
 }
 
 /** 申請の前の確かめ（ページの各画面の processData）。種類ごとの欄と、代休で使う付与の日 */
@@ -394,8 +400,8 @@ async function checkLeaveBalance(person: TimsPerson, draft: ApplyDraft, dayCount
 // ---------------------------------------------------------------- 一覧と詳細
 
 export async function loadMyApplies(session: Session, empNo: string, statuses: readonly string[], options: { signal?: AbortSignal } = {}): Promise<PendingItem[]> {
-  if (session.demo) return demo.demoMyApplies(statuses);
-  return fetchMyApplies(empNo, statuses, options);
+  // 対象の日付の新しい順（サーバーとデモは、申請した新しい順で返す）
+  return byTargetDate(session.demo ? demo.demoMyApplies(statuses) : await fetchMyApplies(empNo, statuses, options));
 }
 
 export type ApplyDetail = { apply: WorkApply; actions: { approve: boolean; reject: boolean; cancel: boolean } };
@@ -512,7 +518,7 @@ export async function rejectApply(session: Session, applyNo: number, me: TimsPer
 
 /** 取り消す（ページの btnCancel、mode search / sameapprove の canc・cancIncLS）。理由が要る */
 export async function cancelApply(session: Session, applyNo: number, me: TimsPerson, comment: string, now: Date = new Date()): Promise<void> {
-  if (!comment.trim()) throw new ApplyError('取消の理由を入れてください');
+  if (!comment.trim()) throw new ApplyError('取消理由を入力してください');
   if (session.demo) return demo.decideDemoApply(applyNo, me, '取消', comment);
   const stamp = nowStamp(now);
   await inTransaction(TIMS_APPLY, TIMS_TABLES.apply, async (w) => {

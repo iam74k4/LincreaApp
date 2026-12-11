@@ -14,6 +14,7 @@ import {
   isMonthOpen,
   isOffDay,
   monthTotalsOf,
+  needsOverApply,
   overMinutesOf,
   packBreaks,
   shiftMonth,
@@ -227,7 +228,15 @@ export function demoDayForm(date: string, today: string): DayForm {
     draft: initialDraftFor(record, lines.get(date) ?? [], choices),
     copyFrom: [...records.keys()].filter((d) => d < date).sort().pop() ?? null,
     lateLabels: [],
+    overToApply:
+      isMonthOpen(status) && needsOverApply(record, demoApplies.filter((a) => a.status !== '取消' && a.status !== '却下'), date) ? record!.overMinutes : 0,
   };
+}
+
+/** その日の記録（登録していなければ null） */
+export function demoDayRecord(date: string, today: string): DayRecord | null {
+  seed(today);
+  return records.get(date) ?? null;
 }
 
 export function demoCopy(from: string, current: DayDraft): DayDraft {

@@ -1,7 +1,7 @@
 // 勤怠の申請・承認の決まり（サーバーに聞かない部分）。今のページ（L_Tims の frmApply・frmApply_*）と同じ文言と順。
 // ページの誤りを直した所は、その場所に書いた（private/specs/tims-apply.md 14 節の番号）。
 import type { Approver } from '../models/employee';
-import type { ApplyChange, ApplyStatus, DayRecord, Stamp, WorkApply } from '../models/attendance';
+import type { ApplyChange, ApplyStatus, DayRecord, PendingItem, Stamp, WorkApply } from '../models/attendance';
 import { slash } from '../core/calendar';
 import { workMinutesOf } from '../attendance/timsRules';
 
@@ -61,6 +61,24 @@ export function fieldsOf(form: ApplyForm, kind: string) {
     kindChoice: leave || form === 'frmApply_chikokuSotai',
     timeUnit,
   };
+}
+
+/**
+ * 入力だけで分かる問題（サーバーに聞かない）。なければ null。画面は「申請へ進む」で、承認者を選ぶ前に確かめる。
+ * 出す処理（applySource の checkDraft）も同じ物で止める。並びは画面の上からの順（休日出勤日・日付・終了日・時刻・理由）
+ */
+export function draftProblem(draft: ApplyDraft): string | null {
+  const f = fieldsOf(draft.form, draft.kind);
+  if (f.transfer && !draft.transferDate) return '休日出勤日を選択してください';
+  if (!draft.from) return '日付を選択してください';
+  if (f.to && !draft.to) return '終了日を選択してください';
+  if (f.to && draft.to < draft.from) return '日付が不正です';
+  if ((f.tmFrom && !draft.tmFrom) || (f.tmTo && !draft.tmTo)) return '時刻を入力してください';
+  // 開始と終了が同じ（0 分）の申請も止める
+  if (f.tmFrom && f.tmTo && draft.tmFrom >= draft.tmTo) return '時刻が不正です';
+  if (!draft.reason.trim()) return '理由を入力してください';
+  if (draft.reason.length > 255 || draft.remarks.length > 255) return '理由と備考は255文字以内で入力してください';
+  return null;
 }
 
 /** 申請のタイトル（ページ: 日付_名前_種類。有給・特別休暇の日単位で 2 日以上なら 日付~日付） */
@@ -205,6 +223,19 @@ export function actionsOf(row: ApproveRow & { empNo: string }, me: string, isAdm
   return { approve: false, reject: false, cancel: self || isApprover };
 }
 
+/**
+ * 自分の申請の一覧を、対象の日付の新しい順に並べる（同じ日なら、あとに申請した順）。
+ * サーバーは申請した順に返すので、一括申請を何回かに分けて出すと、日付が前後して並ぶ。
+ * 期間の申請は開始日で、勤務表はその月の終わり（その月の日の申請より上）に並べる
+ */
+export function byTargetDate(items: readonly PendingItem[]): PendingItem[] {
+  const keyOf = (it: PendingItem) => (it.isMonth ? `${it.target}/32` : it.target.slice(0, 10));
+  return items
+    .map((it, i) => ({ it, i, key: keyOf(it) }))
+    .sort((a, b) => (a.key === b.key ? a.i - b.i : a.key < b.key ? 1 : -1))
+    .map((x) => x.it);
+}
+
 /** ステータスの 2 行（ページの getApplyData の grdStatus） */
 export function statusRows(row: ApproveRow): { step: string; approver: string; state: string; date: string | null }[] {
   const head = row.status.slice(0, 2);
@@ -220,10 +251,10 @@ export function statusRows(row: ApproveRow): { step: string; approver: string; s
     s1 = row.approve1Date ? (head === '却下' && !row.approve2Date ? '却下' : '承認') : '承認待ち';
     s2 = row.approve2Date ? head : head === '却下' ? '-' : '承認待ち';
   }
-  return [
-    { step: '第1承認者', approver: row.approver1?.name ?? '', state: s1, date: row.approve1Date },
-    { step: '第2承認者', approver: row.approver2?.name ?? '', state: s2, date: row.approve2Date },
-  ];
+  const first = { step: '第1承認者', approver: row.approver1?.name ?? '', state: s1, date: row.approve1Date };
+  // 第2承認者を選ばなかった申請は、第2承認者の列にも第1承認者が入る（ページと同じ書き方）。同じ人を 2 行出さない
+  if (id1 === id2) return [first];
+  return [first, { step: '第2承認者', approver: row.approver2?.name ?? '', state: s2, date: row.approve2Date }];
 }
 
 // ---------------------------------------------------------------- メール（ページの applyLogics.sendMail）

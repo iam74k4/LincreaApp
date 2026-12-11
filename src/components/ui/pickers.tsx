@@ -263,8 +263,29 @@ export function DateField({
   );
 }
 
-/** 月のカレンダー（前の月・次の月へ送れる） */
-export function Calendar({ value, onPick, min, max }: { value: string; onPick: (date: string) => void; min?: string; max?: string }) {
+/**
+ * 日をいくつも選ぶ欄（飛び飛びの日の有給など）。押すとカレンダーが開き、日を押すたびに選ぶ・外すを切り替える（「完了」で閉じる）。
+ * 欄には選んだ日数を出す。values は日の順に並べて返す
+ */
+export function MultiDateField({ label, values, onChange, first, min }: { label: string; values: readonly string[]; onChange: (dates: string[]) => void; first?: boolean; min?: string }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const toggle = (d: string) => onChange(values.includes(d) ? values.filter((x) => x !== d) : [...values, d].sort());
+  return (
+    <>
+      <PickerRow label={label} value={values.length > 0 ? `${values.length}日` : ''} placeholder="選択" onPress={() => setOpen(true)} first={first} />
+      <Sheet compact visible={open} title={label} onClose={() => setOpen(false)}>
+        <Calendar value={values[0] ?? ''} selected={values} min={min} onPick={toggle} />
+        <Pressable onPress={() => setOpen(false)} accessibilityRole="button" style={styles.clear}>
+          <Text style={[styles.clearText, { color: c.accent }]}>完了</Text>
+        </Pressable>
+      </Sheet>
+    </>
+  );
+}
+
+/** 月のカレンダー（前の月・次の月へ送れる）。selected を渡すと、value ではなくその日々に印を付ける（いくつも選ぶとき） */
+export function Calendar({ value, onPick, min, max, selected: picked }: { value: string; onPick: (date: string) => void; min?: string; max?: string; selected?: readonly string[] }) {
   const c = useColors();
   const start = value || iso(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
   const [year, setYear] = useState(Number(start.slice(0, 4)));
@@ -309,7 +330,7 @@ export function Calendar({ value, onPick, min, max }: { value: string; onPick: (
               const i = r * 7 + j;
               if (!d) return <View key={`e${i}`} style={styles.cell} />;
               const out = (min && d < min) || (max && d > max);
-              const selected = d === value;
+              const selected = picked ? picked.includes(d) : d === value;
               return (
                 <Pressable
                   key={d}
