@@ -1,10 +1,10 @@
 // 画面の下に浮かせるタブ（勤怠 TiMS の 勤務表・工数・申請・承認）。RN で描く（OS のタブの部品は使わない）。
 // 板は GlassSurface（iOS 26 は Liquid Glass、ほかはカードの色の板）。選んだタブは、薄い差し色の粒で囲み、押すとばねで動く。
-// 板を横になぞると、粒が指について動き、速さに合わせて横に伸びる（ぐにゅっと）。離すと近いタブに吸い付いて、そのタブを開く。
+// 板を横になぞると、粒が指の下に来てついて動き、速さに合わせて少し横に伸びる（ぐにゅっと）。離すと近いタブに吸い付いて、そのタブを開く。
 // キーボードが出ているあいだは隠す（Android ではキーボードの上に押し上げられて、入力欄に重なる）。
 // タブの中の画面は、BottomBarSpace（src/components/ui/kit.tsx）に useTabBarSpace() を渡して、一覧の下をあける。
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -35,7 +35,8 @@ export function useTabBarSpace(): number {
 
 /**
  * 板をなぞる動き（src/components/ui/swipe.tsx と同じく、PanResponder と Animated で、依存を足さずに書く）。
- * 粒は指についていき、なぞる速さで横に伸びる。端より外はゴムのように 3 割だけ動く。離すと近いタブ（はじいたら一つ先）へ吸い付く
+ * 粒は指の下に寄ってきて、そのあとは指の真下についていく（離れたタブからなぞり始めても、指と粒がずれたままにならない）。
+ * なぞる速さで少し横に伸びる。端より外はゴムのように 3 割だけ動く。離すと近いタブ（はじいたら一つ先）へ吸い付く
  */
 class TabDrag {
   /** 粒の左の位置 */
@@ -47,7 +48,10 @@ class TabDrag {
   private keys: string[] = [];
   private onChange: (key: string) => void = () => {};
   private now = 0;
-  private start = 0;
+  /** 指を置いたときの、粒と指の下とのずれ（なぞり始めに少しずつ詰める） */
+  private gap = 0;
+  /** 板の左の端（画面の座標） */
+  private origin = 0;
   private over = -1;
   readonly pan;
 
@@ -58,20 +62,21 @@ class TabDrag {
     this.pan = PanResponder.create({
       // 横に動いたら、タブのボタンから指を引き取る（押すだけなら、ボタンがそのまま受ける）
       onMoveShouldSetPanResponderCapture: (_, g) => this.cell > 0 && Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderGrant: () => {
+      onPanResponderGrant: (_, g) => {
         this.x.stopAnimation();
-        this.start = this.now;
-        this.over = this.slot(this.start);
+        this.gap = this.now - this.under(g.x0);
+        this.over = this.slot(this.now);
         this.setHover(this.over);
       },
       onPanResponderMove: (_, g) => {
         const min = INSET;
         const max = INSET + (this.keys.length - 1) * this.cell;
-        let v = this.start + g.dx;
+        // 指の真下（粒の真ん中が指に来る位置）へ、最初の 40 ほど動くあいだに寄せきる
+        let v = this.under(g.moveX) + this.gap * Math.max(0, 1 - Math.abs(g.dx) / 40);
         if (v < min) v = min - (min - v) * 0.3;
         if (v > max) v = max + (v - max) * 0.3;
         this.x.setValue(v);
-        this.stretch.setValue(1 + Math.min(Math.abs(g.vx) * 0.25, 0.4));
+        this.stretch.setValue(1 + Math.min(Math.abs(g.vx) * 0.1, 0.15));
         const s = this.slot(v);
         if (s !== this.over) {
           this.over = s;
@@ -102,6 +107,16 @@ class TabDrag {
     this.onChange = onChange;
   }
 
+  /** 板の左の端の位置（画面の座標）を受け取る */
+  setOrigin(x: number) {
+    this.origin = x;
+  }
+
+  /** 指が画面の pageX にあるとき、粒の真ん中が指に来る粒の左の位置 */
+  private under(pageX: number): number {
+    return pageX - this.origin - this.cell / 2;
+  }
+
   /** 粒の位置にいちばん近いタブ */
   private slot(v: number): number {
     return Math.max(0, Math.min(this.keys.length - 1, Math.round((v - INSET) / this.cell)));
@@ -120,6 +135,7 @@ export function TabBar<K extends string>({ items, value, onChange }: { items: re
   const [drag] = useState(() => new TabDrag(setHover));
   const { x, stretch } = drag;
   const placed = useRef(false);
+  const rowRef = useRef<ComponentRef<typeof View>>(null);
   useEffect(() => {
     drag.update(cell, index, items.map((t) => t.key), onChange as (key: string) => void);
   });
@@ -138,7 +154,16 @@ export function TabBar<K extends string>({ items, value, onChange }: { items: re
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom }]}>
       <GlassSurface style={styles.bar}>
-        <View accessibilityRole="tablist" style={styles.row} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...drag.pan.panHandlers}>
+        <View
+          ref={rowRef}
+          accessibilityRole="tablist"
+          style={styles.row}
+          onLayout={(e) => {
+            setWidth(e.nativeEvent.layout.width);
+            rowRef.current?.measureInWindow((left) => drag.setOrigin(left));
+          }}
+          {...drag.pan.panHandlers}
+        >
           {cell > 0 ? (
             <Animated.View
               pointerEvents="none"
@@ -150,7 +175,7 @@ export function TabBar<K extends string>({ items, value, onChange }: { items: re
                   transform: [
                     { translateX: x },
                     { scaleX: stretch },
-                    { scaleY: stretch.interpolate({ inputRange: [1, 1.4], outputRange: [1, 0.88], extrapolate: 'clamp' }) },
+                    { scaleY: stretch.interpolate({ inputRange: [1, 1.15], outputRange: [1, 0.92], extrapolate: 'clamp' }) },
                   ],
                 },
               ]}
