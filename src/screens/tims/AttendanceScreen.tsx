@@ -1,16 +1,18 @@
 // 勤怠 TiMS の勤務表（月。下のタブの最初）。日を押すと日の登録へ。月の集計・お知らせと、勤務表の申請。申請・承認・休暇の残りは、下のタブの「申請」「承認」から。
 // empNo を渡すと、承認する人として、その人の勤務表を読むだけで見る（承認はこの画面の下のボタン。applyNo があるとき）。
+// 自分の勤務表では、登録した日の行を左へスワイプして「削除」すると、その日の登録を消せる（未登録に戻る。日の登録の画面の「削除」と同じ）。
 // 自分の勤務表では「まとめてコピー」で、コピー元の日を 1 つ選び、コピー先の日（登録済みの日は上書き）をいくつか選んで、まとめて登録できる。
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { noteAttendanceDays } from '../../attendance/attendanceReminder';
-import { applyMonth, loadMonth, loadTimsMe, pasteDays, type PasteResult, type Viewer } from '../../attendance/timsSource';
+import { applyMonth, deleteDay, loadMonth, loadTimsMe, pasteDays, type PasteResult, type Viewer } from '../../attendance/timsSource';
 import { canCopyFrom, canPasteTo, dayRowText, hm, leaveAmount } from '../../attendance/timsRules';
 import { decideMonth, loadMonthApply } from '../../approval/approvalSource';
 import { Badge, Button, Loaded, Note, Screen, Section, TextArea } from '../../components/ui/kit';
 import { dateLabel } from '../../components/ui/pickers';
+import { SwipeGroup, SwipeToDelete, useSwipeGroup } from '../../components/ui/swipe';
 import { useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
@@ -84,11 +86,13 @@ export function AttendanceScreen({ month: initialMonth, onMonthChange, empNo, ap
     [session, month, today, empNo, applyNo],
   );
   useReloadOnFocus(state.reload);
+  const swipe = useSwipeGroup();
   const loaded = state.data && !state.loading ? state.data : null;
   return (
     <Screen
       refreshing={state.refreshing}
       onRefresh={state.refresh}
+      onTouchStart={swipe.onTouchStart}
       footer={paste && loaded ? <PasteBar paste={paste} data={loaded.data} viewer={loaded.viewer} today={today} onCancel={() => setPaste(null)} onDone={() => {
               setPaste(null);
               state.reload();
@@ -96,19 +100,21 @@ export function AttendanceScreen({ month: initialMonth, onMonthChange, empNo, ap
     >
       {/* 月の切り替えは、読み込み中も出しておく（読み終わるまで、‹ › が消えないように） */}
       <MonthBar month={month} setMonth={setMonth} status={loaded ? loaded.data.summary.status || '未申請' : null} />
-      <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
-        {({ me, data, monthApply }) => (
-          <MonthBody
-            me={me}
-            data={data}
-            month={month}
-            approving={monthApply && monthApply.month === month ? { applyNo: applyNo!, canDecide: monthApply.canDecide } : null}
-            onChanged={state.reload}
-            paste={paste}
-            setPaste={setPaste}
-          />
-        )}
-      </Loaded>
+      <SwipeGroup group={swipe.group}>
+        <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
+          {({ me, data, monthApply }) => (
+            <MonthBody
+              me={me}
+              data={data}
+              month={month}
+              approving={monthApply && monthApply.month === month ? { applyNo: applyNo!, canDecide: monthApply.canDecide } : null}
+              onChanged={state.reload}
+              paste={paste}
+              setPaste={setPaste}
+            />
+          )}
+        </Loaded>
+      </SwipeGroup>
     </Screen>
   );
 }
@@ -169,6 +175,16 @@ function MonthBody({
     router.back();
   };
 
+  // 左へスワイプして消せる日: 自分の、まだ申請していない月の、登録した日（日の登録の画面で「削除」が出る日と同じ）。まとめてコピーのあいだは消さない
+  const deletable = (d: CalendarDay) =>
+    isSelf && !data.readOnly && !paste && d.registered && d.openable && !(data.person.useStartDate && d.date < data.person.useStartDate);
+  const removeDay = async (d: CalendarDay) => {
+    if (busy) return;
+    if (!(await confirm('勤怠実績登録', `${dateLabel(d.date)} の登録を削除します。よろしいですか？`, '削除', true))) return;
+    const ok = await run('勤怠実績登録', () => deleteDay(session!, { person: data.person, date: d.date }));
+    if (ok) onChanged();
+  };
+
   /** 日の行を押したとき: ふだんはその日を開く。まとめてコピーあいだは、コピー元を決めるか、コピー先を選ぶ・外す */
   const pressOf = (d: CalendarDay): (() => void) | undefined => {
     if (paste) {
@@ -211,9 +227,15 @@ function MonthBody({
           ) : undefined
         }
       >
-        {data.days.map((d, i) => (
-          <DayRow key={d.date} day={d} today={today} first={i === 0} onPress={pressOf(d)} paste={paste} />
-        ))}
+        {data.days.map((d, i) =>
+          deletable(d) ? (
+            <SwipeToDelete key={d.date} label={`${shortDate(d.date)} の登録を削除`} onDelete={() => void removeDay(d)} first={i === 0} keep>
+              <DayRow day={d} today={today} first onPress={pressOf(d)} paste={paste} />
+            </SwipeToDelete>
+          ) : (
+            <DayRow key={d.date} day={d} today={today} first={i === 0} onPress={pressOf(d)} paste={paste} />
+          ),
+        )}
       </Section>
 
       {isSelf ? (
