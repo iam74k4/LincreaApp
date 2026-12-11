@@ -10,6 +10,7 @@ import {
   healthHoursOf,
   holidayWorkKindOf,
   isMonthOpen,
+  isRestDay,
   kyotei36Of,
   timedLeaveProblem,
   daysOfRange,
@@ -20,6 +21,7 @@ import {
   leaveRanges,
   leaveTally,
   missingApplies,
+  needsOverApply,
   monthTotalsOf,
   nightMinutesOf,
   overMinutesOf,
@@ -421,5 +423,27 @@ describe('時間休が申請した時間を超えていないか（ページの 
     ];
     expect(timedLeaveProblem(applies, timed({ leave1: '有休（時間単位）', leave1Span: { from: 960, to: 1080 } }))).toBeNull();
     expect(timedLeaveProblem(applies, timed({ leave1: '有休（時間単位）', leave1Span: { from: 900, to: 1080 } }))).toBe('申請した時間を超えた休暇時間を選択しています。');
+  });
+});
+
+describe('残業の申請が要る日（勤務表と日の画面の「要申請」）', () => {
+  const none: WorkApply[] = [];
+  test('登録した平日で、残業があり、残業の申請がなければ要る', () => {
+    expect(needsOverApply(record('2026-12-08'), none, '2026-12-08', false)).toBe(true);
+    const applied = [{ kind: '残業', from: '2026-12-08', to: null }];
+    expect(needsOverApply(record('2026-12-08'), applied, '2026-12-08', false)).toBe(false);
+    expect(needsOverApply(record('2026-12-08', { overMinutes: 0 }), none, '2026-12-08', false)).toBe(false);
+    expect(needsOverApply(null, none, '2026-12-08', false)).toBe(false);
+  });
+  test('登録していない記録（出退勤・休暇が空）と、休日出勤でない休日の記録は要らない（勤務表の登録済みと同じ）', () => {
+    expect(needsOverApply(record('2026-12-08', { start: 0, end: 0 }), none, '2026-12-08', false)).toBe(false);
+    expect(needsOverApply(record('2026-12-06'), none, '2026-12-06', true)).toBe(false);
+    // 休日出勤の日は、残業ではなく休日出勤の申請
+    expect(needsOverApply(record('2026-12-06', { isHolidayWork: true }), none, '2026-12-06', true)).toBe(false);
+  });
+  test('休日は暦の休日か、勤務体系が休日の日', () => {
+    expect(isRestDay('2026-12-06', '一般', NO_HOLIDAYS, [])).toBe(true);
+    expect(isRestDay('2026-12-08', '一般', NO_HOLIDAYS, [])).toBe(false);
+    expect(isRestDay('2026-12-08', '一般', new Set(['2026-12-08']), [])).toBe(true);
   });
 });

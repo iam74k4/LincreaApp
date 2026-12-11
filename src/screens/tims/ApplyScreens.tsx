@@ -115,7 +115,7 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
   // 飛び飛びの日（有給の日単位だけ）。選んだ日ごとに 1 件の申請を出す（submitApplies）
   const [mode, setMode] = useState<DayMode>('range');
   const [days, setDays] = useState<string[]>([]);
-  // 残業申請で、勤務実績から自動で入れた時刻（下の useEffect）。時刻を自分で直していなければ、日付を変えたときに入れ直す
+  // 残業申請で、勤務実績から自動で入れた時刻（下の useEffect）。時刻を自分で直していなければ、日付を変えたときに空にして入れ直す
   const [auto, setAuto] = useState<{ tmFrom: number; tmTo: number } | null>(null);
   const autoTimes = auto !== null && d.tmFrom === auto.tmFrom && d.tmTo === auto.tmTo;
   // 自動で入れた時刻だけなら、入力していない扱い（日の画面から開いて、何もせずに戻るとき）
@@ -160,16 +160,14 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
       (record) => {
         if (controller.signal.aborted) return;
         const span = record ? overtimeSpan(record) : null;
-        setD((x) => {
-          const untouched = (x.tmFrom === 0 && x.tmTo === 0) || (auto !== null && x.tmFrom === auto.tmFrom && x.tmTo === auto.tmTo);
-          return untouched ? { ...x, tmFrom: span?.tmFrom ?? 0, tmTo: span?.tmTo ?? 0 } : x;
-        });
+        // 時刻が空のときだけ入れる（自動で入れた時刻は、日付を変えたときに空にしてある。自分で入れた時刻は変えない）
+        setD((x) => (x.tmFrom === 0 && x.tmTo === 0 ? { ...x, tmFrom: span?.tmFrom ?? 0, tmTo: span?.tmTo ?? 0 } : x));
         setAuto(span);
       },
+      // 読めなければ空のまま（前の日付の時刻を残さない）
       () => {},
     );
     return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 日付が変わったときだけ入れ直す（auto は前に入れた値を見るだけ）
   }, [withSession, session, me, form, d.from]);
   const workType = d.from && !multi ? (types[d.from] ?? '') : '';
   const transferType = f.transfer && d.transferDate ? (types[`t${d.transferDate}`] ?? '') : '';
@@ -265,7 +263,11 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
           <DateField
             label={f.to ? '開始日' : dayLabel}
             value={d.from}
-            onChange={(t) => set({ from: t, to: !d.to || d.to < t ? t : d.to })}
+            onChange={(t) => {
+              // 前の日付の実績から入れた時刻は空にする（新しい日付の実績を読んで入れ直す。読めなければ空のまま）
+              set({ from: t, to: !d.to || d.to < t ? t : d.to, ...(autoTimes ? { tmFrom: 0, tmTo: 0 } : {}) });
+              setAuto(null);
+            }}
           />
         )}
         {f.to && !multi ? <DateField label="終了日" value={d.to} min={d.from || undefined} onChange={(t) => set({ to: t })} /> : null}
@@ -311,7 +313,6 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
       <Section title="備考">
         <TextArea label="備考" value={d.remarks} onChangeText={(t) => set({ remarks: t })} placeholder="任意" />
       </Section>
-
 
       <ApproverSheet visible={sheet} applicant={me} viewer={me} date={(multi ? days[0] : d.from) || today} forMonth={false} busy={busy} onSubmit={submit} onClose={() => setSheet(false)} />
     </Screen>
@@ -449,5 +450,4 @@ export function LeaveScreen() {
 const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: 12, justifyContent: 'flex-end', marginTop: 8 },
   big: { fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  // シートの中の選択肢（ほかのシートの選択肢と同じ余白）
 });

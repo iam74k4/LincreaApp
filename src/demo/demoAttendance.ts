@@ -14,6 +14,7 @@ import {
   initialDraftFor,
   isMonthOpen,
   isOffDay,
+  isRestDay,
   monthTotalsOf,
   needsOverApply,
   overMinutesOf,
@@ -231,7 +232,7 @@ export function demoDayForm(date: string, today: string): DayForm {
     draft: initialDraftFor(record, lines.get(date) ?? [], choices),
     copyFrom: [...records.keys()].filter((d) => d < date).sort().pop() ?? null,
     lateLabels: [],
-    overToApply: isMonthOpen(status) && needsOverApply(record, live, date) ? record!.overMinutes : 0,
+    overToApply: isMonthOpen(status) && needsOverApply(record, live, date, isRestDay(date, '一般', HOLIDAYS, [])) ? record!.overMinutes : 0,
     dayApplies: appliesOn(live, date),
   };
 }

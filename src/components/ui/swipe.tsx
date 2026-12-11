@@ -20,6 +20,8 @@ const EDGE = 16;
 const OPEN = BUTTON + EDGE;
 /** 札の上下の余白（時刻の行の上下の余白と同じ） */
 const INSET = 10;
+/** 低い行（勤務表の登録のない休日）の札の上下の余白（札がつぶれて、文字がはみ出さないように） */
+const COMPACT_INSET = 4;
 /** 行の幅のこの割合より先まで引いて離したら、そのまま消す */
 const FULL = 0.5;
 
@@ -36,6 +38,12 @@ class SwipeGroupState {
 
   closed(row: object) {
     if (this.open?.row === row) this.open = null;
+  }
+
+  /** 開いている行を閉じる（画面の外のボタン〔見出しの右上など〕を押したとき。画面の onTouchStart が届かない） */
+  closeOpen() {
+    this.open?.close();
+    this.open = null;
   }
 
   /** 行の中に触れた（画面の onTouchStart より先に呼ばれる） */
@@ -58,7 +66,7 @@ const SwipeGroupContext = createContext<SwipeGroupState | null>(null);
 /** 画面に 1 つ持つ。返す onTouchStart を画面（Screen）に渡す */
 export function useSwipeGroup() {
   const [group] = useState(() => new SwipeGroupState());
-  return { group, onTouchStart: () => group.screenTouch() };
+  return { group, onTouchStart: () => group.screenTouch(), close: () => group.closeOpen() };
 }
 
 export function SwipeGroup({ group, children }: { group: SwipeGroupState; children: ReactNode }) {
@@ -171,6 +179,7 @@ class SwipeState {
  * first はカードの最初の行（上に区切りの線を引かない）。
  * label は読み上げの「削除」のボタンの名前（例「休憩1 を削除」）。enabled が false なら、引けず「削除」も出さない。
  * keep は、消しても行が残るとき（上の説明）。
+ * compact は、低い行（札の上下の余白を小さくする）。
  * lead は、右へ引いたときに左に出す操作（title は見える名前、label は読み上げの名前。例「12/08(火) の新規申請」）。
  */
 export function SwipeToDelete({
@@ -180,6 +189,7 @@ export function SwipeToDelete({
   first,
   enabled = true,
   keep = false,
+  compact = false,
   lead,
 }: {
   children: ReactNode;
@@ -188,6 +198,7 @@ export function SwipeToDelete({
   first?: boolean;
   enabled?: boolean;
   keep?: boolean;
+  compact?: boolean;
   lead?: { title: string; label: string; onPress: () => void };
 }) {
   const c = useColors();
@@ -206,7 +217,7 @@ export function SwipeToDelete({
       style={[styles.frame, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }]}
     >
       {lead ? (
-        <View style={[StyleSheet.absoluteFill, styles.underLead]} pointerEvents="box-none">
+        <View style={[StyleSheet.absoluteFill, styles.underLead, compact && styles.compact]} pointerEvents="box-none">
           <Pressable
             onPress={() => {
               sync();
@@ -221,7 +232,7 @@ export function SwipeToDelete({
         </View>
       ) : null}
       {enabled ? (
-        <View style={[StyleSheet.absoluteFill, styles.under]} pointerEvents="box-none">
+        <View style={[StyleSheet.absoluteFill, styles.under, compact && styles.compact]} pointerEvents="box-none">
           <Pressable
             onPress={() => {
               sync();
@@ -246,6 +257,7 @@ const styles = StyleSheet.create({
   frame: { overflow: 'hidden' },
   under: { alignItems: 'flex-end', paddingRight: EDGE, paddingVertical: INSET },
   underLead: { alignItems: 'flex-start', paddingLeft: EDGE, paddingVertical: INSET },
+  compact: { paddingVertical: COMPACT_INSET },
   button: { flex: 1, width: BUTTON, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 15, fontWeight: '600' },
 });

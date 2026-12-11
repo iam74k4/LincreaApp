@@ -57,6 +57,9 @@ const shortDate = (date: string) => dateLabel(date).slice(5);
 /** 一括コピーできる月か（まだ申請していない月で、コピー元とコピー先になる日がある。自分の勤務表のときに呼ぶ） */
 const canPasteIn = (data: AttendanceMonth) => !data.readOnly && data.days.some(canCopyFrom) && data.days.some((d) => canPasteTo(d, ''));
 
+/** 登録のない休日（低く控えめな行にする。働く日を見つけやすく） */
+const isQuiet = (day: CalendarDay) => (day.offDay || day.spOffDay) && !day.registered && day.tone !== 'none';
+
 /** 新規申請のシートで入れておく日と、その日の申請がまだの残業の分 */
 type ApplyAt = { date?: string; over: number };
 
@@ -112,13 +115,20 @@ export function AttendanceScreen({ month: initialMonth, onMonthChange, empNo, ap
     setApplyOpen(true);
   };
   // 右上のボタン（＋ 新規申請・一括コピー）は、自分の勤務表を見ているときだけ。読み直しのあいだも消さない（前に読んだ月で決める）。
-  // 勤怠のタブで隠れているときは消す（工数・申請のタブに出さない）
+  // 勤怠のタブで隠れているときは消す（工数・申請のタブに出さない）。押したら、右・左へ開いている行を閉じる（見出しを押しても、画面の onTouchStart は届かない）
   const visible = useContext(ScreenVisible);
   const own = state.data ? state.data.data.person.empNo === state.data.me.empNo : false;
   const choosing = paste !== null || over !== null;
   const pasteable = own && state.data ? canPasteIn(state.data.data) : false;
-  const headerRight =
-    visible && own && !choosing ? () => <HeaderActions onCopy={pasteable ? () => setPaste({ from: null, picked: [] }) : undefined} onAdd={() => openApply({ over: 0 })} /> : undefined;
+  const startCopy = () => {
+    swipe.close();
+    setPaste({ from: null, picked: [] });
+  };
+  const startApply = () => {
+    swipe.close();
+    openApply({ over: 0 });
+  };
+  const headerRight = visible && own && !choosing ? () => <HeaderActions onCopy={pasteable ? startCopy : undefined} onAdd={startApply} /> : undefined;
   return (
     <Screen
       refreshing={state.refreshing}
@@ -310,7 +320,7 @@ function MonthBody({
         {data.days.map((d, i) => {
           const lead = leadOf(d);
           return deletable(d) || lead ? (
-            <SwipeToDelete key={d.date} label={`${shortDate(d.date)} の登録を削除`} onDelete={() => void removeDay(d)} enabled={deletable(d)} first={i === 0} keep lead={lead}>
+            <SwipeToDelete key={d.date} label={`${shortDate(d.date)} の登録を削除`} onDelete={() => void removeDay(d)} enabled={deletable(d)} first={i === 0} keep compact={isQuiet(d)} lead={lead}>
               <DayRow day={d} today={today} first onPress={pressOf(d)} select={selectOf(d)} />
             </SwipeToDelete>
           ) : (
@@ -384,8 +394,7 @@ function DayRow({ day, today, first, onPress, select }: { day: CalendarDay; toda
   const notYet = day.date > today && day.label === '未登録';
   const missing = day.label === '未登録' && !notYet;
   const isToday = day.date === today;
-  // 登録のない休日は、低く控えめな行にする（働く日を見つけやすく）
-  const quiet = (day.offDay || day.spOffDay) && !day.registered && day.tone !== 'none';
+  const quiet = isQuiet(day);
   const source = select?.source ?? false;
   const picking = select?.picking ?? false;
   const checked = picking && (select?.checked ?? false);

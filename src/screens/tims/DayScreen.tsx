@@ -4,7 +4,7 @@
 // 自分の日は、上に「申請」の欄を出す: その日にかかる申請（押すと詳細）と、その日を入れた新規申請（src/screens/tims/NewApplySheet.tsx）。
 // 休暇の欄のシートには、その日の休暇の申請へ進む行も出す（休暇は申請した日にしか選べないので、行き止まりにしない）。
 import { router } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { projectChoices, projectTerms } from '../../attendance/projectPicker';
@@ -61,11 +61,30 @@ export function DayScreen({ date, empNo }: { date: string; empNo?: string }) {
     },
     [session, date, empNo, today],
   );
-  // 残業申請などから戻ったら読み直す（申請を出したら「残業申請」の行を消す。入力中の内容は、記録が同じなら残る）
+  // 残業申請などから戻ったら読み直す（申請を出したら「残業申請」の行を消す）
   useReloadOnFocus(state.reload);
+  // 入力中か（DayEditor が知らせる）と、入力を始めたときの DayEditor の key
+  const [editing, setEditing] = useState(false);
+  const [heldKey, setHeldKey] = useState('');
   if (state.data) {
     const { form, contents } = state.data;
-    return <DayEditor key={form.date + JSON.stringify(form.draft) + form.exists} form={form} contents={contents} refreshing={state.refreshing} onRefresh={state.refresh} failure={state.failure} onRetry={state.reload} />;
+    // 読み直して記録・申請が変わったら、DayEditor を作り直して新しい初期値を出す。
+    // ただし入力中は作り直さない（休暇を申請して戻ると初期値の休暇が変わるが、入れた内容は消さない。休暇は選び直せる）。日が変わったら作り直す
+    const fresh = form.date + JSON.stringify(form.draft) + form.exists;
+    if (!editing && heldKey !== fresh) setHeldKey(fresh);
+    const key = editing && heldKey.startsWith(form.date) ? heldKey : fresh;
+    return (
+      <DayEditor
+        key={key}
+        form={form}
+        contents={contents}
+        refreshing={state.refreshing}
+        onRefresh={state.refresh}
+        failure={state.failure}
+        onRetry={state.reload}
+        onEditing={setEditing}
+      />
+    );
   }
   return (
     <Screen>
@@ -83,6 +102,7 @@ function DayEditor({
   onRefresh,
   failure,
   onRetry,
+  onEditing,
 }: {
   form: DayForm;
   contents: { id: string; major: string; mid: string; name: string }[];
@@ -91,6 +111,8 @@ function DayEditor({
   /** 引いて読み直したときの失敗（前の中身は出したまま、上に知らせる） */
   failure: LoadFailure | null;
   onRetry: () => void;
+  /** 入力中か（保存していない変更があるか）が変わったら知らせる（読み直しで作り直さないように） */
+  onEditing: (editing: boolean) => void;
 }) {
   const c = useColors();
   const { session } = useSession();
@@ -100,6 +122,9 @@ function DayEditor({
   const [d, setD] = useState<DayDraft>(initial);
   const dirty = JSON.stringify(d) !== JSON.stringify(initial);
   const { leave } = useUnsavedGuard(dirty);
+  useEffect(() => {
+    onEditing(dirty);
+  }, [onEditing, dirty]);
   // 工数の行ごとの番号（newLineId）。d.lines と同じ順・同じ数で、横に並べて持つ（下書きの形は変えない）
   const [lineIds, setLineIds] = useState<number[]>(() => initial.lines.map(() => newLineId()));
   const [breakIds, setBreakIds] = useState<number[]>(() => initial.breaks.map(() => newLineId()));
@@ -300,7 +325,7 @@ function DayEditor({
               onPress={guard(() => router.push({ pathname: '/tims/apply/[no]', params: { no: String(a.applyNo) } }))}
             />
           ))}
-          <AddRow first={form.overToApply === 0 && form.dayApplies.length === 0} title="新規申請" onPress={() => setApplyOpen(true)} />
+          <AddRow first={form.overToApply === 0 && form.dayApplies.length === 0} title="新規申請" onPress={guard(() => setApplyOpen(true))} />
         </Section>
       ) : null}
       <Section
@@ -352,7 +377,8 @@ function DayEditor({
                   title: 'この日の休暇を申請',
                   items: LEAVE_APPLY_FORMS.map((f) => ({ key: f, label: formLabel(f) })),
                   note: '休暇は、申請済みの日のみ選択できます（欠勤を除く）。',
-                  onPick: (key) => isApplyForm(key) && openNewApply(key, form.date),
+                  // 保存・削除のあいだは進まない（終わって戻るときに、開いた申請の画面のほうを閉じないように）
+                  onPick: guard((key: string) => isApplyForm(key) && openNewApply(key, form.date)),
                 }
               : undefined
           }

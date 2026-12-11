@@ -77,6 +77,7 @@ import {
   isAbsenceType,
   isMonthOpen,
   isOffDay,
+  isRestDay,
   isSunday,
   kyotei36Of,
   timedLeaveProblem,
@@ -270,7 +271,8 @@ export async function loadDay(session: Session, empNo: string, date: string, tod
     draft,
     copyFrom: latest,
     lateLabels: choices.late.map((l) => `${l.kind === '遅刻申請' ? '遅刻' : '早退'}の申請 ${hm(l.time)}`.trim()),
-    overToApply: monthApplies && isMonthOpen(summary.status) && needsOverApply(record, monthApplies.applies, date) ? record!.overMinutes : 0,
+    overToApply:
+      monthApplies && isMonthOpen(summary.status) && needsOverApply(record, monthApplies.applies, date, isRestDay(date, empClass, holidays, specials)) ? record!.overMinutes : 0,
     dayApplies: monthApplies ? appliesOn(monthApplies.applies, date) : null,
   };
 }

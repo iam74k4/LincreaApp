@@ -153,9 +153,24 @@ export function appliesOn<T extends Pick<WorkApply, 'from' | 'to'>>(applies: rea
   return applies.filter((a) => a.from <= date && date <= (a.to ?? a.from));
 }
 
-/** 残業の申請が要る日か（残業があり、休日出勤ではなく、その日に残業の申請〔取消・却下を除く〕がない。勤務表の「要申請」） */
-export function needsOverApply(record: DayRecord | null, applies: readonly Pick<WorkApply, 'kind' | 'from' | 'to'>[], date: string): boolean {
-  return record !== null && record.overMinutes > 0 && !record.isHolidayWork && !applies.some((a) => a.kind === '残業' && a.from <= date && date <= (a.to ?? a.from));
+/**
+ * 残業の申請が要る日か（登録した日で、残業があり、休日出勤ではなく、その日に残業の申請〔取消・却下を除く〕がない。勤務表の「要申請」）。
+ * restDay は休日か（勤務表の offDay || spOffDay。休日は休日出勤で登録した日だけが登録済み）
+ */
+export function needsOverApply(record: DayRecord | null, applies: readonly Pick<WorkApply, 'kind' | 'from' | 'to'>[], date: string, restDay: boolean): boolean {
+  return (
+    record !== null &&
+    isRegistered(record, restDay) &&
+    record.overMinutes > 0 &&
+    !record.isHolidayWork &&
+    !applies.some((a) => a.kind === '残業' && a.from <= date && date <= (a.to ?? a.from))
+  );
+}
+
+/** 勤務表で休日として扱う日か（暦の休日か、勤務体系が休日。calendarDaysOf の offDay || spOffDay と同じ） */
+export function isRestDay(date: string, empClass: string, companyHolidays: ReadonlySet<string>, specials: readonly SpecialSchedule[]): boolean {
+  const offDay = isOffDay(date, companyHolidays);
+  return offDay || workTypeOf(date, empClass, offDay, specials).includes('休日');
 }
 
 /** 勤務表を直せる・出せる月か（まだ出していない・却下された） */
@@ -485,7 +500,7 @@ export function calendarDaysOf(input: MonthInput): CalendarDay[] {
       lsmartHoliday: input.lsmartHolidays.has(date),
       furiTo: furi?.from ?? null,
       openable: !retired && !isAbsenceType(workType),
-      overApplyMissing: registered && needsOverApply(record, input.applies, date),
+      overApplyMissing: needsOverApply(record, input.applies, date, offDay || spOffDay),
       record,
     };
   });

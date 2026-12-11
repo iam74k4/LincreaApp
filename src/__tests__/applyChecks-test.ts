@@ -178,6 +178,13 @@ describe('日の画面から残業申請へ', () => {
     expect(form.dayApplies!.some((a) => a.kind === '残業')).toBe(false);
     expect(after.dayApplies!.filter((a) => a.kind === '残業').map((a) => a.status)).toEqual(['申請中']);
   });
+  test('日の画面の「要申請」は、勤務表の「要申請」と同じ日に出る', async () => {
+    const today = '2026-12-11';
+    for (const day of demoMonth('2026-12', today).days) {
+      const form = await loadDay(demo, DEMO_TIMS_PERSON.empNo, day.date, today, viewer);
+      expect([day.date, form.overToApply > 0]).toEqual([day.date, day.overApplyMissing]);
+    }
+  });
 });
 
 describe('日の画面の申請の欄', () => {
