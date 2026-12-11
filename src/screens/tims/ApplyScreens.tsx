@@ -1,8 +1,9 @@
-// 勤怠の申請の画面: 入口（勤怠のタブの「申請」。休暇の残り・新規申請の 7 種類・自分の申請の一覧）・新規申請・申請の詳細（承認・却下・取消）・休暇の残り。
+// 勤怠の申請の画面: 入口（勤怠のタブの「申請」。自分の申請の一覧）・新規申請・申請の詳細（承認・却下・取消）。
+// 新規申請は、勤務表（右上の＋・行の右スワイプ）と日の画面から始める（src/screens/tims/NewApplySheet.tsx）。休暇の残りは、申請の画面の日付の下に出す。
 // 確かめの文と書く値は今のページ（frmApply・frmApply_*）と同じ（src/apply/applySource.ts）。
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Keyboard, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { approveApply, balanceKindsOf, cancelApply, loadApply, loadBalances, loadCompGrant, loadKinds, loadMyApplies, loadWorkType, rejectApply, submitApplies, submitApply } from '../../apply/applySource';
 import { draftProblem, fieldsOf, formLabel, hm, overtimeSpan, statusRows, type ApplyDraft, type ApplyForm } from '../../apply/applyRules';
@@ -13,14 +14,12 @@ import { dateLabel, DateField, MultiDateField, nowMinutes, SelectField, TimeRang
 import { useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
-import { useColors } from '../../core/theme';
 import type { LeaveBalance, TimsPerson } from '../../models/attendance';
 import type { Approver } from '../../models/employee';
 import { useSession } from '../../session/SessionContext';
 import { ApplyList, statusTone } from './ApplyList';
 import { ApproverSheet } from './ApproverSheet';
 import { sendBulk, shortDate } from './bulkApply';
-import { NewApplySheet } from './NewApplySheet';
 import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 
 const timeText = (m: number) => (m ? hhmm(m) : '');
@@ -46,8 +45,6 @@ export function ApplyHomeScreen() {
   const { session } = useSession();
   const today = todayString();
   const [filter, setFilter] = useState<Filter>('open');
-  // 新規申請の種類を選ぶシート（src/screens/tims/NewApplySheet.tsx）
-  const [picking, setPicking] = useState(false);
   const state = useServerData(
     async (signal) => {
       const me = await loadTimsMe(session!, today, { signal });
@@ -57,7 +54,7 @@ export function ApplyHomeScreen() {
     [session, today, filter],
   );
   useReloadOnFocus(state.reload);
-  // 自分の申請は 300 件まで並ぶので、見えている行だけを描く一覧にする（新規申請と絞り込みは一覧の上）
+  // 自分の申請は 300 件まで並ぶので、見えている行だけを描く一覧にする（絞り込みは一覧の上）
   return (
     <ApplyList
       items={state.data ?? []}
@@ -66,13 +63,7 @@ export function ApplyHomeScreen() {
       onRefresh={state.refresh}
       header={
         <>
-          {/* 開いてすぐ自分の申請が見えるように、新規申請の 7 種類は 1 行にまとめ、押すとシートで選ぶ */}
           <Section>
-            <Row first label="新規申請" detail="残業・有給休暇・遅刻早退など" onPress={() => setPicking(true)} />
-            <Row label="休暇の残り" detail="有休・振休・代休など" onPress={() => router.push('/tims/leave')} />
-          </Section>
-          <NewApplySheet visible={picking} onClose={() => setPicking(false)} />
-          <Section title="自分の申請">
             <Segmented items={FILTERS} value={filter} onChange={setFilter} />
           </Section>
           <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
@@ -405,49 +396,6 @@ function ApplyDetail({ me, detail }: { me: TimsPerson; detail: NonNullable<Await
   );
 }
 
-// ---------------------------------------------------------------- 休暇の残り
-
-const LEAVE_KINDS = ['有休', 'リフレッシュ休暇', '介護休暇', '看護休暇'];
-
-export function LeaveScreen() {
-  const { session } = useSession();
-  const c = useColors();
-  const today = todayString();
-  const state = useServerData(
-    async (signal) => {
-      const me = await loadTimsMe(session!, today, { signal });
-      return loadBalances(session!, me, LEAVE_KINDS, today, { signal });
-    },
-    [session, today],
-  );
-  return (
-    <Screen refreshing={state.refreshing} onRefresh={state.refresh}>
-      <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
-        {(list) => (
-          <>
-            {/* 有休はいつも出す。ほかは、付与か使用があるものだけ（付与のない休暇を並べない） */}
-            {list.filter((b) => b.kind === '有休' || b.grantDays || b.grantHours || b.useDays || b.useHours).map((b) => (
-              <Section key={b.kind} title={b.kind}>
-                {/* いちばん知りたい残りは、大きな字で */}
-                <Row first label="残り" trailing={<Text style={[styles.big, { color: c.text }]}>{leaveAmount(b.remainingDays, b.remainingMinutes)}</Text>} spoken={`残り ${leaveAmount(b.remainingDays, b.remainingMinutes)}`} />
-                <Row label="付与" value={leaveAmount(b.grantDays, b.grantHours * 60)} />
-                <Row label="使用（申請中を含む）" value={leaveAmount(b.useDays, b.useHours * 60)} />
-                {b.expireDays || b.expireHours ? <Row label="期限切れ" value={leaveAmount(b.expireDays, b.expireHours * 60)} /> : null}
-                {b.details.map((x) => (
-                  // 付与ごとの残り（残りのうち、その日が期限の分）
-                  <Row key={x.expire} label={`うち ${dateLabel(x.expire)} が期限`} value={leaveAmount(x.days, x.hours * 60)} />
-                ))}
-              </Section>
-            ))}
-            <Note text={`${dateLabel(today)} 時点の残りです。`} />
-          </>
-        )}
-      </Loaded>
-    </Screen>
-  );
-}
-
 const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: 12, justifyContent: 'flex-end', marginTop: 8 },
-  big: { fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });
