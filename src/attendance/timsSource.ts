@@ -55,12 +55,13 @@ import { todayString } from '../core/clock';
 import * as demo from '../demo/demoAttendance';
 import { assignmentOn } from '../employee/assignment';
 import type { Approver } from '../models/employee';
-import type { AttendanceMonth, LeaveBalance, MonthDayFill, MonthWork, TimsPerson, UsedProject } from '../models/attendance';
+import type { AttendanceMonth, DayRecord, LeaveBalance, MonthDayFill, MonthWork, TimsPerson, UsedProject, WorkApply } from '../models/attendance';
 import { requestMail } from '../apply/applyRules';
 import { approverCandidates, type Candidate } from './approverRules';
 import {
   addDays,
   addMonths,
+  appliesOn,
   baseMinutes,
   calendarDaysOf,
   closingNotice,
@@ -76,6 +77,7 @@ import {
   isAbsenceType,
   isMonthOpen,
   isOffDay,
+  isRestDay,
   isSunday,
   kyotei36Of,
   timedLeaveProblem,
@@ -83,6 +85,7 @@ import {
   leaveTally,
   missingApplies,
   monthEnd,
+  needsOverApply,
   monthTotalsOf,
   nightMinutesOf,
   overMinutesOf,
@@ -218,6 +221,10 @@ export type DayForm = {
   copyFrom: string | null;
   /** 遅刻・早退の申請（勤務表の遅刻・早退の印になる） */
   lateLabels: string[];
+  /** 申請がまだの残業の分（勤務表の「要申請」。自分の、まだ出していない月の日だけ。0 は申請が要らない） */
+  overToApply: number;
+  /** その日にかかる自分の申請（取消・却下を除く。日の画面の「申請」の欄）。ほかの人の日は null（申請の欄を出さない） */
+  dayApplies: WorkApply[] | null;
 };
 
 /** 日の登録の画面に出すもの（ページの frmAttendanceDtl_onInit L12669-13029） */
@@ -225,7 +232,7 @@ export async function loadDay(session: Session, empNo: string, date: string, tod
   if (session.demo) return demo.demoDayForm(date, today);
   const screen = TIMS_DAY;
   const month = date.slice(0, 7);
-  const [person, holidays, specials, furikyu, applies, record, lines, latest, [summary]] = await Promise.all([
+  const [person, holidays, specials, furikyu, applies, record, lines, latest, [summary], monthApplies] = await Promise.all([
     personOf(session, empNo, today, screen, options),
     companyHolidays(options),
     fetchSpecials(empNo, date, date, screen, options),
@@ -235,6 +242,8 @@ export async function loadDay(session: Session, empNo: string, date: string, tod
     fetchProjectLines(empNo, date, options),
     fetchLatestWorkedDate(empNo, date, addMonths(date, -3), options),
     fetchMonthSummaries(empNo, [month], TIMS_ATTENDANCE, options),
+    // 残業の申請がもうあるか（勤務表の「要申請」と同じ決まり。日の画面から残業申請へ進めるか）
+    viewer.empNo === empNo ? fetchMonthApplies(empNo, month, screen, options) : Promise.resolve(null),
   ]);
   if (!person) throw new NotInTimsError();
   const empClass = assignmentOn(person, today).empClass;
@@ -262,7 +271,16 @@ export async function loadDay(session: Session, empNo: string, date: string, tod
     draft,
     copyFrom: latest,
     lateLabels: choices.late.map((l) => `${l.kind === '遅刻申請' ? '遅刻' : '早退'}の申請 ${hm(l.time)}`.trim()),
+    overToApply:
+      monthApplies && isMonthOpen(summary.status) && needsOverApply(record, monthApplies.applies, date, isRestDay(date, empClass, holidays, specials)) ? record!.overMinutes : 0,
+    dayApplies: monthApplies ? appliesOn(monthApplies.applies, date) : null,
   };
+}
+
+/** その日の勤怠の記録（登録していなければ null）。残業申請の時刻を、記録から入れておくのに使う */
+export async function loadDayRecord(session: Session, empNo: string, date: string, options: { signal?: AbortSignal } = {}): Promise<DayRecord | null> {
+  if (session.demo) return demo.demoDayRecord(date, todayString());
+  return fetchDayRecord(empNo, date, options);
 }
 
 /** 別の日から写す（ページの btnCopy L10766-10898）。休暇はそのまま、備考は空、終わって 1 か月を過ぎたプロジェクトは写さない */

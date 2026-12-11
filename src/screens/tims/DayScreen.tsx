@@ -1,27 +1,32 @@
 // 日の登録（ページの frmAttendanceDtl「勤怠実績登録」）: 出勤・退勤・休憩・休暇・工数（プロジェクトと作業内訳）・備考。
 // 確かめの文と書く値は今のページと同じ（src/attendance/timsRules.ts の validateDay、timsSource.ts の saveDay）。
 // 始まりと終わりの時刻は 1 行に並べ（勤務 09:00 〜 18:00）、上の ‹ › で前の日・次の日へ移れる。「別の日からコピー」はコピー元の日を選べる。
+// 自分の日は、上に「申請」の欄を出す: その日にかかる申請（押すと詳細）と、その日を入れた新規申請（src/screens/tims/NewApplySheet.tsx）。
+// 休暇の欄のシートには、その日の休暇の申請へ進む行も出す（休暇は申請した日にしか選べないので、行き止まりにしない）。
 import { router } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { projectChoices, projectTerms } from '../../attendance/projectPicker';
 import { workContentChoices } from '../../attendance/workContentPicker';
 import { deleteDay, findProject, loadCopy, loadDay, loadTimsMe, loadUsedProjects, loadWorkContents, saveDay, searchProjects, type DayForm } from '../../attendance/timsSource';
 import { draftWorkMinutes, EMPTY_LINE, fixedContentOf, hhmm, hm, minutesOf, packBreaks, validateDay, type DayDraft } from '../../attendance/timsRules';
-import { Button, Loaded, Note, Screen, Section, TextArea } from '../../components/ui/kit';
+import { formLabel, isApplyForm, LEAVE_APPLY_FORMS } from '../../apply/applyRules';
+import { Badge, Button, Loaded, Note, Row, Screen, Section, TextArea } from '../../components/ui/kit';
 import { Calendar, dateLabel, nowMinutes, SearchField, SelectField, Sheet, TimeField, TimeRange, type Found } from '../../components/ui/pickers';
-import { type LoadFailure, useServerData, useWithSession } from '../../components/ui/useServerData';
+import { type LoadFailure, useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { SwipeGroup, SwipeToDelete, useSwipeGroup } from '../../components/ui/swipe';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { addDays } from '../../core/calendar';
 import { todayString } from '../../core/clock';
 import { useColors } from '../../core/theme';
 import { assignmentOn } from '../../employee/assignment';
-import type { ProjectLine, UsedProject } from '../../models/attendance';
+import type { ProjectLine, UsedProject, WorkApply } from '../../models/attendance';
 import { Icon } from '../../platform/icons';
 import { useSession } from '../../session/SessionContext';
 import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
+import { statusTone } from './ApplyList';
+import { NewApplySheet, openNewApply } from './NewApplySheet';
 
 const MAX_LINES = 6;
 
@@ -37,6 +42,13 @@ const timeText = (m: number) => (m ? hhmm(m) : '');
 /** 終わりの時刻を空から開いたときの始めの値（始まりがあればその 1 時間後、なければいまの時刻。前の版のダイヤルと同じ） */
 const endStart = (from: number) => (from ? from + 60 : nowMinutes());
 
+/** 申請の欄の行の説明: 何日かにわたる申請は期間、時刻のある申請は時刻 */
+function applyDetail(a: WorkApply): string | undefined {
+  const range = a.to && a.to !== a.from ? `${dateLabel(a.from).slice(5)}〜${dateLabel(a.to).slice(5)}` : '';
+  const time = a.tmFrom && a.tmTo ? `${hhmm(a.tmFrom)}〜${hhmm(a.tmTo)}` : a.tmFrom ? hhmm(a.tmFrom) : '';
+  return [range, time].filter(Boolean).join('  ') || undefined;
+}
+
 export function DayScreen({ date, empNo }: { date: string; empNo?: string }) {
   const { session } = useSession();
   const today = todayString();
@@ -49,9 +61,30 @@ export function DayScreen({ date, empNo }: { date: string; empNo?: string }) {
     },
     [session, date, empNo, today],
   );
+  // 残業申請などから戻ったら読み直す（申請を出したら「残業申請」の行を消す）
+  useReloadOnFocus(state.reload);
+  // 入力中か（DayEditor が知らせる）と、入力を始めたときの DayEditor の key
+  const [editing, setEditing] = useState(false);
+  const [heldKey, setHeldKey] = useState('');
   if (state.data) {
     const { form, contents } = state.data;
-    return <DayEditor key={form.date + JSON.stringify(form.draft) + form.exists} form={form} contents={contents} refreshing={state.refreshing} onRefresh={state.refresh} failure={state.failure} onRetry={state.reload} />;
+    // 読み直して記録・申請が変わったら、DayEditor を作り直して新しい初期値を出す。
+    // ただし入力中は作り直さない（休暇を申請して戻ると初期値の休暇が変わるが、入れた内容は消さない。休暇は選び直せる）。日が変わったら作り直す
+    const fresh = form.date + JSON.stringify(form.draft) + form.exists;
+    if (!editing && heldKey !== fresh) setHeldKey(fresh);
+    const key = editing && heldKey.startsWith(form.date) ? heldKey : fresh;
+    return (
+      <DayEditor
+        key={key}
+        form={form}
+        contents={contents}
+        refreshing={state.refreshing}
+        onRefresh={state.refresh}
+        failure={state.failure}
+        onRetry={state.reload}
+        onEditing={setEditing}
+      />
+    );
   }
   return (
     <Screen>
@@ -69,6 +102,7 @@ function DayEditor({
   onRefresh,
   failure,
   onRetry,
+  onEditing,
 }: {
   form: DayForm;
   contents: { id: string; major: string; mid: string; name: string }[];
@@ -77,6 +111,8 @@ function DayEditor({
   /** 引いて読み直したときの失敗（前の中身は出したまま、上に知らせる） */
   failure: LoadFailure | null;
   onRetry: () => void;
+  /** 入力中か（保存していない変更があるか）が変わったら知らせる（読み直しで作り直さないように） */
+  onEditing: (editing: boolean) => void;
 }) {
   const c = useColors();
   const { session } = useSession();
@@ -86,12 +122,17 @@ function DayEditor({
   const [d, setD] = useState<DayDraft>(initial);
   const dirty = JSON.stringify(d) !== JSON.stringify(initial);
   const { leave } = useUnsavedGuard(dirty);
+  useEffect(() => {
+    onEditing(dirty);
+  }, [onEditing, dirty]);
   // 工数の行ごとの番号（newLineId）。d.lines と同じ順・同じ数で、横に並べて持つ（下書きの形は変えない）
   const [lineIds, setLineIds] = useState<number[]>(() => initial.lines.map(() => newLineId()));
   const [breakIds, setBreakIds] = useState<number[]>(() => initial.breaks.map(() => newLineId()));
   // 休憩は、入れた所までと、「休憩を足す」で足した数だけ出す（いつも 1 つは出す）
   const [minBreaks, setMinBreaks] = useState(1);
   const [copyOpen, setCopyOpen] = useState(false);
+  // その日を入れた新規申請のシート
+  const [applyOpen, setApplyOpen] = useState(false);
   const swipe = useSwipeGroup();
   const copyFromRef = useRef<string | null>(null);
   const ro = form.readOnly;
@@ -262,7 +303,33 @@ function DayEditor({
         </Pressable>
       </View>
       {ro ? <Note text={form.readOnlyReason} /> : null}
+      {/* 自分の日の申請。残業の申請がまだの日（勤務表の「要申請」）は、日付と時刻を入れた残業申請へ進める */}
+      {form.dayApplies ? (
+        <Section title="申請">
+          {form.overToApply > 0 ? (
+            <Row
+              first
+              label="残業申請"
+              detail={`残業 ${hm(form.overToApply)}`}
+              trailing={<Badge text="要申請" tone="wait" />}
+              onPress={guard(() => openNewApply('frmApply_zangyo', form.date))}
+            />
+          ) : null}
+          {form.dayApplies.map((a, i) => (
+            <Row
+              key={a.applyNo}
+              first={form.overToApply === 0 && i === 0}
+              label={a.kind}
+              detail={applyDetail(a)}
+              trailing={<Badge text={a.status} tone={statusTone(a.status)} />}
+              onPress={guard(() => router.push({ pathname: '/tims/apply/[no]', params: { no: String(a.applyNo) } }))}
+            />
+          ))}
+          <AddRow first={form.overToApply === 0 && form.dayApplies.length === 0} title="新規申請" onPress={guard(() => setApplyOpen(true))} />
+        </Section>
+      ) : null}
       <Section
+        title="勤務"
         trailing={
           ro ? undefined : (
             <Pressable onPress={() => setCopyOpen(true)} disabled={busy} accessibilityRole="button" hitSlop={8}>
@@ -297,7 +364,25 @@ function DayEditor({
             {!ro && shownBreaks < 4 ? <AddRow title="休憩を追加" onPress={() => setMinBreaks(shownBreaks + 1)} /> : null}
           </>
         )}
-        <SelectField first={fullDay} label="休暇" value={d.leave1 || 'なし'} options={leaveOptions} onChange={pickLeave1} disabled={ro} />
+        <SelectField
+          first={fullDay}
+          label="休暇"
+          value={d.leave1 || 'なし'}
+          options={leaveOptions}
+          onChange={pickLeave1}
+          disabled={ro}
+          extra={
+            form.dayApplies
+              ? {
+                  title: 'この日の休暇を申請',
+                  items: LEAVE_APPLY_FORMS.map((f) => ({ key: f, label: formLabel(f) })),
+                  note: '休暇は、申請済みの日のみ選択できます（欠勤を除く）。',
+                  // 保存・削除のあいだは進まない（終わって戻るときに、開いた申請の画面のほうを閉じないように）
+                  onPick: guard((key: string) => isApplyForm(key) && openNewApply(key, form.date)),
+                }
+              : undefined
+          }
+        />
         {d.leave1TimeUnit ? (
           <>
             <TimeRange
@@ -318,7 +403,7 @@ function DayEditor({
           </>
         ) : null}
       </Section>
-      {form.choices.leave1.length <= 1 ? <Note text="休暇は、申請した日に選べます（欠勤のほか）。" /> : null}
+      {form.choices.leave1.length <= 1 ? <Note text="休暇は、申請済みの日のみ選択できます（欠勤を除く）。" /> : null}
 
       {fullDay ? (
         <Note text={`${d.leave1}の日は、勤務と工数なしで登録します。`} />
@@ -398,6 +483,7 @@ function DayEditor({
         <TextArea label="備考" value={d.remarks} onChangeText={(t) => set({ remarks: t })} editable={!ro} placeholder="任意" />
       </Section>
 
+      {form.dayApplies ? <NewApplySheet visible={applyOpen} date={form.date} overToApply={form.overToApply} onClose={() => setApplyOpen(false)} /> : null}
       <Sheet visible={copyOpen} title="コピー元の日" onClose={() => setCopyOpen(false)} onClosed={copyAfterClose}>
         <ScrollView contentContainerStyle={styles.copySheet}>
           {form.copyFrom ? <Button title={`前回の登録 ${dateLabel(form.copyFrom).slice(5)}`} kind="secondary" onPress={() => pickCopy(form.copyFrom!)} /> : null}
@@ -412,15 +498,15 @@ function DayEditor({
   );
 }
 
-/** カードの中の「＋ 〜を足す」の行 */
-function AddRow({ title, onPress }: { title: string; onPress: () => void }) {
+/** カードの中の「＋ 〜を足す」の行（first はカードの最初の行。上に線を引かない） */
+function AddRow({ title, onPress, first }: { title: string; onPress: () => void; first?: boolean }) {
   const c = useColors();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={title}
-      style={({ pressed }) => [styles.addRow, { borderTopColor: c.separator }, pressed && { backgroundColor: c.pressed }]}
+      style={({ pressed }) => [styles.addRow, { borderTopColor: c.separator }, first && styles.addRowFirst, pressed && { backgroundColor: c.pressed }]}
     >
       <Text style={[styles.addText, { color: c.accent }]}>{`＋ ${title}`}</Text>
     </Pressable>
@@ -445,6 +531,7 @@ const styles = StyleSheet.create({
   switch: { alignSelf: 'center' },
   memo: { flex: 1, fontSize: 15, textAlign: 'right', paddingVertical: 6 },
   addRow: { minHeight: 46, paddingHorizontal: 16, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth },
+  addRowFirst: { borderTopWidth: 0 },
   addText: { fontSize: 16, fontWeight: '500' },
   copySheet: { padding: 16, gap: 16, paddingBottom: 40 },
   copyCalendar: { borderRadius: 22, paddingVertical: 8 },

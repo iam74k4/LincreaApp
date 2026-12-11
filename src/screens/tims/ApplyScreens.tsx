@@ -2,14 +2,14 @@
 // 確かめの文と書く値は今のページ（frmApply・frmApply_*）と同じ（src/apply/applySource.ts）。
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Keyboard, StyleSheet, Text, View } from 'react-native';
 
-import { approveApply, balanceKindsOf, cancelApply, loadApply, loadBalances, loadCompGrant, loadKinds, loadMyApplies, loadWorkType, rejectApply, submitApply } from '../../apply/applySource';
-import { APPLY_FORMS, fieldsOf, formLabel, hm, statusRows, type ApplyDraft, type ApplyForm } from '../../apply/applyRules';
-import { loadTimsMe } from '../../attendance/timsSource';
+import { approveApply, balanceKindsOf, cancelApply, loadApply, loadBalances, loadCompGrant, loadKinds, loadMyApplies, loadWorkType, rejectApply, submitApplies, submitApply } from '../../apply/applySource';
+import { draftProblem, fieldsOf, formLabel, hm, overtimeSpan, statusRows, type ApplyDraft, type ApplyForm } from '../../apply/applyRules';
+import { loadDayRecord, loadTimsMe } from '../../attendance/timsSource';
 import { hhmm, leaveAmount, minutesOf } from '../../attendance/timsRules';
 import { Badge, Button, Empty, Loaded, Note, Row, Screen, Section, Segmented, TextArea } from '../../components/ui/kit';
-import { dateLabel, DateField, nowMinutes, SelectField, TimeRange } from '../../components/ui/pickers';
+import { dateLabel, DateField, MultiDateField, nowMinutes, SelectField, TimeRange } from '../../components/ui/pickers';
 import { useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
@@ -19,9 +19,18 @@ import type { Approver } from '../../models/employee';
 import { useSession } from '../../session/SessionContext';
 import { ApplyList, statusTone } from './ApplyList';
 import { ApproverSheet } from './ApproverSheet';
+import { sendBulk, shortDate } from './bulkApply';
+import { NewApplySheet } from './NewApplySheet';
 import { useUnsavedGuard } from '../../components/ui/useUnsavedGuard';
 
 const timeText = (m: number) => (m ? hhmm(m) : '');
+
+/** 有給（日単位）の日の選び方: 続いた日（開始日〜終了日で 1 件）・飛び飛びの日（選んだ日ごとに 1 件） */
+const DAY_MODES = [
+  { key: 'range', label: '期間指定' },
+  { key: 'days', label: '日付指定' },
+] as const;
+type DayMode = (typeof DAY_MODES)[number]['key'];
 
 // ---------------------------------------------------------------- 入口
 
@@ -37,6 +46,8 @@ export function ApplyHomeScreen() {
   const { session } = useSession();
   const today = todayString();
   const [filter, setFilter] = useState<Filter>('open');
+  // 新規申請の種類を選ぶシート（src/screens/tims/NewApplySheet.tsx）
+  const [picking, setPicking] = useState(false);
   const state = useServerData(
     async (signal) => {
       const me = await loadTimsMe(session!, today, { signal });
@@ -55,14 +66,12 @@ export function ApplyHomeScreen() {
       onRefresh={state.refresh}
       header={
         <>
+          {/* 開いてすぐ自分の申請が見えるように、新規申請の 7 種類は 1 行にまとめ、押すとシートで選ぶ */}
           <Section>
-            <Row first label="休暇の残り" detail="有休・振休・代休などの残り" onPress={() => router.push('/tims/leave')} />
+            <Row first label="新規申請" detail="残業・有給休暇・遅刻早退など" onPress={() => setPicking(true)} />
+            <Row label="休暇の残り" detail="有休・振休・代休など" onPress={() => router.push('/tims/leave')} />
           </Section>
-          <Section title="新規申請">
-            {APPLY_FORMS.map((f, i) => (
-              <Row key={f.form} first={i === 0} label={f.label} detail={f.note} onPress={() => router.push({ pathname: '/tims/apply/new', params: { form: f.form } })} />
-            ))}
-          </Section>
+          <NewApplySheet visible={picking} onClose={() => setPicking(false)} />
           <Section title="自分の申請">
             <Segmented items={FILTERS} value={filter} onChange={setFilter} />
           </Section>
@@ -103,13 +112,21 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
   const { busy, run } = useWrite();
   const [initial] = useState<ApplyDraft>({ form, kind: kinds[0] ?? '', from: date, to: date, transferDate: '', tmFrom: 0, tmTo: 0, reason: '', remarks: '' });
   const [d, setD] = useState<ApplyDraft>(initial);
-  const { leave } = useUnsavedGuard(JSON.stringify(d) !== JSON.stringify(initial));
+  // 飛び飛びの日（有給の日単位だけ）。選んだ日ごとに 1 件の申請を出す（submitApplies）
+  const [mode, setMode] = useState<DayMode>('range');
+  const [days, setDays] = useState<string[]>([]);
+  // 残業申請で、勤務実績から自動で入れた時刻（下の useEffect）。時刻を自分で直していなければ、日付を変えたときに空にして入れ直す
+  const [auto, setAuto] = useState<{ tmFrom: number; tmTo: number } | null>(null);
+  const autoTimes = auto !== null && d.tmFrom === auto.tmFrom && d.tmTo === auto.tmTo;
+  // 自動で入れた時刻だけなら、入力していない扱い（日の画面から開いて、何もせずに戻るとき）
+  const { leave } = useUnsavedGuard(JSON.stringify(autoTimes ? { ...d, tmFrom: 0, tmTo: 0 } : d) !== JSON.stringify(initial) || days.length > 0);
   // 日付ごとの勤務体系（選んだ日のものだけを出す）
   const [types, setTypes] = useState<Record<string, string>>({});
   const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
   const [comp, setComp] = useState<{ grantDays: number; numUse: number; remaining: number } | null>(null);
   const [sheet, setSheet] = useState(false);
   const f = fieldsOf(form, d.kind);
+  const multi = form === 'frmApply_yukyu' && f.to && mode === 'days';
   const set = (patch: Partial<ApplyDraft>) => setD((x) => ({ ...x, ...patch }));
   const today = todayString();
 
@@ -135,11 +152,28 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
     );
     return () => controller.abort();
   }, [withSession, session, me, d.transferDate, f.transfer]);
-  const workType = d.from ? (types[d.from] ?? '') : '';
+  // 残業申請は、日付を選んだら、その日の勤務実績から時刻を入れておく（残業一括申請と同じ計算。overtimeSpan。数えられない日は空）
+  useEffect(() => {
+    if (form !== 'frmApply_zangyo' || !d.from) return;
+    const controller = new AbortController();
+    withSession(() => loadDayRecord(session!, me.empNo, d.from, { signal: controller.signal })).then(
+      (record) => {
+        if (controller.signal.aborted) return;
+        const span = record ? overtimeSpan(record) : null;
+        // 時刻が空のときだけ入れる（自動で入れた時刻は、日付を変えたときに空にしてある。自分で入れた時刻は変えない）
+        setD((x) => (x.tmFrom === 0 && x.tmTo === 0 ? { ...x, tmFrom: span?.tmFrom ?? 0, tmTo: span?.tmTo ?? 0 } : x));
+        setAuto(span);
+      },
+      // 読めなければ空のまま（前の日付の時刻を残さない）
+      () => {},
+    );
+    return () => controller.abort();
+  }, [withSession, session, me, form, d.from]);
+  const workType = d.from && !multi ? (types[d.from] ?? '') : '';
   const transferType = f.transfer && d.transferDate ? (types[`t${d.transferDate}`] ?? '') : '';
   // 残り（有給・特別休暇は日付の日で、代休は休日出勤日に付いた代休）
   const kinds4 = balanceKindsOf(form);
-  const base = d.from || today;
+  const base = (multi ? days[0] : d.from) || today;
   useEffect(() => {
     if (kinds4.length === 0) return;
     const controller = new AbortController();
@@ -163,6 +197,14 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
 
   const submit = useCallback(
     async (first: Approver, second: Approver | null) => {
+      if (multi) {
+        // 1 日を 1 件の申請にして、日の順に出す（理由・備考・承認者は全部の日で同じ）
+        const drafts = days.map((day): ApplyDraft => ({ ...d, from: day, to: day }));
+        const done = await sendBulk(run, formLabel(form), days, (results) => submitApplies(session!, me, drafts, first, second, results), () => setSheet(false));
+        // 1 日でも出せたら申請の一覧へ戻る。全部だめなら、直せるようにこの画面に残る
+        if (done) leave();
+        return;
+      }
       const ok = await run(formLabel(form), async () => {
         await submitApply(session!, me, d, first, second);
       });
@@ -171,7 +213,7 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
       await notify('申請しました', '承認までお待ちください');
       leave();
     },
-    [run, form, session, me, d, leave],
+    [run, form, session, me, d, leave, multi, days],
   );
 
   // 日の欄の名前。終わりの日がある申請は「開始日」「終了日」と対にする（時刻の「開始」「終了」と同じ言い方）
@@ -179,20 +221,56 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
   const tmLabels = form === 'frmApply_chikokuSotai' ? [d.kind === '早退' ? '退勤' : '出勤'] : form === 'frmApply_zangyo' || form === 'frmApply_kyuzitu' ? ['開始', '終了'] : ['休暇 開始', '休暇 終了'];
 
   return (
-    <Screen footer={<Button title="申請へ進む" onPress={() => (d.reason.trim() ? setSheet(true) : notify('入力項目エラー', '理由を入れてください'))} busy={busy} />}>
+    <Screen
+      footer={
+        <Button
+          title={multi && days.length > 0 ? `申請へ進む（${days.length}件）` : '申請へ進む'}
+          onPress={() => {
+            // 入力だけで分かる問題は、承認者を選ぶ前に知らせる（出す処理と同じ確かめ。draftProblem）
+            if (multi && days.length === 0) return notify('入力項目エラー', '休暇取得日を選択してください');
+            const problem = draftProblem(multi ? { ...d, from: days[0], to: days[0] } : d);
+            if (problem) return notify('入力項目エラー', problem);
+            // 承認者のシートを閉じたあと、理由の欄のキーボードが開き直さないように
+            Keyboard.dismiss();
+            setSheet(true);
+          }}
+          busy={busy}
+        />
+      }
+    >
       {form === 'frmApply_daikyu' ? <Note text="代休を取ると、給与から控除されます。" /> : null}
+      {/* 有給（日単位）は、続いた日を 1 件で出すか、飛び飛びの日を 1 日ずつ出すかを選ぶ */}
+      {form === 'frmApply_yukyu' && f.to ? (
+        <Section footer={mode === 'days' ? '選択した日付ごとに申請します。承認依頼のメールは申請ごとに送信されます。' : undefined}>
+          <Segmented items={DAY_MODES} value={mode} onChange={setMode} />
+        </Section>
+      ) : null}
       {/* 見出しは画面の名前（formLabel）と同じなので出さない */}
-      <Section>
+      <Section footer={autoTimes ? '時刻は勤務実績から算出しています。必要に応じて修正してください。' : undefined}>
         <Row first label="申請者" value={me.name} />
         {f.kindChoice ? <SelectField label="種類" value={d.kind} options={kinds.map((k) => ({ value: k, label: k }))} onChange={(k) => set({ kind: k, tmFrom: 0, tmTo: 0, to: d.from })} /> : null}
         {f.transfer ? <DateField label="休日出勤日" value={d.transferDate} onChange={(t) => set({ transferDate: t })} /> : null}
+        {multi ? (
+          <>
+            <MultiDateField label={dayLabel} values={days} onChange={setDays} />
+            {days.map((day) => (
+              <Row key={day} label={shortDate(day)} />
+            ))}
+          </>
+        ) : null}
         {f.transfer && transferType ? <Row label="休日出勤日の勤務" value={transferType} /> : null}
-        <DateField
-          label={f.to ? '開始日' : dayLabel}
-          value={d.from}
-          onChange={(t) => set({ from: t, to: !d.to || d.to < t ? t : d.to })}
-        />
-        {f.to ? <DateField label="終了日" value={d.to} min={d.from || undefined} onChange={(t) => set({ to: t })} /> : null}
+        {multi ? null : (
+          <DateField
+            label={f.to ? '開始日' : dayLabel}
+            value={d.from}
+            onChange={(t) => {
+              // 前の日付の実績から入れた時刻は空にする（新しい日付の実績を読んで入れ直す。読めなければ空のまま）
+              set({ from: t, to: !d.to || d.to < t ? t : d.to, ...(autoTimes ? { tmFrom: 0, tmTo: 0 } : {}) });
+              setAuto(null);
+            }}
+          />
+        )}
+        {f.to && !multi ? <DateField label="終了日" value={d.to} min={d.from || undefined} onChange={(t) => set({ to: t })} /> : null}
         {workType ? <Row label="勤務体系" value={workType} /> : null}
         {/* 時刻は、勤怠実績と同じ 1 行の形（時間 09:00 〜 18:00。遅刻早退は時刻 1 つ）。ダイヤルの題は「開始」「終了」など */}
         {f.tmFrom ? (
@@ -209,14 +287,7 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
           />
         ) : null}
       </Section>
-
-      <Section title="理由（必須）">
-        <TextArea label="理由" value={d.reason} onChangeText={(t) => set({ reason: t })} placeholder="入力" />
-      </Section>
-      <Section title="備考">
-        <TextArea label="備考" value={d.remarks} onChangeText={(t) => set({ remarks: t })} placeholder="任意" />
-      </Section>
-
+      {/* 残りは、日付を決めるときに見たいので、日付のすぐ下に出す */}
       {balances ? (
         <Section title={`残り（${dateLabel(base)} 時点）`}>
           {balances.map((b, i) => (
@@ -236,7 +307,14 @@ function NewApplyForm({ me, kinds, form, date }: { me: TimsPerson; kinds: string
         </Section>
       ) : null}
 
-      <ApproverSheet visible={sheet} applicant={me} viewer={me} date={d.from || today} forMonth={false} busy={busy} onSubmit={submit} onClose={() => setSheet(false)} />
+      <Section title="理由（必須）">
+        <TextArea label="理由" value={d.reason} onChangeText={(t) => set({ reason: t })} placeholder="入力" />
+      </Section>
+      <Section title="備考">
+        <TextArea label="備考" value={d.remarks} onChangeText={(t) => set({ remarks: t })} placeholder="任意" />
+      </Section>
+
+      <ApproverSheet visible={sheet} applicant={me} viewer={me} date={(multi ? days[0] : d.from) || today} forMonth={false} busy={busy} onSubmit={submit} onClose={() => setSheet(false)} />
     </Screen>
   );
 }
@@ -256,7 +334,7 @@ export function ApplyDetailScreen({ applyNo }: { applyNo: number }) {
   return (
     <Screen refreshing={state.refreshing} onRefresh={state.refresh}>
       <Loaded data={state.data} failure={state.failure} loading={state.loading} onRetry={state.reload}>
-        {({ me, detail }) => (detail ? <ApplyDetail me={me} detail={detail} /> : <Empty text="この申請は見られません（見つからないか、権限がありません）" />)}
+        {({ me, detail }) => (detail ? <ApplyDetail me={me} detail={detail} /> : <Empty text="この申請は表示できません。" />)}
       </Loaded>
     </Screen>
   );
@@ -268,11 +346,13 @@ function ApplyDetail({ me, detail }: { me: TimsPerson; detail: NonNullable<Await
   const [comment, setComment] = useState('');
   const a = detail.apply;
   const { approve, reject, cancel } = detail.actions;
+  // 理由が要る操作だけを書く（申請した本人には却下は出ない）
+  const needReason = [reject ? '却下' : '', cancel ? '取消' : ''].filter(Boolean).join('・');
   const time = a.tmFrom || a.tmTo ? [a.tmFrom ? hm(a.tmFrom) : '', a.tmTo ? hm(a.tmTo) : ''].filter(Boolean).join('〜') : '';
 
   const act = async (kind: '承認' | '却下' | '取消') => {
     if ((kind === '却下' || kind === '取消') && !comment.trim()) {
-      return notify('入力項目エラー', kind === '却下' ? '却下理由を記述してください' : '取消の理由を入れてください');
+      return notify('入力項目エラー', kind === '却下' ? '却下理由を記述してください' : '取消理由を入力してください');
     }
     const message = kind === '取消' ? '申請を取消します。よろしいですか？\n取り消した申請は元に戻せません' : `申請を${kind}します。よろしいですか？`;
     if (!(await confirm(`${a.kind}申請`, message, kind, kind !== '承認'))) return;
@@ -310,7 +390,7 @@ function ApplyDetail({ me, detail }: { me: TimsPerson; detail: NonNullable<Await
         ))}
       </Section>
       {approve || reject || cancel ? (
-        <Section title="コメント" footer={reject || cancel ? '却下・取消のときは、理由を書いてください。' : undefined}>
+        <Section title="コメント" footer={needReason ? `${needReason}の場合は、理由を入力してください。` : undefined}>
           <TextArea label="コメント" value={comment} onChangeText={setComment} placeholder="入力" />
         </Section>
       ) : null}

@@ -10,11 +10,12 @@ import {
   requestMail,
   resultMail,
   resultRecipients,
+  byTargetDate,
   statusRows,
   type ApplyDraft,
   type ApproveRow,
 } from '../apply/applyRules';
-import type { WorkApply } from '../models/attendance';
+import type { PendingItem, WorkApply } from '../models/attendance';
 
 const stamp = { date: '2026/12/09', time: '10:30' };
 const boss = { empNo: '200', name: '課長' };
@@ -90,8 +91,9 @@ describe('ステータスの行', () => {
   test('1 人目の承認のあと', () => {
     expect(statusRows(row({ approve1Date: '2026-12-08' })).map((r) => r.state)).toEqual(['承認', '承認待ち']);
   });
-  test('同じ人なら 2 行とも同じ', () => {
-    expect(statusRows(row({ approver2: boss })).map((r) => r.state)).toEqual(['承認待ち', '承認待ち']);
+  test('第2承認者を選ばなかった申請（2 人目も同じ人）は、第1承認者の 1 行だけ', () => {
+    expect(statusRows(row({ approver2: boss })).map((r) => [r.step, r.state])).toEqual([['第1承認者', '承認待ち']]);
+    expect(statusRows(row({ approver2: boss, approve1Date: '2026-12-08', approve2Date: '2026-12-08', status: '承認済' })).map((r) => r.state)).toEqual(['承認']);
   });
   test('1 人目が却下', () => {
     expect(statusRows(row({ approve1Date: '2026-12-08', status: '却下' })).map((r) => r.state)).toEqual(['却下', '-']);
@@ -125,5 +127,20 @@ describe('メール', () => {
     expect(resultRecipients({ ...row(), empNo: '100' }, '承認', false)).toEqual(['100']);
     expect(resultRecipients({ ...row({ approve1Date: '2026-12-08' }), empNo: '100' }, '却下', false)).toEqual(['100', '200']);
     expect(resultRecipients({ ...row({ approve1Date: '2026-12-08' }), empNo: '100' }, '取消', false)).toEqual(['100', '200', '300']);
+  });
+});
+
+describe('自分の申請の並び', () => {
+  const item = (applyNo: number, target: string, isMonth = false): PendingItem => ({
+    applyNo, isMonth, kind: isMonth ? '勤務表' : '有休', title: '', empNo: '100', empName: '見本', applyDateTime: '', target, time: '', reason: '',
+    status: '申請中', approver1: null, approve1Date: null, approver2: null, approve2Date: null,
+  });
+  test('一括申請を 2 回に分けて出しても、対象の日付の新しい順に並ぶ（期間は開始日、勤務表はその月の日より上）', () => {
+    // サーバーは申請した新しい順（2 回目の 12/24・12/15、1 回目の 12/22・12/14）で返す
+    const list = [item(4, '2026/12/24'), item(3, '2026/12/15'), item(2, '2026/12/22'), item(1, '2026/12/14'), item(9, '2026/11', true), item(5, '2026/11/30〜2026/12/02')];
+    expect(byTargetDate(list).map((it) => it.target)).toEqual(['2026/12/24', '2026/12/22', '2026/12/15', '2026/12/14', '2026/11', '2026/11/30〜2026/12/02']);
+  });
+  test('同じ日の申請は、サーバーの順（あとに申請した順）のまま', () => {
+    expect(byTargetDate([item(8, '2026/12/01'), item(7, '2026/12/01')]).map((it) => it.applyNo)).toEqual([8, 7]);
   });
 });

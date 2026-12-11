@@ -1,10 +1,11 @@
 // 勤怠 TiMS の勤務表（月。下のタブの最初）。日を押すと日の登録へ。月の集計・お知らせと、勤務表の申請。申請・承認・休暇の残りは、下のタブの「申請」「承認」から。
 // empNo を渡すと、承認する人として、その人の勤務表を読むだけで見る（承認はこの画面の下のボタン。applyNo があるとき）。
 // 自分の勤務表では、登録した日の行を左へスワイプして「削除」すると、その日の登録を消せる（未登録に戻る。日の登録の画面の「削除」と同じ）。
-// 自分の勤務表では「まとめて残業申請」で、残業の申請が要る日（要申請）をいくつか選び、まとめて残業申請の画面へ進める（src/screens/tims/OverApplyScreen.tsx）。
-// 自分の勤務表では「まとめてコピー」で、コピー元の日を 1 つ選び、コピー先の日（登録済みの日は上書き）をいくつか選んで、まとめて登録できる。
-import { router } from 'expo-router';
-import { useState } from 'react';
+// 自分の勤務表では、日の行を右へスワイプして「申請」すると、その日を入れた新規申請を選べる（src/screens/tims/NewApplySheet.tsx）。右上の＋は日を決めない新規申請。
+// 自分の勤務表で残業の申請が要る日（要申請）があると、集計の下に知らせの帯を出す。「一括申請」で要申請の日をいくつか選び、残業一括申請の画面へ進める（src/screens/tims/OverApplyScreen.tsx）。
+// 自分の勤務表では、右上のコピーのボタン（一括コピー）で、コピー元の日を 1 つ選び、コピー先の日（登録済みの日は上書き）をいくつか選んで、まとめて登録できる。
+import { router, Stack } from 'expo-router';
+import { useContext, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { noteAttendanceDays } from '../../attendance/attendanceReminder';
@@ -14,16 +15,17 @@ import { decideMonth, loadMonthApply } from '../../approval/approvalSource';
 import { Badge, Button, Loaded, Note, Screen, Section, TextArea } from '../../components/ui/kit';
 import { dateLabel } from '../../components/ui/pickers';
 import { SwipeGroup, SwipeToDelete, useSwipeGroup } from '../../components/ui/swipe';
-import { useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
+import { ScreenVisible, useReloadOnFocus, useServerData, useWithSession } from '../../components/ui/useServerData';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { todayString } from '../../core/clock';
 import { assignmentOn } from '../../employee/assignment';
-import { useColors, type Colors } from '../../core/theme';
+import { sizes, useColors, type Colors } from '../../core/theme';
 import type { AttendanceMonth, CalendarDay, DayTone, TimsPerson } from '../../models/attendance';
 import { Icon } from '../../platform/icons';
 import { useSession } from '../../session/SessionContext';
 import { MonthBar } from './MonthBar';
 import { ApproverSheet } from './ApproverSheet';
+import { NewApplySheet } from './NewApplySheet';
 
 function toneColor(tone: DayTone, c: Colors): string {
   switch (tone) {
@@ -51,6 +53,15 @@ type Select = { source: boolean; picking: boolean; checked: boolean };
 
 /** 'YYYY-MM-DD' → 「12/08(火)」 */
 const shortDate = (date: string) => dateLabel(date).slice(5);
+
+/** 一括コピーできる月か（まだ申請していない月で、コピー元とコピー先になる日がある。自分の勤務表のときに呼ぶ） */
+const canPasteIn = (data: AttendanceMonth) => !data.readOnly && data.days.some(canCopyFrom) && data.days.some((d) => canPasteTo(d, ''));
+
+/** 登録のない休日（低く控えめな行にする。働く日を見つけやすく） */
+const isQuiet = (day: CalendarDay) => (day.offDay || day.spOffDay) && !day.registered && day.tone !== 'none';
+
+/** 新規申請のシートで入れておく日と、その日の申請がまだの残業の分 */
+type ApplyAt = { date?: string; over: number };
 
 /**
  * 勤務表。month は初めに開く月。onMonthChange を渡すと、月は呼ぶ側が持つ（勤怠のタブで、工数の画面と同じ月を見せる）
@@ -96,6 +107,28 @@ export function AttendanceScreen({ month: initialMonth, onMonthChange, empNo, ap
   useReloadOnFocus(state.reload);
   const swipe = useSwipeGroup();
   const loaded = state.data && !state.loading ? state.data : null;
+  // 新規申請のシート（右上の＋・日の行の右スワイプ）。閉じるあいだも日を出したままにするため、開いているかと日を分けて持つ
+  const [applyOpen, setApplyOpen] = useState(false);
+  const [applyAt, setApplyAt] = useState<ApplyAt>({ over: 0 });
+  const openApply = (at: ApplyAt) => {
+    setApplyAt(at);
+    setApplyOpen(true);
+  };
+  // 右上のボタン（＋ 新規申請・一括コピー）は、自分の勤務表を見ているときだけ。読み直しのあいだも消さない（前に読んだ月で決める）。
+  // 勤怠のタブで隠れているときは消す（工数・申請のタブに出さない）。押したら、右・左へ開いている行を閉じる（見出しを押しても、画面の onTouchStart は届かない）
+  const visible = useContext(ScreenVisible);
+  const own = state.data ? state.data.data.person.empNo === state.data.me.empNo : false;
+  const choosing = paste !== null || over !== null;
+  const pasteable = own && state.data ? canPasteIn(state.data.data) : false;
+  const startCopy = () => {
+    swipe.close();
+    setPaste({ from: null, picked: [] });
+  };
+  const startApply = () => {
+    swipe.close();
+    openApply({ over: 0 });
+  };
+  const headerRight = visible && own && !choosing ? () => <HeaderActions onCopy={pasteable ? startCopy : undefined} onAdd={startApply} /> : undefined;
   return (
     <Screen
       refreshing={state.refreshing}
@@ -119,6 +152,8 @@ export function AttendanceScreen({ month: initialMonth, onMonthChange, empNo, ap
         ) : undefined
       }
     >
+      <Stack.Screen options={{ headerRight }} />
+      <NewApplySheet visible={applyOpen} date={applyAt.date} overToApply={applyAt.over} onClose={() => setApplyOpen(false)} />
       {/* 月の切り替えは、読み込み中も出しておく（読み終わるまで、‹ › が消えないように） */}
       <MonthBar month={month} setMonth={setMonth} status={loaded ? loaded.data.summary.status || '未申請' : null} />
       <SwipeGroup group={swipe.group}>
@@ -134,6 +169,7 @@ export function AttendanceScreen({ month: initialMonth, onMonthChange, empNo, ap
               setPaste={setPaste}
               over={over}
               setOver={setOver}
+              onApply={openApply}
             />
           )}
         </Loaded>
@@ -152,6 +188,7 @@ function MonthBody({
   setPaste,
   over,
   setOver,
+  onApply,
 }: {
   me: TimsPerson;
   data: AttendanceMonth;
@@ -162,6 +199,8 @@ function MonthBody({
   setPaste: (p: Paste | null) => void;
   over: string[] | null;
   setOver: (o: string[] | null) => void;
+  /** 日を入れた新規申請のシートを開く */
+  onApply: (at: ApplyAt) => void;
 }) {
   const c = useColors();
   const { session } = useSession();
@@ -174,9 +213,7 @@ function MonthBody({
   // 今日までの未登録の日（先の日は数えない）
   const today = todayString();
   const unregistered = data.days.filter((d) => d.date <= today && d.label.includes('未登録')).length;
-  // まとめて写せるのは、自分の、まだ申請していない月だけ。コピー元かコピー先になる日がなければ出さない
-  const canPaste = isSelf && !data.readOnly && data.days.some(canCopyFrom) && data.days.some((d) => canPasteTo(d, ''));
-  // まとめて残業申請は、自分の、まだ申請していない月に、残業の申請が要る日があるときだけ
+  // 残業一括申請は、自分の、まだ申請していない月に、残業の申請が要る日があるときだけ
   const overDays = isSelf && !data.readOnly ? data.days.filter((d) => d.overApplyMissing).map((d) => d.date) : [];
   const choosing = paste !== null || over !== null;
 
@@ -214,6 +251,12 @@ function MonthBody({
     const ok = await run('勤怠実績登録', () => deleteDay(session!, { person: data.person, date: d.date }));
     if (ok) onChanged();
   };
+
+  // 右へスワイプして「申請」できる日: 自分の勤務表の、開ける日（選んでいるあいだは出さない）
+  const leadOf = (d: CalendarDay) =>
+    isSelf && !choosing && d.openable
+      ? { title: '申請', label: `${shortDate(d.date)} の新規申請`, onPress: () => onApply({ date: d.date, over: d.overApplyMissing ? (d.record?.overMinutes ?? 0) : 0 }) }
+      : undefined;
 
   /** 選んでいるあいだの行の印（まとめてコピー・まとめて残業申請） */
   const selectOf = (d: CalendarDay): Select | null =>
@@ -259,34 +302,31 @@ function MonthBody({
         {s.status === '却下' && s.comment ? <Text style={[styles.totalsNote, { color: c.danger, borderTopColor: c.separator }]}>{`却下の理由: ${s.comment}`}</Text> : null}
       </Section>
 
-      <Section
-        title="日ごと"
-        trailing={
-          !choosing && (overDays.length > 0 || canPaste) ? (
-            <View style={styles.headActions}>
-              {overDays.length > 0 ? (
-                <Pressable onPress={() => setOver(overDays)} accessibilityRole="button" hitSlop={10}>
-                  <Text style={[styles.headAction, { color: c.accent }]}>まとめて残業申請</Text>
-                </Pressable>
-              ) : null}
-              {canPaste ? (
-                <Pressable onPress={() => setPaste({ from: null, picked: [] })} accessibilityRole="button" hitSlop={10}>
-                  <Text style={[styles.headAction, { color: c.accent }]}>まとめてコピー</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : undefined
-        }
-      >
-        {data.days.map((d, i) =>
-          deletable(d) ? (
-            <SwipeToDelete key={d.date} label={`${shortDate(d.date)} の登録を削除`} onDelete={() => void removeDay(d)} first={i === 0} keep>
+      {/* 残業の申請がまだの日があれば、やることとして知らせる。押すと要申請の日を選んで（初めは全部）、残業一括申請へ */}
+      {overDays.length > 0 && !choosing ? (
+        <Pressable
+          onPress={() => setOver(overDays)}
+          accessibilityRole="button"
+          accessibilityLabel={`未申請の残業が${overDays.length}日あります。残業一括申請`}
+          style={({ pressed }) => [styles.banner, { backgroundColor: c.developing.background }, pressed && styles.pressed]}
+        >
+          <Icon name="error-filled" size={18} tintColor={c.developing.text} />
+          <Text style={[styles.bannerText, { color: c.developing.text }]}>{`未申請の残業が${overDays.length}日あります`}</Text>
+          <Text style={[styles.bannerAction, { color: c.accent }]}>一括申請</Text>
+        </Pressable>
+      ) : null}
+
+      <Section title="日ごと">
+        {data.days.map((d, i) => {
+          const lead = leadOf(d);
+          return deletable(d) || lead ? (
+            <SwipeToDelete key={d.date} label={`${shortDate(d.date)} の登録を削除`} onDelete={() => void removeDay(d)} enabled={deletable(d)} first={i === 0} keep compact={isQuiet(d)} lead={lead}>
               <DayRow day={d} today={today} first onPress={pressOf(d)} select={selectOf(d)} />
             </SwipeToDelete>
           ) : (
             <DayRow key={d.date} day={d} today={today} first={i === 0} onPress={pressOf(d)} select={selectOf(d)} />
-          ),
-        )}
+          );
+        })}
       </Section>
 
       {isSelf ? (
@@ -306,6 +346,23 @@ function MonthBody({
         </Section>
       ) : null}
     </>
+  );
+}
+
+/** 右上のボタン: 一括コピー（できる月だけ）と、新規申請 */
+function HeaderActions({ onCopy, onAdd }: { onCopy?: () => void; onAdd: () => void }) {
+  const c = useColors();
+  return (
+    <View style={styles.headerActions}>
+      {onCopy ? (
+        <Pressable onPress={onCopy} accessibilityRole="button" accessibilityLabel="一括コピー" hitSlop={8}>
+          <Icon name="copy" size={19} tintColor={c.accent} />
+        </Pressable>
+      ) : null}
+      <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel="新規申請" hitSlop={8}>
+        <Icon name="plus" size={20} tintColor={c.accent} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -337,8 +394,7 @@ function DayRow({ day, today, first, onPress, select }: { day: CalendarDay; toda
   const notYet = day.date > today && day.label === '未登録';
   const missing = day.label === '未登録' && !notYet;
   const isToday = day.date === today;
-  // 登録のない休日は、低く控えめな行にする（働く日を見つけやすく）
-  const quiet = (day.offDay || day.spOffDay) && !day.registered && day.tone !== 'none';
+  const quiet = isQuiet(day);
   const source = select?.source ?? false;
   const picking = select?.picking ?? false;
   const checked = picking && (select?.checked ?? false);
@@ -424,13 +480,13 @@ function OverBar({ picked, onCancel, onNext }: { picked: string[]; onCancel: () 
   return (
     <View style={styles.pasteBar}>
       <Text style={[styles.pasteText, { color: c.text, backgroundColor: c.card, borderColor: c.separator }]} accessibilityLiveRegion="polite">
-        申請する日を選択
+        申請する日付を選択
       </Text>
       <View style={styles.pasteButtons}>
-        <Button title="やめる" kind="secondary" onPress={onCancel} />
+        <Button title="キャンセル" kind="secondary" onPress={onCancel} />
         <View style={styles.grow}>
           <Button
-            title={count > 0 ? `${count}日を申請` : '申請'}
+            title={count > 0 ? `次へ（${count}件）` : '次へ'}
             disabled={count === 0}
             onPress={() => {
               router.push({ pathname: '/tims/apply/over', params: { dates: picked.join(',') } });
@@ -443,7 +499,7 @@ function OverBar({ picked, onCancel, onNext }: { picked: string[]; onCancel: () 
   );
 }
 
-/** まとめてコピーあいだ、画面の下に出す帯: いまの段（コピー元を選ぶ・コピー先を選ぶ）と、やめる・登録する */
+/** 一括コピーのあいだ、画面の下に出す帯: いまの段（コピー元を選ぶ・コピー先を選ぶ）と、キャンセル・登録 */
 function PasteBar({ paste, data, viewer, today, onCancel, onDone }: { paste: Paste; data: AttendanceMonth; viewer: Viewer; today: string; onCancel: () => void; onDone: () => void }) {
   const c = useColors();
   const { session } = useSession();
@@ -455,33 +511,33 @@ function PasteBar({ paste, data, viewer, today, onCancel, onDone }: { paste: Pas
     if (!from || count === 0) return;
     const list = paste.picked.map(shortDate).join('、');
     const overwrite = data.days.filter((d) => d.registered && paste.picked.includes(d.date)).length;
-    const note = overwrite > 0 ? `\n登録済みの${overwrite}日は上書きします（備考は残します）。` : '';
-    if (!(await confirm('まとめてコピー', `${shortDate(from)} の内容を、${list} に登録します。${note}`, '登録する'))) return;
+    const note = overwrite > 0 ? `\n登録済みの${overwrite}件は上書きされます（備考は保持されます）。` : '';
+    if (!(await confirm('一括コピー', `${shortDate(from)}の内容を${list}に登録します。${note}`, '登録する'))) return;
     let results: PasteResult[] = [];
-    const ok = await run('まとめてコピー', async () => {
+    const ok = await run('一括コピー', async () => {
       results = await pasteDays(session!, data.person.empNo, from, paste.picked, today, viewer, (work) => withSession(work));
     });
     if (!ok) return;
     const failed = results.filter((r) => r.error);
     const done = results.length - failed.length;
     await notify(
-      'まとめてコピー',
+      '一括コピー',
       failed.length === 0
-        ? `${done}日を登録しました。`
-        : [done > 0 ? `${done}日を登録しました。` : '', '登録できなかった日:', ...failed.map((r) => `${shortDate(r.date)}  ${r.error}`)].filter(Boolean).join('\n'),
+        ? `${done}件登録しました。`
+        : [done > 0 ? `${done}件登録しました。` : '', ['次の日付は登録できませんでした。', ...failed.map((r) => `${shortDate(r.date)}  ${r.error}`)].join('\n')].filter(Boolean).join('\n\n'),
     );
     onDone();
   };
   return (
     <View style={styles.pasteBar}>
       <Text style={[styles.pasteText, { color: c.text, backgroundColor: c.card, borderColor: c.separator }]} accessibilityLiveRegion="polite">
-        {paste.from === null ? 'コピー元の日を選択' : 'コピー先の日を選択'}
+        {paste.from === null ? 'コピー元の日付を選択' : 'コピー先の日付を選択'}
       </Text>
       <View style={styles.pasteButtons}>
-        <Button title="やめる" kind="secondary" onPress={onCancel} disabled={busy} />
+        <Button title="キャンセル" kind="secondary" onPress={onCancel} disabled={busy} />
         {paste.from !== null ? (
           <View style={styles.grow}>
-            <Button title={count > 0 ? `${count}日を登録` : '登録'} onPress={guard(register)} busy={busy} disabled={count === 0} />
+            <Button title={count > 0 ? `登録（${count}件）` : '登録'} onPress={guard(register)} busy={busy} disabled={count === 0} />
           </View>
         ) : null}
       </View>
@@ -495,9 +551,11 @@ const styles = StyleSheet.create({
   totalLabel: { fontSize: 12 },
   totalValue: { fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
   totalsNote: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  headAction: { fontSize: 15, fontWeight: '600' },
-  // 文字を大きくして 1 行に入らないときは、折り返して右に寄せる
-  headActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: 16, rowGap: 4, flexShrink: 1 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingHorizontal: 4 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderRadius: sizes.cardRadius },
+  pressed: { opacity: 0.7 },
+  bannerText: { flex: 1, fontSize: 15, fontWeight: '500' },
+  bannerAction: { fontSize: 15, fontWeight: '600' },
   dayRow: { minHeight: 50, paddingLeft: 16, paddingRight: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 },
   quietRow: { minHeight: 34, paddingLeft: 16, paddingRight: 12, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 10 },
   dimmed: { opacity: 0.35 },

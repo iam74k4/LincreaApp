@@ -12,8 +12,8 @@ export default function Route() {
   const sameMonth = list.length > 0 && list.every((d) => d.slice(0, 7) === list[0].slice(0, 7));
   return (
     <>
-      <Stack.Screen options={{ title: 'まとめて残業申請' }} />
-      {sameMonth ? <OverApplyScreen dates={list} /> : <Empty text="申請する日がありません。勤務表から選んでください。" />}
+      <Stack.Screen options={{ title: '残業一括申請' }} />
+      {sameMonth ? <OverApplyScreen dates={list} /> : <Empty text="申請する日付がありません。勤務表から選択してください。" />}
     </>
   );
 }

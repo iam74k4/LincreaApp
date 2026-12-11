@@ -263,8 +263,29 @@ export function DateField({
   );
 }
 
-/** 月のカレンダー（前の月・次の月へ送れる） */
-export function Calendar({ value, onPick, min, max }: { value: string; onPick: (date: string) => void; min?: string; max?: string }) {
+/**
+ * 日をいくつも選ぶ欄（飛び飛びの日の有給など）。押すとカレンダーが開き、日を押すたびに選ぶ・外すを切り替える（「完了」で閉じる）。
+ * 欄には選んだ日数を出す。values は日の順に並べて返す
+ */
+export function MultiDateField({ label, values, onChange, first, min }: { label: string; values: readonly string[]; onChange: (dates: string[]) => void; first?: boolean; min?: string }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const toggle = (d: string) => onChange(values.includes(d) ? values.filter((x) => x !== d) : [...values, d].sort());
+  return (
+    <>
+      <PickerRow label={label} value={values.length > 0 ? `${values.length}日` : ''} placeholder="選択" onPress={() => setOpen(true)} first={first} />
+      <Sheet compact visible={open} title={label} onClose={() => setOpen(false)}>
+        <Calendar value={values[0] ?? ''} selected={values} min={min} onPick={toggle} />
+        <Pressable onPress={() => setOpen(false)} accessibilityRole="button" style={styles.clear}>
+          <Text style={[styles.clearText, { color: c.accent }]}>完了</Text>
+        </Pressable>
+      </Sheet>
+    </>
+  );
+}
+
+/** 月のカレンダー（前の月・次の月へ送れる）。selected を渡すと、value ではなくその日々に印を付ける（いくつも選ぶとき） */
+export function Calendar({ value, onPick, min, max, selected: picked }: { value: string; onPick: (date: string) => void; min?: string; max?: string; selected?: readonly string[] }) {
   const c = useColors();
   const start = value || iso(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
   const [year, setYear] = useState(Number(start.slice(0, 4)));
@@ -309,7 +330,7 @@ export function Calendar({ value, onPick, min, max }: { value: string; onPick: (
               const i = r * 7 + j;
               if (!d) return <View key={`e${i}`} style={styles.cell} />;
               const out = (min && d < min) || (max && d > max);
-              const selected = d === value;
+              const selected = picked ? picked.includes(d) : d === value;
               return (
                 <Pressable
                   key={d}
@@ -347,6 +368,7 @@ export function SelectField<V extends string>({
   disabled,
   chip,
   searchHint,
+  extra,
 }: {
   label: string;
   value: V | '';
@@ -359,10 +381,17 @@ export function SelectField<V extends string>({
   chip?: boolean;
   /** 渡すと、シートの上に文字で絞り込む欄を出す（その欄の薄い字。選択肢の名前・detail・group から、空白で区切った語を全部含むものを残す） */
   searchHint?: string;
+  /**
+   * 選択肢の下に出す、ほかの画面へ進む行（小見出し・行・下の注記）。押すと、シートを閉じ終えてから onPick を呼ぶ
+   * （日の画面の休暇の欄の「この日の休暇を申請」。選べる休暇がないときに、申請へ進めるように）
+   */
+  extra?: { title: string; items: readonly { key: string; label: string }[]; note?: string; onPick: (key: string) => void };
 }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
+  // extra の行で選んだ物（閉じ終えてから onPick）
+  const [extraNext, setExtraNext] = useState<string | null>(null);
   const current = options.find((o) => o.value === value);
   const shown = searchHint ? options.filter((o) => matchesWords([o.label, o.detail ?? '', o.group ?? ''], text)) : options;
   const pick = (v: V) => {
@@ -380,7 +409,15 @@ export function SelectField<V extends string>({
       ) : (
         <PickerRow label={label} value={current?.label ?? ''} placeholder={placeholder} onPress={openSheet} first={first} disabled={disabled} />
       )}
-      <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
+      <Sheet
+        visible={open}
+        title={label}
+        onClose={() => setOpen(false)}
+        onClosed={() => {
+          if (extraNext !== null) extra?.onPick(extraNext);
+          setExtraNext(null);
+        }}
+      >
         {searchHint ? (
           <View style={styles.searchBox}>
             <TextInput
@@ -430,6 +467,31 @@ export function SelectField<V extends string>({
               </View>
             ))
           )}
+          {extra ? (
+            <View style={styles.groupGap}>
+              <Text style={[styles.groupTitle, { color: c.textSecondary }]} accessibilityRole="header">
+                {extra.title}
+              </Text>
+              <View style={[styles.card, { backgroundColor: c.card }]}>
+                {extra.items.map((x, i) => (
+                  <Pressable
+                    key={x.key}
+                    onPress={() => {
+                      setExtraNext(x.key);
+                      setOpen(false);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={x.label}
+                    style={({ pressed }) => [styles.option, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }, pressed && { backgroundColor: c.pressed }]}
+                  >
+                    <Text style={[styles.optionLabel, styles.optionText, { color: c.accent }]}>{x.label}</Text>
+                    <Icon name="chevron-forward" size={13} weight="semibold" tintColor={c.textSecondary} />
+                  </Pressable>
+                ))}
+              </View>
+              {extra.note ? <Text style={[styles.extraNote, { color: c.textSecondary }]}>{extra.note}</Text> : null}
+            </View>
+          ) : null}
         </ScrollView>
       </Sheet>
     </>
@@ -900,4 +962,5 @@ const styles = StyleSheet.create({
   searchNote: { fontSize: 15, textAlign: 'center', paddingVertical: 16 },
   groupGap: { marginTop: 20 },
   groupTitle: { fontSize: 13, fontWeight: '600', marginLeft: 16, marginBottom: 6 },
+  extraNote: { fontSize: 13, lineHeight: 18, marginHorizontal: 16, marginTop: 8 },
 });

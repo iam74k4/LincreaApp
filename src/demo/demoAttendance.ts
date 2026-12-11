@@ -3,6 +3,7 @@ import type { DayForm } from '../attendance/timsSource';
 import type { Candidate } from '../attendance/approverRules';
 import { matchesTerms } from '../attendance/projectPicker';
 import {
+  appliesOn,
   calendarDaysOf,
   closingNotice,
   dayChoicesOf,
@@ -13,7 +14,9 @@ import {
   initialDraftFor,
   isMonthOpen,
   isOffDay,
+  isRestDay,
   monthTotalsOf,
+  needsOverApply,
   overMinutesOf,
   packBreaks,
   shiftMonth,
@@ -211,7 +214,9 @@ export function demoMonth(month: string, today: string): AttendanceMonth {
 export function demoDayForm(date: string, today: string): DayForm {
   seed(today);
   const workType = workTypeOf(date, '一般', isOffDay(date, HOLIDAYS), []);
-  const applies = demoApplies.filter((a) => a.from <= date && date <= (a.to ?? a.from) && a.status !== '取消' && a.status !== '却下' && a.kind !== '残業');
+  // 取消・却下を除いた申請
+  const live = demoApplies.filter((a) => a.status !== '取消' && a.status !== '却下');
+  const applies = appliesOn(live, date).filter((a) => a.kind !== '残業');
   const choices = dayChoicesOf(applies, workType, new Set(['有休（時間単位）']));
   const record = records.get(date) ?? null;
   const status = summaryOf(date.slice(0, 7)).status;
@@ -227,7 +232,15 @@ export function demoDayForm(date: string, today: string): DayForm {
     draft: initialDraftFor(record, lines.get(date) ?? [], choices),
     copyFrom: [...records.keys()].filter((d) => d < date).sort().pop() ?? null,
     lateLabels: [],
+    overToApply: isMonthOpen(status) && needsOverApply(record, live, date, isRestDay(date, '一般', HOLIDAYS, [])) ? record!.overMinutes : 0,
+    dayApplies: appliesOn(live, date),
   };
+}
+
+/** その日の記録（登録していなければ null） */
+export function demoDayRecord(date: string, today: string): DayRecord | null {
+  seed(today);
+  return records.get(date) ?? null;
 }
 
 export function demoCopy(from: string, current: DayDraft): DayDraft {
