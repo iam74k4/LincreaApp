@@ -12,6 +12,7 @@ import { ReloginHost } from '../ReloginSheet';
 import { Button, OnGlass } from './kit';
 import { Icon } from '../../platform/icons';
 import { MODAL_REPORTS_DISMISS } from '../../platform/modal';
+import { matchesWords } from '../../core/text';
 import { sizes, useColors } from '../../core/theme';
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -332,7 +333,8 @@ export function Calendar({ value, onPick, min, max }: { value: string; onPick: (
   );
 }
 
-export type Option<V extends string> = { value: V; label: string; detail?: string };
+/** 選択肢（group は小見出し。同じ group が続く行を 1 枚のカードにまとめ、上に出す） */
+export type Option<V extends string> = { value: V; label: string; detail?: string; group?: string };
 
 /** 選択肢の欄。押すと一覧が開く */
 export function SelectField<V extends string>({
@@ -344,6 +346,7 @@ export function SelectField<V extends string>({
   placeholder = '選択',
   disabled,
   chip,
+  searchHint,
 }: {
   label: string;
   value: V | '';
@@ -354,40 +357,79 @@ export function SelectField<V extends string>({
   disabled?: boolean;
   /** 行ではなく、行の中に並べる小さな欄にする（PickerChip） */
   chip?: boolean;
+  /** 渡すと、シートの上に文字で絞り込む欄を出す（その欄の薄い字。選択肢の名前・detail・group から、空白で区切った語を全部含むものを残す） */
+  searchHint?: string;
 }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
   const current = options.find((o) => o.value === value);
+  const shown = searchHint ? options.filter((o) => matchesWords([o.label, o.detail ?? '', o.group ?? ''], text)) : options;
+  const pick = (v: V) => {
+    onChange(v);
+    setOpen(false);
+  };
+  const openSheet = () => {
+    setText('');
+    setOpen(true);
+  };
   return (
     <>
       {chip ? (
-        <PickerChip label={label} value={current?.label ?? ''} placeholder={`${label}を${placeholder}`} onPress={() => setOpen(true)} disabled={disabled} chevron small />
+        <PickerChip label={label} value={current?.label ?? ''} placeholder={`${label}を${placeholder}`} onPress={openSheet} disabled={disabled} chevron small />
       ) : (
-        <PickerRow label={label} value={current?.label ?? ''} placeholder={placeholder} onPress={() => setOpen(true)} first={first} disabled={disabled} />
+        <PickerRow label={label} value={current?.label ?? ''} placeholder={placeholder} onPress={openSheet} first={first} disabled={disabled} />
       )}
       <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
-        <ScrollView contentContainerStyle={styles.options}>
-          <View style={[styles.card, { backgroundColor: c.card }]}>
-            {options.map((o, i) => (
-              <Pressable
-                key={o.value}
-                onPress={() => {
-                  onChange(o.value);
-                  setOpen(false);
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: o.value === value }}
-                accessibilityLabel={[o.label, o.detail].filter(Boolean).join('、')}
-                style={({ pressed }) => [styles.option, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }, pressed && { backgroundColor: c.pressed }]}
-              >
-                <View style={styles.optionText}>
-                  <Text style={[styles.optionLabel, { color: c.text }]}>{o.label}</Text>
-                  {o.detail ? <Text style={[styles.optionDetail, { color: c.textSecondary }]}>{o.detail}</Text> : null}
-                </View>
-                {o.value === value ? <Icon name="check" size={16} weight="semibold" tintColor={c.accent} /> : null}
-              </Pressable>
-            ))}
+        {searchHint ? (
+          <View style={styles.searchBox}>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              placeholder={searchHint}
+              placeholderTextColor={c.textSecondary}
+              autoCorrect={false}
+              autoCapitalize="none"
+              clearButtonMode="while-editing"
+              returnKeyType="search"
+              onSubmitEditing={() => shown.length === 1 && pick(shown[0].value)}
+              accessibilityLabel={searchHint}
+              style={[styles.searchInput, { backgroundColor: c.card, color: c.text }]}
+            />
           </View>
+        ) : null}
+        <ScrollView contentContainerStyle={styles.options} keyboardShouldPersistTaps="handled">
+          {shown.length === 0 ? (
+            <Text style={[styles.searchNote, { color: c.textSecondary }]}>見つかりません</Text>
+          ) : (
+            groupsOf(shown).map((g, gi) => (
+              <View key={`${gi}:${g.title ?? ''}`} style={gi > 0 && styles.groupGap}>
+                {g.title ? (
+                  <Text style={[styles.groupTitle, { color: c.textSecondary }]} accessibilityRole="header">
+                    {g.title}
+                  </Text>
+                ) : null}
+                <View style={[styles.card, { backgroundColor: c.card }]}>
+                  {g.items.map((o, i) => (
+                    <Pressable
+                      key={o.value}
+                      onPress={() => pick(o.value)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: o.value === value }}
+                      accessibilityLabel={[o.label, o.detail].filter(Boolean).join('、')}
+                      style={({ pressed }) => [styles.option, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }, pressed && { backgroundColor: c.pressed }]}
+                    >
+                      <View style={styles.optionText}>
+                        <Text style={[styles.optionLabel, { color: c.text }]}>{o.label}</Text>
+                        {o.detail ? <Text style={[styles.optionDetail, { color: c.textSecondary }]}>{o.detail}</Text> : null}
+                      </View>
+                      {o.value === value ? <Icon name="check" size={16} weight="semibold" tintColor={c.accent} /> : null}
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ))
+          )}
         </ScrollView>
       </Sheet>
     </>

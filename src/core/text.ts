@@ -7,3 +7,22 @@ export function tidyText(text: string): string {
     .replace(/[｡-ﾟ]+/g, (m) => m.normalize('NFKC'))
     .replace(/[０-９Ａ-Ｚａ-ｚ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 }
+
+/** 比べるための字（全角の英数と空白は半角に、半角カナは全角に、英字は小文字に、ひらがなはカタカナに） */
+function foldText(text: string): string {
+  // ひらがなはカタカナにそろえる（日本語のキーボードは確定するまでひらがななので、「てすと」の時点で「テスト」に当てる）
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[ぁ-ゖ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+}
+
+/**
+ * 打った文字の語（空白・全角の空白で区切る）を、全部含むか。語ごとに、どれかの欄に入っていればよい。
+ * 全角・半角、英字の大小、ひらがな・カタカナは見ない。空の文字なら、いつも当たる
+ */
+export function matchesWords(fields: readonly string[], text: string): boolean {
+  const words = foldText(text).split(/\s+/).filter(Boolean);
+  const folded = fields.map(foldText);
+  return words.every((w) => folded.some((f) => f.includes(w)));
+}
