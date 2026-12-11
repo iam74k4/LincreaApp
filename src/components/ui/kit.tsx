@@ -98,12 +98,15 @@ export function Screen({
   refreshing,
   onRefresh,
   footer,
+  onTouchStart,
 }: {
   children: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
   /** 画面の下に固定するもの（登録ボタンなど） */
   footer?: ReactNode;
+  /** 中のどこかに触れたとき（スクロールの始まりも。開いたスワイプの行を閉じるのに使う） */
+  onTouchStart?: () => void;
 }) {
   const c = useColors();
   const root = useRef<ComponentRef<typeof View>>(null);
@@ -122,6 +125,7 @@ export function Screen({
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
+        onTouchStart={onTouchStart}
         refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} /> : undefined}
       >
         {children}

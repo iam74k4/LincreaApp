@@ -43,6 +43,8 @@ export type Colors = {
   iconTile: string;
   iconGlyph: string;
   danger: string;
+  /** 白い字を載せる赤い地（スワイプで出す「削除」）。ダークの danger は字の色で明るいので、白い字が読める濃さにする */
+  dangerFill: string;
   /** 状態のしるし（文字色 / 地の色） */
   available: { text: string; background: string };
   stopped: { text: string; background: string };
@@ -67,6 +69,7 @@ const light: Colors = {
   iconTile: 'rgba(0, 122, 255, 0.12)',
   iconGlyph: '#007AFF',
   danger: '#D92D20',
+  dangerFill: '#D92D20',
   available: { text: '#1E7B34', background: '#E3F5E7' },
   stopped: { text: '#B42318', background: '#FDE7E5' },
   developing: { text: '#8A5A00', background: '#FFF1D6' },
@@ -90,6 +93,7 @@ const dark: Colors = {
   iconTile: 'rgba(10, 132, 255, 0.18)',
   iconGlyph: '#409CFF',
   danger: '#FF6B5E',
+  dangerFill: '#DD3428',
   available: { text: '#7EE2A0', background: '#123620' },
   stopped: { text: '#FF9C94', background: '#3D1714' },
   developing: { text: '#F5C46B', background: '#3A2A09' },

@@ -6,11 +6,13 @@ import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { projectChoices, projectTerms } from '../../attendance/projectPicker';
+import { workContentChoices } from '../../attendance/workContentPicker';
 import { deleteDay, findProject, loadCopy, loadDay, loadTimsMe, loadUsedProjects, loadWorkContents, saveDay, searchProjects, type DayForm } from '../../attendance/timsSource';
 import { draftWorkMinutes, EMPTY_LINE, fixedContentOf, hhmm, hm, minutesOf, packBreaks, validateDay, type DayDraft } from '../../attendance/timsRules';
 import { Button, Loaded, Note, Screen, Section, TextArea } from '../../components/ui/kit';
 import { Calendar, dateLabel, nowMinutes, SearchField, SelectField, Sheet, TimeField, TimeRange, type Found } from '../../components/ui/pickers';
 import { type LoadFailure, useServerData, useWithSession } from '../../components/ui/useServerData';
+import { SwipeGroup, SwipeToDelete, useSwipeGroup } from '../../components/ui/swipe';
 import { confirm, notify, useWrite } from '../../components/ui/useWrite';
 import { addDays } from '../../core/calendar';
 import { todayString } from '../../core/clock';
@@ -26,7 +28,7 @@ const MAX_LINES = 6;
 /** 選んだプロジェクト（番号と名前） */
 type PickedProject = { no: string; name: string };
 
-/** 工数の行の、この画面だけの番号（行を消したとき、下の行の入力や検索の欄が上の行にずれないように key に使う。サーバーには送らない） */
+/** 工数・休憩の行の、この画面だけの番号（行を消したとき、下の行の入力や検索の欄が上の行にずれないように key に使う。サーバーには送らない） */
 let lineSeq = 0;
 const newLineId = () => ++lineSeq;
 
@@ -86,9 +88,11 @@ function DayEditor({
   const { leave } = useUnsavedGuard(dirty);
   // 工数の行ごとの番号（newLineId）。d.lines と同じ順・同じ数で、横に並べて持つ（下書きの形は変えない）
   const [lineIds, setLineIds] = useState<number[]>(() => initial.lines.map(() => newLineId()));
+  const [breakIds, setBreakIds] = useState<number[]>(() => initial.breaks.map(() => newLineId()));
   // 休憩は、入れた所までと、「休憩を足す」で足した数だけ出す（いつも 1 つは出す）
   const [minBreaks, setMinBreaks] = useState(1);
   const [copyOpen, setCopyOpen] = useState(false);
+  const swipe = useSwipeGroup();
   const copyFromRef = useRef<string | null>(null);
   const ro = form.readOnly;
   const today = todayString();
@@ -99,10 +103,12 @@ function DayEditor({
   const lineTotal = d.lines.reduce((s, l) => s + l.minutes, 0);
   const lastBreak = d.breaks.reduce((last, b, i) => (b.from || b.to ? i : last), -1);
   const shownBreaks = Math.min(4, Math.max(minBreaks, lastBreak + 1));
+  // 休憩の行は、2 つ以上あるか、時刻を入れたときにスワイプで消せる
+  const breakRemovable = (b: DayDraft['breaks'][number]) => !ro && (shownBreaks > 1 || b.from > 0 || b.to > 0);
 
   const leaveOptions = [{ value: 'なし', label: 'なし' }, ...form.choices.leave1.map((l) => ({ value: l.name, label: l.name, detail: l.timeUnit ? '時間休' : '1日' }))];
   const leave2Options = [{ value: 'なし', label: 'なし' }, ...form.choices.leave2.map((l) => ({ value: l.name, label: l.name }))];
-  const contentOptions = contents.map((x) => ({ value: x.id, label: x.name, detail: [x.major, x.mid].filter(Boolean).join(' / ') }));
+  const contentOptions = workContentChoices(contents);
 
   const pickLeave1 = (name: string) => {
     if (name === 'なし') return set({ leave1: '', leave1TimeUnit: false, leave1Span: { from: 0, to: 0 }, leave2: '', leave2Span: { from: 0, to: 0 } });
@@ -117,6 +123,12 @@ function DayEditor({
     set({ leave2: name, leave2Span: spans[name === d.leave1 ? 1 : 0]?.span ?? { from: 0, to: 0 } });
   };
   const setBreak = (i: number, patch: Partial<DayDraft['breaks'][number]>) => set({ breaks: d.breaks.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  /** 休憩を 1 つ消して、下の休憩を上へ詰める（数は 4 組のまま） */
+  const removeBreak = (i: number) => {
+    set({ breaks: [...d.breaks.filter((_, j) => j !== i), { from: 0, to: 0 }] });
+    setBreakIds((ids) => [...ids.filter((_, j) => j !== i), newLineId()]);
+    setMinBreaks(Math.max(1, shownBreaks - 1));
+  };
 
   const setLine = (i: number, patch: Partial<ProjectLine>) => setD((x) => ({ ...x, lines: x.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
   const removeLine = (i: number) => {
@@ -198,6 +210,7 @@ function DayEditor({
       const lines = next.lines.length > 0 ? next.lines : [{ ...EMPTY_LINE }];
       setD({ ...next, lines });
       setLineIds(lines.map(() => newLineId()));
+      setBreakIds(next.breaks.map(() => newLineId()));
       setMinBreaks(1);
     });
     if (empty) await notify('別の日からコピー', `${dateLabel(from).slice(5)} は登録がありません。`);
@@ -229,7 +242,8 @@ function DayEditor({
   const balanced = lineTotal === work;
 
   return (
-    <Screen refreshing={refreshing} onRefresh={onRefresh} footer={footer}>
+    <Screen refreshing={refreshing} onRefresh={onRefresh} footer={footer} onTouchStart={swipe.onTouchStart}>
+      <SwipeGroup group={swipe.group}>
       <Loaded data={form} failure={failure} loading={false} onRetry={onRetry}>
         {() => null}
       </Loaded>
@@ -269,13 +283,15 @@ function DayEditor({
             {d.breaks.slice(0, shownBreaks).map((b, i) => {
               const name = shownBreaks > 1 ? `休憩${i + 1}` : '休憩';
               return (
-                <TimeRange
-                  key={i}
-                  label={name}
-                  from={{ label: `${name} 開始`, value: timeText(b.from), onChange: (t) => setBreak(i, { from: minutesOf(t) }), startAt: 12 * 60 }}
-                  to={{ label: `${name} 終了`, value: timeText(b.to), onChange: (t) => setBreak(i, { to: minutesOf(t) }), startAt: endStart(b.from) }}
-                  disabled={ro}
-                />
+                <SwipeToDelete key={breakIds[i] ?? `n${i}`} label={`${name} を削除`} onDelete={() => removeBreak(i)} enabled={breakRemovable(b)}>
+                  <TimeRange
+                    first
+                    label={name}
+                    from={{ label: `${name} 開始`, value: timeText(b.from), onChange: (t) => setBreak(i, { from: minutesOf(t) }), startAt: 12 * 60 }}
+                    to={{ label: `${name} 終了`, value: timeText(b.to), onChange: (t) => setBreak(i, { to: minutesOf(t) }), startAt: endStart(b.from) }}
+                    disabled={ro}
+                  />
+                </SwipeToDelete>
               );
             })}
             {!ro && shownBreaks < 4 ? <AddRow title="休憩を追加" onPress={() => setMinBreaks(shownBreaks + 1)} /> : null}
@@ -319,32 +335,30 @@ function DayEditor({
           }
         >
           {d.lines.map((l, i) => (
-            <View key={lineIds[i] ?? `n${i}`} style={i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }}>
-              <View style={styles.lineHead}>
-                <View style={styles.grow}>
-                  <SearchField
-                    first
-                    bare
-                    label="プロジェクト"
-                    value={l.projectNo ? `${l.projectNo} ${l.projectName}` : ''}
-                    search={search}
-                    onPick={(p) => pickProject(i, p)}
-                    hint="Prj-No.・名前・顧客名・チーム"
-                    disabled={ro}
-                  />
-                </View>
-                {!ro && (d.lines.length > 1 || l.projectNo) ? (
-                  <Pressable onPress={() => removeLine(i)} accessibilityRole="button" accessibilityLabel={`工数 ${i + 1} を消す`} hitSlop={8} style={[styles.removeLine, { backgroundColor: c.chip }]}>
-                    <Icon name="close" size={12} weight="bold" tintColor={c.textSecondary} />
-                  </Pressable>
-                ) : null}
-              </View>
+            <SwipeToDelete
+              key={lineIds[i] ?? `n${i}`}
+              first={i === 0}
+              label={`工数 ${i + 1} を削除`}
+              onDelete={() => removeLine(i)}
+              enabled={!ro && (d.lines.length > 1 || Boolean(l.projectNo))}
+            >
+              <SearchField
+                first
+                bare
+                label="プロジェクト"
+                value={l.projectNo ? `${l.projectNo} ${l.projectName}` : ''}
+                search={search}
+                onPick={(p) => pickProject(i, p)}
+                hint="Prj-No.・名前・顧客名・チーム"
+                disabled={ro}
+              />
               <View style={styles.lineRow}>
                 <SelectField
                   chip
                   label="作業内訳"
                   value={l.contentId}
                   options={contentOptions}
+                  searchHint="作業内訳・分類で探す"
                   onChange={(id) => setLine(i, { contentId: id, contentName: contents.find((x) => x.id === id)?.name ?? '' })}
                   disabled={ro || Boolean(fixedContentOf(l.projectNo))}
                 />
@@ -369,10 +383,12 @@ function DayEditor({
                   placeholder={ro ? '' : 'メモ'}
                   placeholderTextColor={c.textSecondary}
                   accessibilityLabel={`工数 ${i + 1} メモ`}
+                  // メモの欄から横に引いたときも、欄でなく行のスワイプにする（iOS の欄は、決まりでは触れた指を離さない）
+                  rejectResponderTermination={false}
                   style={[styles.memo, { color: c.text }]}
                 />
               </View>
-            </View>
+            </SwipeToDelete>
           ))}
           {!ro && d.lines.length < MAX_LINES ? <AddRow title="工数を追加" onPress={addLine} /> : null}
         </Section>
@@ -391,6 +407,7 @@ function DayEditor({
           <Note text="勤務・休憩・工数をコピーします。" />
         </ScrollView>
       </Sheet>
+      </SwipeGroup>
     </Screen>
   );
 }
@@ -423,8 +440,6 @@ const styles = StyleSheet.create({
   headAction: { fontSize: 15, fontWeight: '600' },
   totalLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   totalText: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  lineHead: { flexDirection: 'row', alignItems: 'center' },
-  removeLine: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginRight: 16 },
   lineRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 10 },
   lineLabel: { fontSize: 14 },
   switch: { alignSelf: 'center' },

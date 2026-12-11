@@ -40,6 +40,11 @@ export const DEMO_APPROVERS: Candidate[] = [{ empNo: 'demo-boss', name: 'デモ 
 export const DEMO_CONTENTS = [
   { id: '101', major: '開発', mid: '製造', name: 'プログラミング' },
   { id: '102', major: '開発', mid: '試験', name: 'テスト' },
+  { id: '103', major: '開発', mid: '設計', name: '基本設計' },
+  { id: '104', major: '開発', mid: '設計', name: '詳細設計' },
+  { id: '105', major: '管理', mid: 'プロジェクト管理', name: '進捗管理' },
+  { id: '106', major: '管理', mid: '会議', name: '打合せ' },
+  { id: '107', major: '教育', mid: '研修', name: '社内研修' },
   { id: '127', major: 'その他', mid: 'その他', name: 'その他' },
 ];
 
